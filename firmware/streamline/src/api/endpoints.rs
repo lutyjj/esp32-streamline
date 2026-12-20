@@ -89,12 +89,12 @@ macro_rules! endpoint {
             security(("digest_auth" = [])),
             $($contract)*
             responses(
-                (status = $success, body = $body),
-                (status = 400, body = ErrorResponse),
-                (status = 401, body = ErrorResponse),
-                (status = 409, body = ErrorResponse),
-                (status = 503, body = ErrorResponse),
-                (status = 500, body = ErrorResponse)
+                (status = $success, description = "Success", body = $body),
+                (status = 400, description = "Bad request", body = ErrorResponse),
+                (status = 401, description = "Unauthorized", body = ErrorResponse),
+                (status = 409, description = "Conflict", body = ErrorResponse),
+                (status = 503, description = "Service unavailable", body = ErrorResponse),
+                (status = 500, description = "Internal server error", body = ErrorResponse)
             )
         )]
         fn $operation() {}
@@ -109,7 +109,7 @@ endpoint!(
     "/api/status",
     public,
     summary = "Read device status",
-    responses((status = 200, body = StatusResponse))
+    responses((status = 200, description = "Success", body = StatusResponse))
 );
 endpoint!(
     HEALTH,
@@ -120,8 +120,12 @@ endpoint!(
     public,
     summary = "Read startup health",
     responses(
-        (status = 200, body = HealthReport),
-        (status = 503, body = HealthReport)
+        (status = 200, description = "Success", body = HealthReport),
+        (
+            status = 503,
+            description = "Service unavailable",
+            body = HealthReport
+        )
     )
 );
 endpoint!(
@@ -132,7 +136,12 @@ endpoint!(
     "/api/metrics",
     public,
     summary = "Read Prometheus metrics",
-    responses((status = 200, content_type = "text/plain", body = String))
+    responses((
+        status = 200,
+        description = "Success",
+        content_type = "text/plain",
+        body = String
+    ))
 );
 endpoint!(
     LOGS,
@@ -143,9 +152,17 @@ endpoint!(
     authenticated,
     summary = "Read the device log this boot and the one before it",
     responses(
-        (status = 200, body = LogsResponse),
-        (status = 401, body = ErrorResponse),
-        (status = 503, body = ErrorResponse)
+        (status = 200, description = "Success", body = LogsResponse),
+        (
+            status = 401,
+            description = "Unauthorized",
+            body = ErrorResponse
+        ),
+        (
+            status = 503,
+            description = "Service unavailable",
+            body = ErrorResponse
+        )
     )
 );
 endpoint!(
@@ -157,9 +174,21 @@ endpoint!(
     authenticated,
     summary = "Read whether a crash dump is stored",
     responses(
-        (status = 200, body = CoredumpResponse),
-        (status = 401, body = ErrorResponse),
-        (status = 503, body = ErrorResponse)
+        (
+            status = 200,
+            description = "Success",
+            body = CoredumpResponse
+        ),
+        (
+            status = 401,
+            description = "Unauthorized",
+            body = ErrorResponse
+        ),
+        (
+            status = 503,
+            description = "Service unavailable",
+            body = ErrorResponse
+        )
     )
 );
 endpoint!(
@@ -171,10 +200,10 @@ endpoint!(
     authenticated,
     summary = "Download the stored crash dump for off-device analysis",
     responses(
-        (status = 200, content_type = "application/octet-stream", body = Vec<u8>),
-        (status = 401, body = ErrorResponse),
-        (status = 404, body = ErrorResponse),
-        (status = 503, body = ErrorResponse)
+        (status = 200, description = "Success", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Not found", body = ErrorResponse),
+        (status = 503, description = "Service unavailable", body = ErrorResponse)
     )
 );
 endpoint!(
@@ -186,9 +215,17 @@ endpoint!(
     authenticated,
     summary = "Erase the stored crash dump",
     responses(
-        (status = 200, body = Ack),
-        (status = 401, body = ErrorResponse),
-        (status = 503, body = ErrorResponse)
+        (status = 200, description = "Success", body = Ack),
+        (
+            status = 401,
+            description = "Unauthorized",
+            body = ErrorResponse
+        ),
+        (
+            status = 503,
+            description = "Service unavailable",
+            body = ErrorResponse
+        )
     )
 );
 endpoint!(
@@ -199,7 +236,11 @@ endpoint!(
     "/api/settings",
     public,
     summary = "Read device settings",
-    responses((status = 200, body = SettingsResponse))
+    responses((
+        status = 200,
+        description = "Success",
+        body = SettingsResponse
+    ))
 );
 endpoint!(
     AUDIO_PROFILES,
@@ -209,7 +250,11 @@ endpoint!(
     "/api/audio-profiles",
     public,
     summary = "Read saved audio profiles",
-    responses((status = 200, body = AudioProfileCatalog))
+    responses((
+        status = 200,
+        description = "Success",
+        body = AudioProfileCatalog
+    ))
 );
 endpoint!(
     BOARDS,
@@ -219,7 +264,11 @@ endpoint!(
     "/api/boards",
     public,
     summary = "List board capabilities",
-    responses((status = 200, body = BoardCatalogResponse))
+    responses((
+        status = 200,
+        description = "Success",
+        body = BoardCatalogResponse
+    ))
 );
 endpoint!(
     BRIDGES,
@@ -231,8 +280,8 @@ endpoint!(
     summary = "Browse the network for bridges",
     description = "Browses DNS-SD for `_streamline._tcp` for up to three seconds, keeping the first eight answers; a request within two seconds of the last browse's end gets that browse's bridges. A result suggests a stream target; the device saves nothing. Unavailable on the setup network or when mDNS did not start.",
     responses(
-        (status = 200, body = BridgesResponse),
-        (status = 503, body = ErrorResponse)
+        (status = 200, description = "Success", body = BridgesResponse),
+        (status = 503, description = "Service unavailable", body = ErrorResponse)
     )
 );
 endpoint!(
@@ -243,7 +292,7 @@ endpoint!(
     "/api/openapi.json",
     public,
     summary = "Read the OpenAPI contract",
-    responses((status = 200, body = Object))
+    responses((status = 200, description = "Success", body = Object))
 );
 endpoint!(
     SET_WIFI,
@@ -530,9 +579,17 @@ endpoint!(
     authenticated,
     summary = "Verify the admin key",
     responses(
-        (status = 200, body = Ack),
-        (status = 503, body = ErrorResponse),
-        (status = 401, body = ErrorResponse)
+        (status = 200, description = "Success", body = Ack),
+        (
+            status = 503,
+            description = "Service unavailable",
+            body = ErrorResponse
+        ),
+        (
+            status = 401,
+            description = "Unauthorized",
+            body = ErrorResponse
+        )
     )
 );
 endpoint!(
@@ -544,10 +601,18 @@ endpoint!(
     authenticated,
     summary = "Restart the device",
     responses(
-        (status = 200, body = Ack),
-        (status = 409, body = ErrorResponse),
-        (status = 503, body = ErrorResponse),
-        (status = 401, body = ErrorResponse)
+        (status = 200, description = "Success", body = Ack),
+        (status = 409, description = "Conflict", body = ErrorResponse),
+        (
+            status = 503,
+            description = "Service unavailable",
+            body = ErrorResponse
+        ),
+        (
+            status = 401,
+            description = "Unauthorized",
+            body = ErrorResponse
+        )
     )
 );
 endpoint!(
@@ -559,11 +624,27 @@ endpoint!(
     authenticated,
     summary = "Factory-reset the device",
     responses(
-        (status = 200, body = FactoryResetResponse),
-        (status = 409, body = ErrorResponse),
-        (status = 503, body = ErrorResponse),
-        (status = 401, body = ErrorResponse),
-        (status = 500, body = ErrorResponse)
+        (
+            status = 200,
+            description = "Success",
+            body = FactoryResetResponse
+        ),
+        (status = 409, description = "Conflict", body = ErrorResponse),
+        (
+            status = 503,
+            description = "Service unavailable",
+            body = ErrorResponse
+        ),
+        (
+            status = 401,
+            description = "Unauthorized",
+            body = ErrorResponse
+        ),
+        (
+            status = 500,
+            description = "Internal server error",
+            body = ErrorResponse
+        )
     )
 );
 

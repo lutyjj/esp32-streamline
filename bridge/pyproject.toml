@@ -10,7 +10,7 @@ requires-python = ">=3.15"
 license = { text = "GPL-3.0-or-later" }
 dependencies = [
   # Sendspin majors break the client API; each one needs a code review.
-  "aiosendspin>=10.3.0,<11",
+  "aiosendspin>=14.0.0,<15",
   "fastapi>=0.141.1,<1",
   "tenacity>=9.2.1,<10",
   # The ingress guard drives h11 connection state directly; uvicorn already

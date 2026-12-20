@@ -284,9 +284,6 @@ class FakeConnection:
     def _is_role_active(self, family: str) -> bool:
         return family == "source" and self.source_active
 
-    async def send_source_signal(self, signal: SignalState) -> None:
-        self.sent.append(signal)
-
 
 class ConnectedClient:
     def __init__(self, connection: FakeConnection) -> None:
@@ -298,6 +295,9 @@ class ConnectedClient:
     @property
     def connected(self) -> bool:
         return self._admitted_connection.connected
+
+    async def set_source_signal(self, signal: SignalState) -> None:
+        self._admitted_connection.sent.append(signal)
 
 
 class SendspinPublisherInputStateTests(unittest.IsolatedAsyncioTestCase):

@@ -304,6 +304,33 @@ class ConnectedClient:
         self._admitted_connection.sent.append(signal)
 
 
+class FakeCapture:
+    def __init__(self) -> None:
+        self.started = False
+        self.stopped = False
+
+    async def start(self) -> None:
+        self.started = True
+
+    async def feed(self, _payload: bytes, _timestamp: int) -> None:
+        pass
+
+    async def stop(self) -> None:
+        self.stopped = True
+
+
+class StreamingClient:
+    def __init__(self, connection: FakeConnection) -> None:
+        self.identity = Identity.generate()
+        self.client_name = f"StreamLine {SOURCE}"
+        self.noise_psk = None
+        self._admitted_connection = connection
+        self.capture = FakeCapture()
+
+    def create_source_capture(self, _audio_format: object) -> FakeCapture:
+        return self.capture
+
+
 class SendspinPublisherInputStateTests(unittest.IsolatedAsyncioTestCase):
     async def test_input_state_and_signal_follow_the_source_role(self) -> None:
         connection = FakeConnection()
@@ -336,39 +363,16 @@ class SendspinPublisherInputStateTests(unittest.IsolatedAsyncioTestCase):
         )
         stream = asyncio.create_task(publisher._stream_audio())
         await eventually(lambda: client.capture.started)
-        # The server ends the stream through server/activate without a
-        # delivered stop command; only the activity poll can end it.
-        connection.stream_active = False
-        await asyncio.wait_for(stream, 5)
+        with patch.object(publisher_module, "STREAM_POLL_SECONDS", 0.01):
+            # Idle polls while the flag stays up must not end the stream.
+            await asyncio.sleep(0.05)
+            self.assertFalse(stream.done())
+            # The server ends the stream through server/activate without a
+            # delivered stop command; only the activity poll can end it.
+            connection.stream_active = False
+            await asyncio.wait_for(stream, 5)
         self.assertTrue(client.capture.stopped)
         self.assertTrue(feed.closed)
-
-
-class FakeCapture:
-    def __init__(self) -> None:
-        self.started = False
-        self.stopped = False
-
-    async def start(self) -> None:
-        self.started = True
-
-    async def feed(self, _payload: bytes, _timestamp: int) -> None:
-        pass
-
-    async def stop(self) -> None:
-        self.stopped = True
-
-
-class StreamingClient:
-    def __init__(self, connection: FakeConnection) -> None:
-        self.identity = Identity.generate()
-        self.client_name = f"StreamLine {SOURCE}"
-        self.noise_psk = None
-        self._admitted_connection = connection
-        self.capture = FakeCapture()
-
-    def create_source_capture(self, _audio_format: object) -> FakeCapture:
-        return self.capture
 
 
 class RefusingClient:

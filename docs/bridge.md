@@ -211,7 +211,7 @@ response returns it. A request that times out returns `503` with
 `sendspin-busy`; it may already have replaced the secret, so create another
 token.
 
-The device signal gate becomes Sendspin `line_sense`: the client reports
+The device signal gate becomes the Sendspin source signal: the client reports
 `present` while a connected source sends audio and `absent` during silence
 records or while the device is disconnected. Music Assistant can then start
 the input on a chosen player when a record starts and stop it after a minute

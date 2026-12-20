@@ -14,7 +14,7 @@
 
 use anyhow::Result;
 use esp_idf_svc::{
-    eth::{BlockingEth, EspEth, EthDriver, OpenEth},
+    eth::{BlockingEth, EspEth, EthConfiguration, EthDriver, OpenEth},
     eventloop::EspSystemEventLoop,
     hal::mac::MAC,
 };
@@ -26,7 +26,7 @@ pub type EthConnection = BlockingEth<EspEth<'static, OpenEth>>;
 /// Start the emulated NIC and block until DHCP (answered by QEMU's user-mode
 /// network) brings the netif up, mirroring the Wi-Fi `wait_netif_up` contract.
 pub fn start(mac: MAC<'static>, sysloop: EspSystemEventLoop) -> Result<EthConnection> {
-    let driver = EthDriver::new_openeth(mac, sysloop.clone())?;
+    let driver = EthDriver::new_openeth(mac, &EthConfiguration::new(), sysloop.clone())?;
     let mut ethernet = BlockingEth::wrap(EspEth::wrap(driver)?, sysloop)?;
     ethernet.start()?;
     ethernet.wait_netif_up()?;

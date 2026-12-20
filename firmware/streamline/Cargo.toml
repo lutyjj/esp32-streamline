@@ -62,7 +62,7 @@ regex = "1"
 
 [target.'cfg(target_os = "espidf")'.dependencies]
 embedded-svc = "0.29"
-esp-idf-svc = { version = "0.53.0", features = ["critical-section"] }
+esp-idf-svc = { version = "0.54.2", features = ["critical-section"] }
 
 [build-dependencies]
 embuild = { version = "0.33.7", features = ["espidf"] }

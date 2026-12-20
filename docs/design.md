@@ -90,7 +90,7 @@ The primary path. The bridge publishes every source to Music Assistant's
 Sendspin server, where it becomes a Live Input that plays on any Music
 Assistant player, stereo pair, or group. Music Assistant can start the input
 when a record starts, because the device signal gate drives the Sendspin
-`line_sense` signal. The [bridge reference](bridge.md#music-assistant-live-inputs)
+source signal. The [bridge reference](bridge.md#music-assistant-live-inputs)
 owns pairing and the runtime contract.
 
 A Music Assistant without Sendspin can still play the bridge's
@@ -129,12 +129,14 @@ aiosendspin drops capture older than 500 ms, which bounds the stall this path
 can absorb below the HTTP playout buffer's.
 
 aiosendspin's `SendspinClient` exposes neither its admitted connection nor
-whether the server activated the source role. The publisher reads those
-through private members in `sendspin/publisher.py`: `_admitted_connection`
-and the connection's `_is_role_active("source")` for role and stream state.
-Signal reporting goes through the public `SendspinClient.set_source_signal()`.
-A public client method for each private read replaces it when aiosendspin
-provides one; check both on every aiosendspin upgrade.
+whether the server activated the source role. The publisher reads the
+admitted connection through the private `_admitted_connection` in
+`sendspin/publisher.py`, and reads role state through the connection's
+`_is_role_active("source")` and stream state through its public
+`is_source_stream_active()`. Signal reporting goes through the public
+`SendspinClient.set_source_signal()`. A public client method for each
+private read replaces it when aiosendspin provides one; check both on
+every aiosendspin upgrade.
 
 ## HTTP WAV Bridge
 

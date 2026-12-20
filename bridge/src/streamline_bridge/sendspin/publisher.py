@@ -82,7 +82,7 @@ class SendspinPublisher:
 
     The server decides when audio flows: it sends ``start`` when a listener
     selects the input and ``stop`` when it is released. The device signal gate
-    becomes the ``line_sense`` signal, so the server can start playback when a
+    becomes the source signal, so the server can start playback when a
     record starts.
     """
 

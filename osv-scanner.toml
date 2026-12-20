@@ -13,7 +13,38 @@ id = "RUSTSEC-2026-0543"
 ignoreUntil = 2027-02-01T00:00:00Z
 reason = "chrono is unmaintained, not vulnerable; it reaches the firmware only through esp-idf-sys's build-time macro, which runs on the build host; re-check when esp-idf-sys drops it"
 
+
 [[IgnoredVulns]]
-id = "GHSA-fc5q-39xc-vjpf"
+id = "PYSEC-2026-4403"
 ignoreUntil = 2027-02-01T00:00:00Z
-reason = "picomatch is dev-only build tooling (vite, vitest, rollup) matching the repository's own globs, never user input; no fixed release exists yet"
+reason = "orjson 3.13.0 is the latest release and has no fixed version for this advisory; re-check on expiry"
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4404"
+ignoreUntil = 2027-02-01T00:00:00Z
+reason = "orjson 3.13.0 is the latest release and has no fixed version for this advisory; re-check on expiry"
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4405"
+ignoreUntil = 2027-02-01T00:00:00Z
+reason = "orjson 3.13.0 is the latest release and has no fixed version for this advisory; re-check on expiry"
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-4406"
+ignoreUntil = 2027-02-01T00:00:00Z
+reason = "orjson 3.13.0 is the latest release and has no fixed version for this advisory; re-check on expiry"
+
+[[IgnoredVulns]]
+id = "GHSA-2xp8-p559-r942"
+ignoreUntil = 2027-02-01T00:00:00Z
+reason = "css-what is dev-only build tooling (vite-prerender-plugin via node-html-parser) parsing the repository's own HTML, never user input; no fixed version is reachable until vite-prerender-plugin drops its node-html-parser ^6 pin"
+
+[[IgnoredVulns]]
+id = "GHSA-4x64-245j-54h4"
+ignoreUntil = 2027-02-01T00:00:00Z
+reason = "css-what is dev-only build tooling (vite-prerender-plugin via node-html-parser) parsing the repository's own HTML, never user input; no fixed version is reachable until vite-prerender-plugin drops its node-html-parser ^6 pin"
+
+[[IgnoredVulns]]
+id = "GHSA-9j36-46c5-8qff"
+ignoreUntil = 2027-02-01T00:00:00Z
+reason = "css-what is dev-only build tooling (vite-prerender-plugin via node-html-parser) parsing the repository's own HTML, never user input; no fixed version is reachable until vite-prerender-plugin drops its node-html-parser ^6 pin"

@@ -119,6 +119,7 @@ const _: fn(wifi_init_config_t) = |config| {
         dump_hesigb_enable: _,
         privacy_enhancements: _,
         rmac_auto_reset_int: _,
+        wifi_task_stack_size: _,
         magic: _,
     } = config;
 };

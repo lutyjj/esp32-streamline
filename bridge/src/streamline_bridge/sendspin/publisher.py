@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Protocol
 from aiosendspin.client import SendspinClient
 from aiosendspin.models.core import DeviceInfo
 from aiosendspin.models.player import SupportedAudioFormat
-from aiosendspin.models.source import ClientHelloSourceFeatures, ClientHelloSourceSupport
 from aiosendspin.models.types import AudioCodec, Roles, SignalState
 from aiosendspin.noise.keys import generate_psk, psk_id_for
 from aiosendspin.noise.pairing_token import PSKPairingToken, encode_psk_token
@@ -42,6 +41,7 @@ CAPTURE_FORMAT = SupportedAudioFormat(
 )
 RECONNECT_INITIAL_SECONDS = 1.0
 RECONNECT_MAX_SECONDS = 30.0
+STREAM_POLL_SECONDS = 0.5
 # Bounds the goodbye handshake so an unresponsive server cannot hold shutdown.
 DISCONNECT_TIMEOUT_SECONDS = 2.0
 
@@ -73,7 +73,6 @@ def build_client(
             manufacturer="ESP32 StreamLine",
             software_version=software_version,
         ),
-        source_support=ClientHelloSourceSupport(features=ClientHelloSourceFeatures(line_sense=True)),
         clock=clock,
     )
 
@@ -146,7 +145,7 @@ class SendspinPublisher:
         if signal == self._reported:
             return
         try:
-            await connection.send_source_signal(signal)
+            await self._client.set_source_signal(signal)
         except (RuntimeError, ConnectionError) as exc:
             logger.debug("Sendspin source %s signal not reported: %s", self.source, exc)
             return
@@ -174,8 +173,8 @@ class SendspinPublisher:
         }
 
     def _connection(self) -> SendspinConnection | None:
-        # aiosendspin exposes source signal reporting only on the admitted
-        # connection; SendspinClient has no public accessor for it yet.
+        # Role activation has no public accessor in aiosendspin; signal
+        # reporting goes through the client's public API instead.
         connection = self._client._admitted_connection
         return connection if connection is not None and connection.connected else None
 
@@ -216,6 +215,10 @@ class SendspinPublisher:
             previous.cancel()
         if payload.source.command == "start":
             self._stream = asyncio.create_task(self._restream(previous), name=f"sendspin-stream-{self.source}")
+        elif payload.source.command == "stop":
+            # The capture ends only when the embedder stops it, so a stop
+            # cancels the stream task; its finally stops the capture.
+            self._stream = None
 
     async def _restream(self, previous: asyncio.Task[None] | None) -> None:
         if previous is not None:
@@ -239,12 +242,26 @@ class SendspinPublisher:
             await capture.start()
             logger.info("Sendspin source %s streaming", self.source)
             clock = CaptureClock()
+            pending: asyncio.Task[Packet] | None = None
             try:
                 while True:
-                    packet = await feed.get()
+                    if pending is None:
+                        pending = asyncio.create_task(feed.get())
+                    try:
+                        packet = await asyncio.wait_for(asyncio.shield(pending), STREAM_POLL_SECONDS)
+                    except TimeoutError:
+                        # A stop ends the stream through server/state, which
+                        # can arrive without a delivered stop command.
+                        connection = self._connection()
+                        if connection is None or not connection.is_source_stream_active():
+                            break
+                        continue
+                    pending = None
                     timestamp = clock.timestamp(packet.sequence, packet.arrival_us)
                     await capture.feed(packet.payload or self._silence, timestamp)
             finally:
+                if pending is not None:
+                    pending.cancel()
                 with contextlib.suppress(RuntimeError, ConnectionError):
                     await capture.stop()
                 logger.info("Sendspin source %s stopped streaming (%d packets dropped)", self.source, feed.dropped)

@@ -215,10 +215,9 @@ class SendspinPublisher:
             previous.cancel()
         if payload.source.command == "start":
             self._stream = asyncio.create_task(self._restream(previous), name=f"sendspin-stream-{self.source}")
-        elif payload.source.command == "stop":
-            # The capture ends only when the embedder stops it, so a stop
-            # cancels the stream task; its finally stops the capture.
-            self._stream = None
+        # A stop cancels the stream task above; its finally stops the
+        # capture. The task stays in `self._stream` until it finishes, so a
+        # following start waits for the teardown and `_end_stream` joins it.
 
     async def _restream(self, previous: asyncio.Task[None] | None) -> None:
         if previous is not None:
@@ -250,8 +249,9 @@ class SendspinPublisher:
                     try:
                         packet = await asyncio.wait_for(asyncio.shield(pending), STREAM_POLL_SECONDS)
                     except TimeoutError:
-                        # A stop ends the stream through server/state, which
-                        # can arrive without a delivered stop command.
+                        # A stop can end the stream through server/activate
+                        # role or activity deactivation, which clears the
+                        # stream flag without a delivered stop command.
                         connection = self._connection()
                         if connection is None or not connection.is_source_stream_active():
                             break

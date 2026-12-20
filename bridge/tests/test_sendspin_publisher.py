@@ -279,10 +279,14 @@ class FakeConnection:
     def __init__(self) -> None:
         self.connected = True
         self.source_active = True
+        self.stream_active = True
         self.sent: list[SignalState] = []
 
     def _is_role_active(self, family: str) -> bool:
         return family == "source" and self.source_active
+
+    def is_source_stream_active(self) -> bool:
+        return self.stream_active
 
 
 class ConnectedClient:
@@ -319,6 +323,52 @@ class SendspinPublisherInputStateTests(unittest.IsolatedAsyncioTestCase):
         connection.source_active = True
         await publisher.report_signal(SignalState.PRESENT)
         self.assertEqual(connection.sent, [SignalState.PRESENT, SignalState.PRESENT])
+
+    async def test_stream_ends_when_the_stream_activity_flag_drops(self) -> None:
+        connection = FakeConnection()
+        client = StreamingClient(connection)
+        feed = FakeFeed()
+        publisher = SendspinPublisher(
+            SOURCE,
+            "ws://192.0.2.30:8927/sendspin",
+            cast("SendspinClient", client),
+            lambda _source: feed,
+        )
+        stream = asyncio.create_task(publisher._stream_audio())
+        await eventually(lambda: client.capture.started)
+        # The server ends the stream through server/activate without a
+        # delivered stop command; only the activity poll can end it.
+        connection.stream_active = False
+        await asyncio.wait_for(stream, 5)
+        self.assertTrue(client.capture.stopped)
+        self.assertTrue(feed.closed)
+
+
+class FakeCapture:
+    def __init__(self) -> None:
+        self.started = False
+        self.stopped = False
+
+    async def start(self) -> None:
+        self.started = True
+
+    async def feed(self, _payload: bytes, _timestamp: int) -> None:
+        pass
+
+    async def stop(self) -> None:
+        self.stopped = True
+
+
+class StreamingClient:
+    def __init__(self, connection: FakeConnection) -> None:
+        self.identity = Identity.generate()
+        self.client_name = f"StreamLine {SOURCE}"
+        self.noise_psk = None
+        self._admitted_connection = connection
+        self.capture = FakeCapture()
+
+    def create_source_capture(self, _audio_format: object) -> FakeCapture:
+        return self.capture
 
 
 class RefusingClient:

@@ -783,6 +783,15 @@ mod spec {
                 "authentication mismatch for {verb} {}",
                 endpoint.path
             );
+            for (status, response) in operation["responses"].as_object().expect("responses") {
+                assert!(
+                    response["description"]
+                        .as_str()
+                        .is_some_and(|text| !text.is_empty()),
+                    "missing response description for {verb} {} {status}",
+                    endpoint.path
+                );
+            }
         }
         let schemas = &json["components"]["schemas"];
         assert_eq!(

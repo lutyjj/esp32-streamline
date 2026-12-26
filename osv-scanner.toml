@@ -13,38 +13,52 @@ id = "RUSTSEC-2026-0543"
 ignoreUntil = 2027-02-01T00:00:00Z
 reason = "chrono is unmaintained, not vulnerable; it reaches the firmware only through esp-idf-sys's build-time macro, which runs on the build host; re-check when esp-idf-sys drops it"
 
-
-[[IgnoredVulns]]
-id = "PYSEC-2026-4403"
-ignoreUntil = 2027-02-01T00:00:00Z
-reason = "orjson 3.13.0 is the latest release and has no fixed version for this advisory; re-check on expiry"
-
-[[IgnoredVulns]]
-id = "PYSEC-2026-4404"
-ignoreUntil = 2027-02-01T00:00:00Z
-reason = "orjson 3.13.0 is the latest release and has no fixed version for this advisory; re-check on expiry"
-
-[[IgnoredVulns]]
-id = "PYSEC-2026-4405"
-ignoreUntil = 2027-02-01T00:00:00Z
-reason = "orjson 3.13.0 is the latest release and has no fixed version for this advisory; re-check on expiry"
-
-[[IgnoredVulns]]
-id = "PYSEC-2026-4406"
-ignoreUntil = 2027-02-01T00:00:00Z
-reason = "orjson 3.13.0 is the latest release and has no fixed version for this advisory; re-check on expiry"
-
 [[IgnoredVulns]]
 id = "GHSA-2xp8-p559-r942"
 ignoreUntil = 2027-02-01T00:00:00Z
-reason = "css-what is dev-only build tooling (vite-prerender-plugin via node-html-parser) parsing the repository's own HTML, never user input; no fixed version is reachable until vite-prerender-plugin drops its node-html-parser ^6 pin"
+reason = "the console does not enable prerendering, so this dev-only parser (vite-prerender-plugin via node-html-parser) never runs; no fixed version is reachable while the plugin pins node-html-parser ^6 (https://github.com/preactjs/vite-prerender-plugin/issues/48)"
 
 [[IgnoredVulns]]
 id = "GHSA-4x64-245j-54h4"
 ignoreUntil = 2027-02-01T00:00:00Z
-reason = "css-what is dev-only build tooling (vite-prerender-plugin via node-html-parser) parsing the repository's own HTML, never user input; no fixed version is reachable until vite-prerender-plugin drops its node-html-parser ^6 pin"
+reason = "the console does not enable prerendering, so this dev-only parser (vite-prerender-plugin via node-html-parser) never runs; no fixed version is reachable while the plugin pins node-html-parser ^6 (https://github.com/preactjs/vite-prerender-plugin/issues/48)"
 
 [[IgnoredVulns]]
 id = "GHSA-9j36-46c5-8qff"
 ignoreUntil = 2027-02-01T00:00:00Z
-reason = "css-what is dev-only build tooling (vite-prerender-plugin via node-html-parser) parsing the repository's own HTML, never user input; no fixed version is reachable until vite-prerender-plugin drops its node-html-parser ^6 pin"
+reason = "the console does not enable prerendering, so this dev-only parser (vite-prerender-plugin via node-html-parser) never runs; no fixed version is reachable while the plugin pins node-html-parser ^6 (https://github.com/preactjs/vite-prerender-plugin/issues/48)"
+
+[[IgnoredVulns]]
+id = "GHSA-42h4-gpjh-8xhf"
+ignoreUntil = 2027-02-01T00:00:00Z
+reason = "the console does not enable prerendering, so this dev-only parser (vite-prerender-plugin via node-html-parser) never runs; no fixed version is reachable while the plugin pins node-html-parser ^6 (https://github.com/preactjs/vite-prerender-plugin/issues/48)"
+
+[[IgnoredVulns]]
+id = "GHSA-5pwf-qwq7-cwxj"
+ignoreUntil = 2027-02-01T00:00:00Z
+reason = "the console does not enable prerendering, so this dev-only parser (vite-prerender-plugin via node-html-parser) never runs; no fixed version is reachable while the plugin pins node-html-parser ^6 (https://github.com/preactjs/vite-prerender-plugin/issues/48)"
+
+[[IgnoredVulns]]
+id = "GHSA-67qx-9g9r-35qr"
+ignoreUntil = 2027-02-01T00:00:00Z
+reason = "the console does not enable prerendering, so this dev-only parser (vite-prerender-plugin via node-html-parser) never runs; no fixed version is reachable while the plugin pins node-html-parser ^6 (https://github.com/preactjs/vite-prerender-plugin/issues/48)"
+
+[[IgnoredVulns]]
+id = "GHSA-f3vc-4w2g-4762"
+ignoreUntil = 2027-02-01T00:00:00Z
+reason = "the console does not enable prerendering, so this dev-only parser (vite-prerender-plugin via node-html-parser) never runs; no fixed version is reachable while the plugin pins node-html-parser ^6 (https://github.com/preactjs/vite-prerender-plugin/issues/48)"
+
+[[IgnoredVulns]]
+id = "GHSA-pvqx-4ghw-x6gp"
+ignoreUntil = 2027-02-01T00:00:00Z
+reason = "the console does not enable prerendering, so this dev-only parser (vite-prerender-plugin via node-html-parser) never runs; no fixed version is reachable while the plugin pins node-html-parser ^6 (https://github.com/preactjs/vite-prerender-plugin/issues/48)"
+
+[[IgnoredVulns]]
+id = "GHSA-qx47-vpjg-465w"
+ignoreUntil = 2027-02-01T00:00:00Z
+reason = "the console does not enable prerendering, so this dev-only parser (vite-prerender-plugin via node-html-parser) never runs; no fixed version is reachable while the plugin pins node-html-parser ^6 (https://github.com/preactjs/vite-prerender-plugin/issues/48)"
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+ignoreUntil = 2027-02-01T00:00:00Z
+reason = "pillow is a dev-only dependency of the bridge tests, which read no outside images; 13.0.0 is the latest release and has no fixed version for this advisory; re-check on expiry"

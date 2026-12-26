@@ -81,8 +81,14 @@ lint: image console-asset
 build: image console-asset
 	$(CONTAINER_RUN) cargo build --locked --release --target $(TARGET) $(if $(FEATURES),--features $(FEATURES))
 
-size-report: build
-	$(MAKE) -C ../tools size-report
+# Espressif's size tool reads the linker map, which describes the image linked
+# last, so touching the crate root links this one again. The map is copied beside
+# the firmware's ELF because ESP-IDF leaves a stub ELF beside the original. Rust
+# links as the one archive "(exe)", so its largest symbols are listed too.
+size-report:
+	touch $(SRC)/src/main.rs
+	$(MAKE) build
+	$(CONTAINER_RUN) bash -ec '$(IDF_PYTHON_ENV); cp $(ELF) /tmp/firmware.elf; cp "$$(ls -t target/$(TARGET)/release/build/esp-idf-sys-*/out/build/libespidf.map | head -1)" /tmp/firmware.map; "$$PY" -m esp_idf_size /tmp/firmware.map; "$$PY" -m esp_idf_size --archives /tmp/firmware.map; "$$PY" -m esp_idf_size --format csv --archive-details "(exe)" /tmp/firmware.map | cut -d, -f1,2 | sed -n 1,41p'
 
 # Emulated Ethernet and no audio, with the hardware image's boot and API contracts.
 qemu-build: image console-asset

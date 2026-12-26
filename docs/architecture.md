@@ -38,7 +38,7 @@ The PCM path is one-way. The control path is API-first: the embedded console cal
 | `bridge` | PCM producer admission, per-source playout, loss concealment, HTTP WAV delivery, Sendspin publishing to Music Assistant, optional lossless recordings, bridge status | Device configuration, source detection, playback, multiroom sync, media-library management |
 | `ha-addon` | Home Assistant Supervisor metadata, private recording and transport-key storage mapping, and bridge process wiring | Bridge runtime behavior |
 | `webflasher` | Static installer manifest and release-image handoff | Firmware builds, device setup |
-| `tools` | Developer-only capture analysis, bounded serial capture, the firmware flash-size attribution report, the Home Assistant app's icon renders, and the boot/API smoke harness for QEMU-emulated and USB-connected devices | Product runtime behavior |
+| `tools` | Developer-only capture analysis, bounded serial capture, the Home Assistant app's icon renders, and the boot/API smoke harness for QEMU-emulated and USB-connected devices | Product runtime behavior |
 | `.github`, `flake.nix`, root and component Makefiles | Change selection, checks, the host development shell, release assembly, publishing | Component behavior |
 
 Each component except the static `webflasher` site builds from a public base

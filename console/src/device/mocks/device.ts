@@ -307,28 +307,11 @@ export class FakeDevice {
         this.transport().pending_verified = false;
         return { ok: true };
       }),
-      this.write('/api/transport/keys/rollback', null, () => {
-        const transport = this.transport();
-        if (!transport.rollback_key_id) return reject(409, 'no PCM transport rollback key exists');
-        [transport.active_key_id, transport.rollback_key_id] = [
-          transport.rollback_key_id,
-          transport.active_key_id ?? null,
-        ];
-        return { ok: true, rebooting: true };
-      }),
-      this.write('/api/transport/keys/retire', null, () => {
-        if (!this.transport().rollback_key_id) {
-          return reject(409, 'no PCM transport rollback key exists');
-        }
-        this.transport().rollback_key_id = null;
-        return { ok: true };
-      }),
       // Like the firmware, recovery keeps only the active key and stages beside it.
       this.write('/api/transport/recover', null, () => {
         Object.assign(this.transport(), {
           mode: 'cleartext',
           pending_key_id: null,
-          rollback_key_id: null,
         });
         this.status.target.transport = 'tcp';
         return this.stageKey();
@@ -660,13 +643,9 @@ export class FakeDevice {
     return this.config.transport;
   }
 
-  /** The firmware keeps two slots, so a new key waits until no pending or previous key is held. */
   private stageKey(): TransportKeyResponse | Response {
     const transport = this.transport();
     if (transport.pending_key_id) return reject(409, 'a pending PCM transport key already exists');
-    if (transport.rollback_key_id) {
-      return reject(409, 'retire the PCM transport rollback key before staging another key');
-    }
     this.keySerial += 1;
     const serial = this.keySerial.toString(16);
     transport.pending_key_id = `eli1-${serial.padStart(32, '0')}`;
@@ -684,7 +663,6 @@ export class FakeDevice {
     if (!transport.pending_verified) {
       return reject(409, 'pending PCM transport key has not been verified');
     }
-    transport.rollback_key_id = transport.active_key_id ?? null;
     transport.active_key_id = transport.pending_key_id;
     transport.pending_key_id = null;
     transport.pending_verified = false;

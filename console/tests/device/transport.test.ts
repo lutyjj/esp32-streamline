@@ -9,9 +9,7 @@ import {
   activateKey,
   discardKey,
   encryptionStep,
-  keyActions,
   makeKey,
-  retireKey,
   returnToCleartext,
   revealed,
   verifyKey,
@@ -29,7 +27,6 @@ function keys(overrides: Partial<TransportStatus> = {}): TransportStatus {
     active_key_id: null,
     pending_key_id: null,
     pending_verified: false,
-    rollback_key_id: null,
     ...overrides,
   };
 }
@@ -41,17 +38,6 @@ describe('where the key stands', () => {
     expect(encryptionStep(keys({ pending_key_id: keyId, pending_verified: true }))).toBe(
       'activate',
     );
-  });
-
-  it('holds a new credential until the previous one is retired or gone back to', () => {
-    const rotated = keys({ mode: 'tls-psk', active_key_id: keyId, rollback_key_id: 'eli1-old' });
-    expect(keyActions(rotated)).toEqual({ stage: false, rollBack: true, retire: true });
-    expect(keyActions(keys({ ...rotated, pending_key_id: 'eli1-new' }))).toEqual({
-      stage: false,
-      rollBack: false,
-      retire: false,
-    });
-    expect(keyActions(keys({ mode: 'tls-psk', active_key_id: keyId })).stage).toBe(true);
   });
 });
 
@@ -141,40 +127,18 @@ describe('the key lifecycle', () => {
     expect(transport()).toMatchObject({ mode: 'cleartext', pending_verified: false });
   });
 
-  /** Turn encryption on, then replace its credential, which keeps the first as the previous one. */
-  async function rotated(): Promise<void> {
-    for (let round = 0; round < 2; round += 1) {
+  it('replaces the credential in use, then returns to cleartext with a restart', async () => {
+    const used = new Set<string | null | undefined>();
+    for (let round = 0; round < 3; round += 1) {
       await makeKey();
       await verifyKey();
       await activateKey();
       await restarted();
+      await queryClient.query({ ...settingsQuery, staleTime: 0 });
+      used.add(transport()?.active_key_id);
     }
-    await queryClient.query({ ...settingsQuery, staleTime: 0 });
-    expect(transport()?.rollback_key_id).not.toBeNull();
-  }
+    expect(used.size).toBe(3);
 
-  it('makes no credential while the previous one is kept, even in the clear', async () => {
-    await rotated();
-    const now = transport();
-    if (!now) throw new Error('no settings');
-    await returnToCleartext(now);
-    await restarted();
-    await expect(makeKey()).rejects.toThrow('retire the PCM transport rollback key');
-
-    await retireKey();
-    await expect(makeKey()).resolves.toBe(true);
-  });
-
-  it('drops the previous credential when it replaces a lost one', async () => {
-    await rotated();
-    await makeKey(true);
-    expect(transport()).toMatchObject({ mode: 'cleartext', rollback_key_id: null });
-  });
-
-  it('retires the previous credential and returns to cleartext with a restart', async () => {
-    await rotated();
-    await retireKey();
-    expect(transport()?.rollback_key_id).toBeNull();
     const now = transport();
     if (!now) throw new Error('no settings');
     await returnToCleartext(now);

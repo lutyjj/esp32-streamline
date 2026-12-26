@@ -39,13 +39,15 @@ afterEach(() => {
 });
 
 describe('the encryption screen', () => {
-  it('in the clear with a previous credential, holds a new one and offers to retire it', () => {
-    mount({ active_key_id: 'eli1-new', rollback_key_id: 'eli1-old' });
-    expect(screen.getByRole('button', { name: 'Make a credential' })).toHaveProperty(
-      'disabled',
-      true,
-    );
-    expect(screen.getByRole('button', { name: 'Retire' })).toHaveProperty('disabled', false);
+  it('names the credential to delete on the bridge before a replacement drops it', () => {
+    mount({
+      mode: 'tls-psk',
+      active_key_id: 'eli1-old',
+      pending_key_id: 'eli1-new',
+      pending_verified: true,
+    });
+    expect(screen.getByText('eli1-old')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Copy: Previous credential' })).toBeDefined();
   });
 
   it('says a replacement the device left unanswered may have been made', async () => {

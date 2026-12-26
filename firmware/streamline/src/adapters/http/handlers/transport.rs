@@ -1,4 +1,4 @@
-//! PCM transport policy, key rotation, and recovery handlers.
+//! PCM transport policy, key replacement, and recovery handlers.
 
 use anyhow::Result;
 
@@ -23,8 +23,6 @@ pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
     register_verify(server)?;
     register_activate(server)?;
     register_discard(server)?;
-    register_rollback(server)?;
-    register_retire(server)?;
     register_recovery(server)
 }
 
@@ -98,30 +96,6 @@ fn register_discard(server: &mut ContractServer<'_>) -> Result<()> {
         api::TRANSPORT_KEY_DISCARD,
         move |request, state| match mutate_keys(state, |next| {
             Ok(next.transport.keys.discard_pending()?)
-        }) {
-            Ok(()) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, error),
-        },
-    )
-}
-
-fn register_rollback(server: &mut ContractServer<'_>) -> Result<()> {
-    server.handler(
-        api::TRANSPORT_KEY_ROLLBACK,
-        move |request, state| match mutate_keys(state, |next| {
-            Ok(next.transport.keys.rollback_key()?)
-        }) {
-            Ok(()) => reboot_response(request, &state.restart),
-            Err(error) => mutation_error(request, error),
-        },
-    )
-}
-
-fn register_retire(server: &mut ContractServer<'_>) -> Result<()> {
-    server.handler(
-        api::TRANSPORT_KEY_RETIRE,
-        move |request, state| match mutate_keys(state, |next| {
-            Ok(next.transport.keys.retire_rollback()?)
         }) {
             Ok(()) => json_response(request, 200, &api::Ack::ok()),
             Err(error) => mutation_error(request, error),

@@ -154,7 +154,6 @@ pub fn settings() -> Value {
             active_key_id: None,
             pending_key_id: None,
             pending_verified: false,
-            rollback_key_id: None,
         },
         input_line: 2,
         input_gain: 0,

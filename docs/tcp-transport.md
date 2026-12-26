@@ -141,14 +141,14 @@ can observe it.
 
 ## Key state
 
-The device stores two key slots plus active and pending markers. Read APIs
+The device holds one active key and, while the owner sets up another, one pending key. Read APIs
 return key ids and state, never PSKs. A PSK appears once in the response that
 creates it. The admin key and PCM PSK are independent.
 
 Each lifecycle write saves a complete inactive state generation, then switches
 one marker. Power loss before that marker leaves the prior generation active.
-The failure-atomic transitions are stage, verify, activate, discard, rotation,
-rollback, retirement, and recovery. Verification proves the pending key
+The failure-atomic transitions are stage, verify, activate, discard,
+replacement, and recovery. Verification proves the pending key
 against the configured stream target, so changing the target host or port
 voids it; activation then demands a fresh verify against the new bridge.
 
@@ -159,7 +159,7 @@ API lists only key ids. Mode and key mutations require the bridge API token
 credential can be in place before the switch. A mutation persists first and
 then closes the sessions it invalidates: replacing or deleting a key drops
 that key's live TLS producers while unrelated sessions stay connected, so a
-retired credential cannot keep source control by holding its connection open.
+deleted credential cannot keep source control by holding its connection open.
 
 ## Enable encryption
 
@@ -228,24 +228,19 @@ curl -X POST \
 The stage response supplies the key id and PSK for the bridge request. Do not
 put a real response in shell history, source control, an issue, or a PR.
 
-## Replace and retire
+## Replace a key
 
 Routine rotation is unnecessary: ephemeral ECDHE gives each session fresh
 traffic keys and forward secrecy. Replace the bridge credential after suspected
 exposure, device ownership transfer, or an explicit recovery. Replacement uses
 the same stage, bridge provision, verify, and activate sequence without
 changing the bridge mode.
-Activation retains the former key as the device rollback key. Keep both bridge
-keys during a bounded observation window.
 
-- `POST /api/transport/keys/rollback` switches to the former key and restarts.
-- `POST /api/transport/keys/retire` removes the device rollback key.
-- `DELETE /api/transport/keys/<key-id>` removes the corresponding bridge key.
-
-Retire only after the active key has survived the required restarts and
-playback checks. Device retirement and bridge deletion are deliberately
-separate authenticated operations, so either side can be rolled back before
-the window closes.
+The active key keeps streaming until activation, which accepts only a key the
+bridge has verified and removes the one it replaces from the device. Once
+audio is back, delete the replaced key on the bridge with
+`DELETE /api/transport/keys/<key-id>` or in its console. If the replacement
+stops working, [recover](#recover).
 
 ## Recover
 
@@ -286,5 +281,5 @@ zero network errors, a bridge with no underruns after startup, and no recurring
 heap decline. Exclude deliberate maintenance pauses and verify
 [explicit silence accounting](pcm-protocol.md#quality-measurements).
 Qualification also covers bridge restart, Wi-Fi reconnect, device
-reboot, wrong and unknown keys, downgrade rejection, rotation, rollback,
+reboot, wrong and unknown keys, downgrade rejection, key replacement,
 recovery, and restoration of the original device state.

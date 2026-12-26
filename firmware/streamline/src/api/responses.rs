@@ -138,7 +138,6 @@ pub struct TransportStatus<'a> {
     pub active_key_id: Option<&'a str>,
     pub pending_key_id: Option<&'a str>,
     pub pending_verified: bool,
-    pub rollback_key_id: Option<&'a str>,
 }
 
 #[derive(Debug, Serialize)]

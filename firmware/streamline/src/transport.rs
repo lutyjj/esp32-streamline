@@ -130,14 +130,6 @@ impl TransportKeys {
         self.pending.and_then(|slot| self.get(slot))
     }
 
-    pub fn rollback(&self) -> Option<&TransportKey> {
-        let active = self.active?;
-        if self.pending.is_some() {
-            return None;
-        }
-        self.get(active.other())
-    }
-
     pub const fn pending_verified(&self) -> bool {
         self.pending_verified
     }
@@ -145,9 +137,6 @@ impl TransportKeys {
     pub fn stage(&mut self, random: &mut impl RandomBytes) -> Result<TransportKey, TransportError> {
         if self.pending.is_some() {
             return Err(TransportError::PendingKeyExists);
-        }
-        if self.rollback().is_some() {
-            return Err(TransportError::RollbackKeyExists);
         }
         let slot = self.active.map_or(KeySlot::A, KeySlot::other);
         let mut id_random = [0_u8; KEY_ID_RANDOM_BYTES];
@@ -167,18 +156,13 @@ impl TransportKeys {
         Ok(key)
     }
 
+    /// Stage a key in place of one that was lost: it overwrites an abandoned
+    /// pending key and leaves the active one until activation.
     pub fn recover(
         &mut self,
         random: &mut impl RandomBytes,
     ) -> Result<TransportKey, TransportError> {
-        if let Some(active) = self.active {
-            self.set(active.other(), None);
-        } else {
-            self.slot_a = None;
-            self.slot_b = None;
-        }
         self.pending = None;
-        self.pending_verified = false;
         self.stage(random)
     }
 
@@ -206,40 +190,17 @@ impl TransportKeys {
         Ok(())
     }
 
+    /// Promote the verified key and forget the one it replaces.
     pub fn activate(&mut self) -> Result<(), TransportError> {
         let pending = self.pending.ok_or(TransportError::NoPendingKey)?;
         if !self.pending_verified {
             return Err(TransportError::PendingKeyUnverified);
         }
-        self.active = Some(pending);
+        if let Some(replaced) = self.active.replace(pending) {
+            self.set(replaced, None);
+        }
         self.pending = None;
         self.pending_verified = false;
-        Ok(())
-    }
-
-    pub fn rollback_key(&mut self) -> Result<(), TransportError> {
-        if self.pending.is_some() {
-            return Err(TransportError::PendingKeyExists);
-        }
-        let active = self.active.ok_or(TransportError::NoActiveKey)?;
-        let rollback = active.other();
-        if self.get(rollback).is_none() {
-            return Err(TransportError::NoRollbackKey);
-        }
-        self.active = Some(rollback);
-        Ok(())
-    }
-
-    pub fn retire_rollback(&mut self) -> Result<(), TransportError> {
-        if self.pending.is_some() {
-            return Err(TransportError::PendingKeyExists);
-        }
-        let active = self.active.ok_or(TransportError::NoActiveKey)?;
-        let rollback = active.other();
-        if self.get(rollback).is_none() {
-            return Err(TransportError::NoRollbackKey);
-        }
-        self.set(rollback, None);
         Ok(())
     }
 
@@ -467,11 +428,9 @@ pub enum TransportError {
     InvalidKeyId,
     DuplicateKeyId,
     PendingKeyExists,
-    RollbackKeyExists,
     NoPendingKey,
     PendingKeyUnverified,
     NoActiveKey,
-    NoRollbackKey,
 }
 
 impl fmt::Display for TransportError {
@@ -482,13 +441,9 @@ impl fmt::Display for TransportError {
             Self::InvalidKeyId => "invalid PCM transport key id",
             Self::DuplicateKeyId => "PCM transport key ids must be unique",
             Self::PendingKeyExists => "a pending PCM transport key already exists",
-            Self::RollbackKeyExists => {
-                "retire the PCM transport rollback key before staging another key"
-            }
             Self::NoPendingKey => "no pending PCM transport key exists",
             Self::PendingKeyUnverified => "pending PCM transport key has not been verified",
             Self::NoActiveKey => "no active PCM transport key exists",
-            Self::NoRollbackKey => "no PCM transport rollback key exists",
         })
     }
 }
@@ -723,7 +678,7 @@ mod tests {
     }
 
     #[test]
-    fn stage_verify_activate_rotate_rollback_and_retire() {
+    fn activating_a_replacement_forgets_the_key_it_replaces() {
         let mut keys = TransportKeys::default();
         let first = keys.stage(&mut Sequence(0)).expect("first key");
         assert_eq!(first.id(), "eli1-000102030405060708090a0b0c0d0e0f");
@@ -734,31 +689,25 @@ mod tests {
         assert_eq!(keys.active().map(TransportKey::id), Some(first.id()));
 
         let second = keys.stage(&mut Sequence(64)).expect("rotation key");
-        assert_eq!(keys.rollback(), None);
-        keys.mark_pending_verified().expect("verified");
-        keys.activate().expect("rotated");
-        assert_eq!(keys.active().map(TransportKey::id), Some(second.id()));
-        assert_eq!(keys.rollback().map(TransportKey::id), Some(first.id()));
-        assert_eq!(
-            keys.stage(&mut Sequence(128)),
-            Err(TransportError::RollbackKeyExists)
-        );
-
-        keys.rollback_key().expect("rolled back");
         assert_eq!(keys.active().map(TransportKey::id), Some(first.id()));
-        assert_eq!(keys.rollback().map(TransportKey::id), Some(second.id()));
-        keys.retire_rollback().expect("retired");
-        assert_eq!(keys.rollback(), None);
+        keys.mark_pending_verified().expect("verified");
+        keys.activate().expect("replaced");
+        assert_eq!(keys.active().map(TransportKey::id), Some(second.id()));
+        let stored = serde_json::to_string(&keys).expect("encodable");
+        assert!(!stored.contains(&first.psk().hex()));
         assert_eq!(keys.validate(), Ok(()));
+
+        keys.stage(&mut Sequence(128)).expect("another replacement");
     }
 
     #[test]
-    fn recovery_replaces_pending_and_keeps_the_active_key_for_rollback() {
+    fn recovery_replaces_the_pending_key_and_keeps_the_active_one() {
         let mut keys = TransportKeys::default();
         keys.stage(&mut Sequence(0)).expect("first");
         keys.mark_pending_verified().expect("verified");
         keys.activate().expect("active");
         let abandoned = keys.stage(&mut Sequence(64)).expect("pending");
+        keys.mark_pending_verified().expect("verified");
 
         let recovered = keys.recover(&mut Sequence(128)).expect("recovered");
 

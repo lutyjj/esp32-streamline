@@ -122,12 +122,10 @@ impl From<TransportError> for MutationError {
             // The current key state forbids the operation: a client should back
             // out or finish the prior step, not resend different values.
             TransportError::PendingKeyExists
-            | TransportError::RollbackKeyExists
             | TransportError::DuplicateKeyId
             | TransportError::NoPendingKey
             | TransportError::PendingKeyUnverified
-            | TransportError::NoActiveKey
-            | TransportError::NoRollbackKey => Self::Conflict(message),
+            | TransportError::NoActiveKey => Self::Conflict(message),
             // The submitted version or key values are themselves unacceptable.
             TransportError::UnsupportedVersion
             | TransportError::InvalidKeyState
@@ -205,12 +203,10 @@ mod tests {
         // from "finish or abandon the prior step".
         for error in [
             TransportError::PendingKeyExists,
-            TransportError::RollbackKeyExists,
             TransportError::DuplicateKeyId,
             TransportError::NoPendingKey,
             TransportError::PendingKeyUnverified,
             TransportError::NoActiveKey,
-            TransportError::NoRollbackKey,
         ] {
             assert_eq!(MutationError::from(error).status(), 409, "{error:?}");
         }

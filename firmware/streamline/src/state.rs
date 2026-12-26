@@ -431,24 +431,6 @@ mod tests {
             .keys
             .activate()
             .expect("activate rotation key");
-        let mut rolled_back = rotated.clone();
-        rolled_back
-            .config
-            .as_mut()
-            .expect("config")
-            .transport
-            .keys
-            .rollback_key()
-            .expect("roll back key");
-        let mut retired = rolled_back.clone();
-        retired
-            .config
-            .as_mut()
-            .expect("config")
-            .transport
-            .keys
-            .retire_rollback()
-            .expect("retire rollback key");
         let mut recovered = rotation_staged.clone();
         recovered.config.as_mut().expect("config").transport.mode = TransportMode::Cleartext;
         recovered
@@ -478,8 +460,6 @@ mod tests {
             ("rotation stage", &activated, &rotation_staged),
             ("rotation verify", &rotation_staged, &rotation_verified),
             ("rotation activate", &rotation_verified, &rotated),
-            ("rollback", &rotated, &rolled_back),
-            ("retire", &rolled_back, &retired),
             ("discard", &rotation_staged, &discarded),
             ("recovery", &rotation_staged, &recovered),
         ];

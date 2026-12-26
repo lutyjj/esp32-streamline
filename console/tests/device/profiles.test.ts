@@ -21,7 +21,6 @@ const config: SettingsResponse = {
     active_key_id: null,
     pending_key_id: null,
     pending_verified: false,
-    rollback_key_id: null,
   },
   auto_update_schedule: 'daily',
   input_line: 2,

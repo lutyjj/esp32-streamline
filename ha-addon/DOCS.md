@@ -73,7 +73,7 @@ validates immediately.
    TLS.
 
 [PCM transport workflow](https://github.com/lutyjj/esp32-streamline/blob/mainline/docs/tcp-transport.md#enable-encryption)
-covers credential replacement, rollback, recovery, API equivalents, and the
+covers credential replacement, recovery, API equivalents, and the
 expected coordinated interruption. If several devices use one app, switch
 them together.
 

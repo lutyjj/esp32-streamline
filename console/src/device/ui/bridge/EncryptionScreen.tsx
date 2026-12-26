@@ -18,7 +18,6 @@ import {
 import { useState } from 'react';
 import {
   getActivateTransportKeyUrl,
-  getRollbackTransportKeyUrl,
   getSetTransportModeUrl,
   type TransportStatus,
 } from '../../../generated/api';
@@ -35,13 +34,10 @@ import {
   activateKey,
   discardKey,
   encryptionStep,
-  keyActions,
   makeKey,
   type RevealedKey,
-  retireKey,
   returnToCleartext,
   revealed,
-  rollBackKey,
   verifyKey,
 } from '../../state/transport';
 import { ScreenTop } from '../ScreenTop';
@@ -75,10 +71,9 @@ export function EncryptionScreen() {
           ) : (
             <Guide transport={transport} target={target} />
           ))}
-        {transport &&
-          (transport.mode === 'tls-psk' ||
-            transport.pending_key_id ||
-            transport.rollback_key_id) && <Advanced transport={transport} />}
+        {transport && (transport.mode === 'tls-psk' || transport.pending_key_id) && (
+          <Advanced transport={transport} />
+        )}
       </Content>
     </>
   );
@@ -86,7 +81,6 @@ export function EncryptionScreen() {
 
 function Guide({ transport, target }: { transport: TransportStatus; target: string }) {
   const step = encryptionStep(transport);
-  const actions = keyActions(transport);
   // Replacing a credential leaves the bridge encrypted throughout.
   const replacing = transport.mode === 'tls-psk';
   const shown = revealed.value;
@@ -110,17 +104,10 @@ function Guide({ transport, target }: { transport: TransportStatus; target: stri
           <div className="grid gap-4">
             {step === 'credential' && (
               <>
-                {actions.stage ? (
-                  <p className="text-sm text-text-secondary">
-                    The device makes a credential and shows it once. Audio keeps streaming in the
-                    clear until the bridge requires encryption.
-                  </p>
-                ) : (
-                  <Notice
-                    title="The device still keeps its previous credential."
-                    description="It holds two at most, so retire that one under Advanced security first."
-                  />
-                )}
+                <p className="text-sm text-text-secondary">
+                  The device makes a credential and shows it once. Audio keeps streaming in the
+                  clear until the bridge requires encryption.
+                </p>
                 {make.error && (
                   <WriteFailure failed="The device made no credential." error={make.error} />
                 )}
@@ -180,6 +167,23 @@ function Guide({ transport, target }: { transport: TransportStatus; target: stri
                   title="The bridge accepted the credential."
                   description="Turning it on restarts the device into encrypted audio, which pauses for a few seconds."
                 />
+                {transport.active_key_id && (
+                  <>
+                    <p className="text-sm text-text-secondary">
+                      The device then forgets its previous credential. Copy the id and, once audio
+                      is back, delete it in the bridge console unless another device uses it.
+                    </p>
+                    <Facts>
+                      <Fact
+                        name="Previous credential"
+                        mono
+                        copy={{ value: transport.active_key_id, label: 'Previous credential' }}
+                      >
+                        {transport.active_key_id}
+                      </Fact>
+                    </Facts>
+                  </>
+                )}
                 {activate.error && (
                   <WriteFailure failed="Encryption stayed off." error={activate.error} />
                 )}
@@ -197,12 +201,7 @@ function Guide({ transport, target }: { transport: TransportStatus; target: stri
             </Button>
           )}
           {step === 'credential' && (
-            <Button
-              variant="primary"
-              busy={make.isPending}
-              disabled={!actions.stage}
-              onClick={() => make.mutate()}
-            >
+            <Button variant="primary" busy={make.isPending} onClick={() => make.mutate()}>
               Make a credential
             </Button>
           )}
@@ -270,26 +269,19 @@ function EncryptionOn({ transport }: { transport: TransportStatus }) {
           <Fact name="Credential" mono>
             {transport.active_key_id}
           </Fact>
-          {transport.rollback_key_id && (
-            <Fact name="Previous credential" mono>
-              {transport.rollback_key_id}
-            </Fact>
-          )}
         </Facts>
       </CardBody>
     </Card>
   );
 }
 
-type Asked = 'rollback' | 'retire' | 'recover' | 'cleartext';
+type Asked = 'recover' | 'cleartext';
 
-/** Replacement, the way back to the previous credential, recovery and cleartext. */
+/** Replacement, recovery and cleartext. */
 function Advanced({ transport }: { transport: TransportStatus }) {
   const [asked, setAsked] = useState<Asked | null>(null);
   const replace = useMutation({ mutationFn: () => makeKey() }, queryClient);
-  const actions = keyActions(transport);
   const encrypted = transport.mode === 'tls-psk';
-  const rollbackHeld = updateLock(getRollbackTransportKeyUrl());
   const closed = (open: boolean) => {
     if (!open) setAsked(null);
   };
@@ -299,17 +291,9 @@ function Advanced({ transport }: { transport: TransportStatus }) {
       {encrypted && !transport.pending_key_id && (
         <SettingRow
           title="Replace the credential"
-          description={
-            actions.stage
-              ? 'After it may have leaked, or the device changes hands. The bridge stays encrypted while the new one is added.'
-              : 'Go back to the previous credential or retire it first.'
-          }
+          description="After it may have leaked, or the device changes hands. The bridge stays encrypted while the new one is added."
         >
-          <Button
-            busy={replace.isPending}
-            disabled={!actions.stage}
-            onClick={() => replace.mutate()}
-          >
+          <Button busy={replace.isPending} onClick={() => replace.mutate()}>
             Replace
           </Button>
         </SettingRow>
@@ -318,27 +302,6 @@ function Advanced({ transport }: { transport: TransportStatus }) {
         <CardBody>
           <WriteFailure failed="The device made no credential." error={replace.error} />
         </CardBody>
-      )}
-      {actions.retire && (
-        <SettingRow
-          title="Previous credential"
-          description={
-            encrypted
-              ? (rollbackHeld ??
-                'Kept while the new one proves itself. Retire it on both sides once audio has survived restarts.')
-              : 'Kept from encrypted audio. Retire it on both sides before making another.'
-          }
-        >
-          <Actions>
-            {/* In the clear, going back only swaps the two keys. */}
-            {encrypted && (
-              <Button disabled={rollbackHeld !== null} onClick={() => setAsked('rollback')}>
-                Go back to it
-              </Button>
-            )}
-            <Button onClick={() => setAsked('retire')}>Retire</Button>
-          </Actions>
-        </SettingRow>
       )}
       <SettingRow
         title="Lost credential"
@@ -364,25 +327,6 @@ function Advanced({ transport }: { transport: TransportStatus }) {
           </Button>
         </SettingRow>
       )}
-      <WriteConfirm
-        open={asked === 'rollback'}
-        onOpenChange={closed}
-        title="Go back to the previous credential?"
-        description="The device restarts with it, and the bridge must still hold it."
-        confirmLabel="Go back"
-        failed="The device kept its credential."
-        write={rollBackKey}
-      />
-      <WriteConfirm
-        open={asked === 'retire'}
-        onOpenChange={closed}
-        title="Retire the previous credential?"
-        description="The device forgets it for good. Delete it in the bridge console too."
-        confirmLabel="Retire"
-        destructive
-        failed="The device kept the previous credential."
-        write={retireKey}
-      />
       <WriteConfirm
         open={asked === 'recover'}
         onOpenChange={closed}

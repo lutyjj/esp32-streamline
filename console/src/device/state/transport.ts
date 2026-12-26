@@ -10,8 +10,6 @@ import {
   activateTransportKey,
   discardTransportKey,
   recoverTransport,
-  retireTransportKey,
-  rollbackTransportKey,
   setTransportMode,
   stageTransportKey,
   type TransportKeyResponse,
@@ -37,20 +35,6 @@ export type EncryptionStep = 'credential' | 'bridge' | 'activate';
 export function encryptionStep(status: TransportStatus): EncryptionStep {
   if (!status.pending_key_id) return 'credential';
   return status.pending_verified ? 'activate' : 'bridge';
-}
-
-/**
- * Which lifecycle writes the key state allows. The device keeps two slots,
- * so a new credential waits until the previous one is retired or rolled
- * back to, and nothing but the pending key moves while one is staged.
- */
-export function keyActions(status: TransportStatus) {
-  const previous = Boolean(status.rollback_key_id) && !status.pending_key_id;
-  return {
-    stage: !status.pending_key_id && !status.rollback_key_id,
-    rollBack: previous,
-    retire: previous,
-  };
 }
 
 /**
@@ -102,14 +86,6 @@ export async function activateKey(): Promise<Ack | null> {
   const done = await withRestart('the switch to encryption', () => activateTransportKey());
   if (done) revealed.value = null;
   return done;
-}
-
-export function rollBackKey(): Promise<Ack | null> {
-  return withRestart('the credential rollback', () => rollbackTransportKey());
-}
-
-export function retireKey(): Promise<Ack | null> {
-  return keyWrite(() => retireTransportKey());
 }
 
 /** Restart into cleartext; the bridge must already accept it. */

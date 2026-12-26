@@ -374,24 +374,6 @@ endpoint!(
     summary = "Discard the pending PCM transport key"
 );
 endpoint!(
-    TRANSPORT_KEY_ROLLBACK,
-    rollback_transport_key,
-    Post,
-    post,
-    "/api/transport/keys/rollback",
-    mutation(200, Ack),
-    summary = "Restore the previous PCM transport key"
-);
-endpoint!(
-    TRANSPORT_KEY_RETIRE,
-    retire_transport_key,
-    Post,
-    post,
-    "/api/transport/keys/retire",
-    mutation(200, Ack),
-    summary = "Retire the PCM transport rollback key"
-);
-endpoint!(
     TRANSPORT_RECOVER,
     recover_transport,
     Post,
@@ -676,8 +658,6 @@ pub const ENDPOINTS: &[Endpoint] = &[
     TRANSPORT_KEY_VERIFY,
     TRANSPORT_KEY_ACTIVATE,
     TRANSPORT_KEY_DISCARD,
-    TRANSPORT_KEY_ROLLBACK,
-    TRANSPORT_KEY_RETIRE,
     TRANSPORT_RECOVER,
     SET_BOARD,
     SET_AUDIO,
@@ -710,7 +690,6 @@ pub const RESTARTING: &[Endpoint] = &[
     SET_TARGET,
     SET_TRANSPORT,
     TRANSPORT_KEY_ACTIVATE,
-    TRANSPORT_KEY_ROLLBACK,
     SET_BOARD,
     SET_AUDIO,
     SET_AUDIO_PROFILE,
@@ -727,7 +706,7 @@ mod spec {
     #[derive(OpenApi)]
     #[openapi(
         info(title = "StreamLine device API", version = "2.0.0"),
-        paths(get_status, get_health, get_metrics, get_logs, get_coredump, get_coredump_image, post_coredump_erase, get_settings, get_audio_profiles, get_boards, get_bridges, get_openapi, set_wifi, set_target, set_transport_mode, stage_transport_key, verify_transport_key, activate_transport_key, discard_transport_key, rollback_transport_key, retire_transport_key, recover_transport, set_board, set_audio, set_analog_passthrough, set_led, set_button, set_audio_profiles, set_audio_profile, set_name, set_admin_key, set_firmware, set_stream, ota_check, ota_update, ota_rollback, unlock, restart, factory_reset),
+        paths(get_status, get_health, get_metrics, get_logs, get_coredump, get_coredump_image, post_coredump_erase, get_settings, get_audio_profiles, get_boards, get_bridges, get_openapi, set_wifi, set_target, set_transport_mode, stage_transport_key, verify_transport_key, activate_transport_key, discard_transport_key, recover_transport, set_board, set_audio, set_analog_passthrough, set_led, set_button, set_audio_profiles, set_audio_profile, set_name, set_admin_key, set_firmware, set_stream, ota_check, ota_update, ota_rollback, unlock, restart, factory_reset),
         components(schemas(crate::board::Board, crate::profiles::AudioProfileCatalog)),
         modifiers(&Security, &Restarting)
     )]

@@ -165,7 +165,6 @@ where
                 active_key_id: config.transport.keys.active().map(|key| key.id()),
                 pending_key_id: config.transport.keys.pending().map(|key| key.id()),
                 pending_verified: config.transport.keys.pending_verified(),
-                rollback_key_id: config.transport.keys.rollback().map(|key| key.id()),
             },
             input_line: config.audio.input_line,
             input_gain: config.audio.input_gain,

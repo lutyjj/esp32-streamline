@@ -161,8 +161,8 @@ Run it:
 make bridge-up
 ```
 
-Home Assistant OS and Supervised installs can run the same bridge as the
-Home Assistant app in `ha-addon/`. The app exposes TCP `39000` for
+Home Assistant OS can run the same bridge as the Home Assistant app in
+`ha-addon/`. The app exposes TCP `39000` for
 cleartext or authenticated TLS 1.3 PCM and HTTP `8088` for `/streamline.wav`,
 `/status`, and `/health`.
 

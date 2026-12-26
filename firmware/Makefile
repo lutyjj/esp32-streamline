@@ -52,8 +52,11 @@ CAPTURE_SCRIPT := ../tools/src/streamline_tools/serial_capture.py
 image:
 	$(CONTAINER) build -f $(SRC)/Dockerfile -t $(IMAGE) $(SRC)
 
+# Cargo compiles the firmware again when an embedded file gets a newer
+# timestamp, so `install -C` replaces the page only when it changed.
 console-asset:
-	$(MAKE) -C $(CONSOLE_DIR) build
+	$(MAKE) -C $(CONSOLE_DIR) build-device
+	install -C -m 644 $(CONSOLE_DIR)/dist/index.html $(SRC)/console.html
 
 format: image
 	$(CONTAINER_RUN) cargo fmt --all

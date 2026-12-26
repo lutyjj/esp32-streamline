@@ -42,7 +42,7 @@ CONTAINER_BASE := $(CONTAINER) run --rm \
 	-e npm_config_update_notifier=false -w $(WORKSPACE)/console
 CONTAINER_RUN := $(CONTAINER_BASE) $(DEV_IMAGE)
 
-.PHONY: dev-image e2e-image bridge-image deps lock generate format lint test e2e build build-bridge dev dev-mock
+.PHONY: dev-image e2e-image bridge-image deps lock generate format lint test e2e build build-device build-bridge dev dev-mock
 
 dev-image:
 	$(CONTAINER) build -f Dockerfile.dev -t $(DEV_IMAGE) .
@@ -86,10 +86,12 @@ e2e: generate e2e-image bridge-image
 
 # The WebFlasher builds as its own pass: vite-plugin-singlefile inlines one entry per
 # Rollup pass.
-build: generate
-	$(CONTAINER_RUN) npx vite build
+build: build-device
 	$(CONTAINER_RUN) sh -c 'STREAMLINE_BUILD=flasher npx vite build'
 	$(CONTAINER_RUN) sh -c 'STREAMLINE_BUILD=bridge npx vite build'
+
+build-device: generate
+	$(CONTAINER_RUN) npx vite build
 
 build-bridge: generate
 	$(CONTAINER_RUN) sh -c 'STREAMLINE_BUILD=bridge npx vite build'

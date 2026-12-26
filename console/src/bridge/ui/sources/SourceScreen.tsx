@@ -17,7 +17,7 @@ import {
   Status,
   TextField,
 } from 'linen';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { BridgeStatus, SourceSnapshot } from '../../../generated/bridge';
 import { LEVEL_FLOOR_DB, LEVEL_ZONES, levelDb, levelText } from '../../../shared/format';
 import { fieldErrors } from '../../../shared/http';
@@ -162,6 +162,12 @@ function Listen({ id, known }: { id: string; known: BridgeStatus }) {
 function MusicAssistant({ id, known }: { id: string; known: BridgeStatus }) {
   const make = useMutation({ mutationFn: () => makePairingToken(id) }, queryClient);
   const readOnly = useReadOnly();
+  useEffect(
+    () => () => {
+      revealedPairing.value = null;
+    },
+    [],
+  );
   const published = known.sendspin.sources.find((source) => source.source === id);
   if (!known.sendspin.enabled || !published)
     return (
@@ -185,7 +191,7 @@ function MusicAssistant({ id, known }: { id: string; known: BridgeStatus }) {
         aside={<Status tone={step.tone}>{step.label}</Status>}
         description={readOnly ? `${step.detail} ${tokenNeeded('Pairing')}` : step.detail}
       >
-        {readOnly ? null : shown === null ? (
+        {!readOnly && (
           <Button
             variant={step.pairs ? 'primary' : 'default'}
             busy={make.isPending}
@@ -193,8 +199,6 @@ function MusicAssistant({ id, known }: { id: string; known: BridgeStatus }) {
           >
             {step.pairs ? 'Make pairing token' : 'Make a new pairing token'}
           </Button>
-        ) : (
-          <Button onClick={() => (revealedPairing.value = null)}>Done</Button>
         )}
       </CardHead>
       {(make.error || shown) && (
@@ -203,7 +207,7 @@ function MusicAssistant({ id, known }: { id: string; known: BridgeStatus }) {
           {shown && (
             <ShownOnce
               title="Pairing token"
-              description={`Paste it into the setup of “${published.name}” in Music Assistant. Locking the console hides it.`}
+              description={`Paste it into the setup of “${published.name}” in Music Assistant. Leaving this page or locking the console hides it.`}
               label="Pairing token"
               secret={shown.token}
               copyLabel="Copy pairing token"

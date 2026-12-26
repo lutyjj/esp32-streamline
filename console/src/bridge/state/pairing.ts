@@ -1,8 +1,8 @@
 /**
- * Music Assistant pairing: a token made for one source, shown until it is
- * dismissed or the console locks. Each request replaces the source's pairing
- * secret, so a failed one may have spent the token on screen, which goes
- * before it is sent.
+ * Music Assistant pairing: a token made for one source, shown until another is
+ * made, its screen closes or the console locks. Each request replaces the
+ * source's pairing secret, so a failed one may have spent the token on screen,
+ * which goes before it is sent.
  */
 
 import { effect, signal } from '@preact/signals';

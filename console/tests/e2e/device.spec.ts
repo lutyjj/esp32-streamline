@@ -9,7 +9,10 @@ const mockAdminKey = 'a'.repeat(48);
 
 async function answerKey(page: Page, key: string): Promise<void> {
   const dialog = page.getByRole('dialog', { name: 'Unlock settings' });
-  await dialog.getByLabel('Admin key').fill(key);
+  const field = dialog.getByLabel('Admin key');
+  // The dialog hands the focus back only to what it saw holding it as it opened.
+  await expect(field).toBeFocused();
+  await field.fill(key);
   await dialog.getByRole('button', { name: 'Unlock', exact: true }).click();
 }
 
@@ -99,6 +102,7 @@ test('first contact holds Join until the key is kept, then hands off to the home
   await page.getByRole('checkbox', { name: 'I saved the key outside this console' }).click();
   await page.getByRole('button', { name: 'Join network' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Joining home' })).toBeVisible();
+  await expect(page.locator(':focus')).toContainText('What happens now');
   await expect(page.getByText('http://streamline-0000.local/')).toBeVisible();
 });
 
@@ -128,6 +132,7 @@ test('recovery changes Wi-Fi with the admin key and hands off', async ({ page })
     .click();
   await answerKey(page, mockAdminKey);
   await expect(page.getByRole('heading', { level: 1, name: 'Joining home' })).toBeVisible();
+  await expect(page.locator(':focus')).toContainText('What happens now');
 });
 
 test('a found bridge fills the form, and only Save writes it and restarts', async ({ page }) => {
@@ -244,12 +249,13 @@ test('a new admin key is kept before it saves, then the device takes only it', a
   const next = await page.getByLabel('New admin key', { exact: true }).textContent();
   expect(next).toMatch(/^[0-9a-f]{48}$/);
 
-  await page.getByRole('button', { name: 'Save new key' }).click();
-  await expect(page.getByText('Confirm the new key is saved outside this console.')).toBeVisible();
+  const save = page.getByRole('button', { name: 'Save new key' });
+  await expect(save).toBeDisabled();
   await page.getByText('I saved the new key outside this console').click();
-  await page.getByRole('button', { name: 'Save new key' }).click();
+  await save.click();
   await answerKey(page, mockAdminKey);
   await expect(page.getByText('The device takes the new admin key now.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Replace admin key' })).toBeFocused();
   await expect(page.getByRole('button', { name: /^Settings unlocked/ })).toBeVisible();
 
   // Locked again, the old key is refused and the new one opens the next change.
@@ -344,6 +350,7 @@ test('a factory reset ends on the setup network it names', async ({ page }) => {
   await expect(
     page.getByRole('heading', { level: 1, name: 'The device is ready to set up again' }),
   ).toBeVisible();
+  await expect(page.locator(':focus')).toContainText('What happens now');
   await expect(page.getByText('http://192.168.71.1/')).toBeVisible();
 });
 

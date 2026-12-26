@@ -9,7 +9,10 @@ if (!token || !bridge) throw new Error('Run these specs through `make console-e2
 
 /** Answer the credential dialog a write opened. */
 async function giveToken(page: Page, value = token ?? '') {
-  await page.getByLabel('Bridge API token').fill(value);
+  const field = page.getByLabel('Bridge API token');
+  // The dialog hands the focus back only to what it saw holding it as it opened.
+  await expect(field).toBeFocused();
+  await field.fill(value);
   await page.getByRole('button', { name: 'Unlock', exact: true }).click();
 }
 
@@ -26,11 +29,20 @@ test('a source shows its reception and playback address, and pairing unlocks on 
   await expect(page.getByText(`/streamline.wav?source=${id}`)).toBeVisible();
   await expect(page.getByText('Connecting', { exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Make a new pairing token' }).click();
+  const make = page.getByRole('button', { name: 'Make a new pairing token' });
+  await make.click();
   await giveToken(page);
   await expect(page.getByRole('button', { name: 'Copy pairing token' })).toBeVisible();
+  await expect(make).toBeFocused();
 
-  // The token is a secret: locking takes it off the screen.
+  // The token is a secret: leaving the screen or locking takes it away.
+  await page.getByRole('link', { name: 'Sources' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Sources', exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(make).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy pairing token' })).toHaveCount(0);
+  await make.click();
+  await expect(page.getByRole('button', { name: 'Copy pairing token' })).toBeVisible();
   await page.getByRole('button', { name: /^Bridge unlocked/ }).click();
   await expect(page.getByRole('button', { name: 'Copy pairing token' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Bridge locked/ })).toBeVisible();

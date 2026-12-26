@@ -31,9 +31,9 @@ Sendspin:
    `ws://<music-assistant-host>:8927/sendspin`, and set `api_token`. A Music
    Assistant app on the same Home Assistant uses the host's LAN IP address.
    Restart this app.
-2. Start streaming on the device, then open **Open Web UI** → **Settings** →
-   **Music Assistant**, unlock with `api_token`, and create a pairing token for
-   the source.
+2. Start streaming on the device, then open **Open Web UI** → **Sources**, choose
+   the source, and make a pairing token under **Music Assistant**, unlocking with
+   `api_token` when asked.
 3. In Music Assistant, run the setup of the device named `StreamLine <source>`
    and paste the token.
 

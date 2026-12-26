@@ -46,7 +46,7 @@ let
       inherit version pnpm;
       src = source [ ];
       fetcherVersion = 5;
-      hash = "sha256-boZFCAs8JkTEzyrxpVAPUlS8O1dnjQNTI2Vwr8Y1rzQ=";
+      hash = "sha256-IanobNRNHLkfzvwicFuluIxGFtj8lhfvPhuCPmjUmX0=";
     };
     installPhase = ''
       mkdir -p $out/node_modules $out/web

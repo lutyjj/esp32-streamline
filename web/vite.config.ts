@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import preact from '@preact/preset-vite';
 import tailwindcss from '@tailwindcss/vite';
 import { msw } from 'msw/vite';
 import { type EnvironmentOptions, loadEnv, type ProxyOptions } from 'vite';
@@ -63,16 +62,23 @@ const testResolution = {
 /** A page that builds into its own self-contained file, dist/<name>/. */
 const page = (name: string, input: string, copyPublicDir = false): EnvironmentOptions => ({
   consumer: 'client',
-  build: { outDir: `dist/${name}`, copyPublicDir, rolldownOptions: { input } },
+  build: {
+    outDir: `dist/${name}`,
+    copyPublicDir,
+    // The dependencies' "use client" directives mean nothing in one bundle.
+    rolldownOptions: { input, checks: { moduleLevelDirective: false } },
+  },
 });
 
 export default defineConfig(({ mode }) => ({
-  plugins: [preact(), tailwindcss(), viteSingleFile(), msw(), inlineIcon],
-  // preact() resolves React to preact/compat; linen's Motion resolves to its
-  // stand-in, so only the animations its stylesheet runs remain.
+  plugins: [tailwindcss(), viteSingleFile(), msw(), inlineIcon],
+  // React is Preact, which linen runs on through preact/compat. linen's Motion resolves
+  // to its stand-in, so only the animations its stylesheet runs remain.
   resolve: {
     ...(mode === 'test' ? testResolution : {}),
     alias: [
+      { find: 'react', replacement: 'preact/compat' },
+      { find: 'react-dom', replacement: 'preact/compat' },
       { find: /^motion(\/react)?$/, replacement: 'linen/still' },
       ...(mode === 'test' ? testResolution.alias : []),
     ],

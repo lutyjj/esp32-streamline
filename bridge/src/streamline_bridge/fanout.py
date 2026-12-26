@@ -25,7 +25,6 @@ class ClientStats:
     bytes_sent: int = 0
     chunks_sent: int = 0
     batches_sent: int = 0
-    queue_drops: int = 0
     last_write_at: float | None = None
 
 
@@ -101,7 +100,6 @@ class ClientFanout:
             return {
                 "clients": len(self._clients),
                 "client_buffer_chunks": self._max_client_chunks,
-                "client_queue_drops": self._slow_clients,
                 "slow_clients": self._slow_clients,
                 "client_streams": [
                     asdict(stream.stats) | {"queue_depth": stream.queue.qsize()} for stream in self._clients.values()

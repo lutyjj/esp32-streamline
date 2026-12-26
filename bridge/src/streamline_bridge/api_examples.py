@@ -57,7 +57,6 @@ BRIDGE_STATUS: Final[dict[str, Any]] = {
             "uptime_seconds": 60.0,
             "clients": 1,
             "client_buffer_chunks": 2048,
-            "client_queue_drops": 0,
             "slow_clients": 0,
             "client_streams": [
                 {
@@ -68,7 +67,6 @@ BRIDGE_STATUS: Final[dict[str, Any]] = {
                     "bytes_sent": 11300000,
                     "chunks_sent": 11035,
                     "batches_sent": 5600,
-                    "queue_drops": 0,
                     "queue_depth": 2,
                     "last_write_at": 1767225660.0,
                 }

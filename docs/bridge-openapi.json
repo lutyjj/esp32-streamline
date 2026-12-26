@@ -33,7 +33,6 @@
                 "buffered_packets": 188,
                 "bytes": 11520000,
                 "client_buffer_chunks": 2048,
-                "client_queue_drops": 0,
                 "client_streams": [
                   {
                     "batches_sent": 5600,
@@ -44,7 +43,6 @@
                     "last_write_at": 1767225660.0,
                     "path": "/streamline.wav",
                     "queue_depth": 2,
-                    "queue_drops": 0,
                     "remote_addr": "192.0.2.30"
                   }
                 ],
@@ -205,11 +203,6 @@
             "title": "Queue Depth",
             "type": "integer"
           },
-          "queue_drops": {
-            "minimum": 0.0,
-            "title": "Queue Drops",
-            "type": "integer"
-          },
           "remote_addr": {
             "title": "Remote Addr",
             "type": "string"
@@ -223,7 +216,6 @@
           "bytes_sent",
           "chunks_sent",
           "batches_sent",
-          "queue_drops",
           "queue_depth",
           "last_write_at"
         ],
@@ -1044,11 +1036,6 @@
             "title": "Client Buffer Chunks",
             "type": "integer"
           },
-          "client_queue_drops": {
-            "minimum": 0.0,
-            "title": "Client Queue Drops",
-            "type": "integer"
-          },
           "client_streams": {
             "items": {
               "$ref": "#/components/schemas/ClientSnapshot"
@@ -1299,7 +1286,6 @@
           "uptime_seconds",
           "clients",
           "client_buffer_chunks",
-          "client_queue_drops",
           "slow_clients",
           "client_streams",
           "levels",

@@ -78,7 +78,6 @@ class ClientSnapshot(ContractModel):
     bytes_sent: int = Field(ge=0)
     chunks_sent: int = Field(ge=0)
     batches_sent: int = Field(ge=0)
-    queue_drops: int = Field(ge=0)
     queue_depth: int = Field(ge=0)
     last_write_at: float | None
 
@@ -131,7 +130,6 @@ class SourceSnapshot(ContractModel):
     uptime_seconds: float = Field(ge=0)
     clients: int = Field(ge=0)
     client_buffer_chunks: int = Field(ge=1)
-    client_queue_drops: int = Field(ge=0)
     slow_clients: int = Field(ge=0)
     client_streams: list[ClientSnapshot]
     levels: LevelSnapshot

@@ -25,9 +25,9 @@ pub(super) fn register_read(server: &mut ContractServer<'_>) -> Result<()> {
 
 pub(super) fn register_writes(server: &mut ContractServer<'_>) -> Result<()> {
     // While streaming, audio params are written straight to the running codec
-    // and play detection re-baselines to the new input scale; no reboot is
-    // needed. Without a running codec a boot applies them: setup mode stages
-    // them for commissioning, and any other mode restarts.
+    // and play detection follows the change; no reboot is needed. Without a
+    // running codec a boot applies them: setup mode stages them for
+    // commissioning, and any other mode restarts.
     server.handler(api::SET_AUDIO, move |mut request, state| {
         // Ok(true) means the settings were applied live.
         let result = (|| -> Result<bool, MutationError> {
@@ -135,7 +135,7 @@ fn change_audio(
         write_configuration_and_profiles(state, config, catalog)
     });
     if let Some(stream) = &state.stream {
-        stream.request_relearn();
+        stream.set_input(codec.input());
     }
     if let Err(error) = result {
         let mut passthrough = state

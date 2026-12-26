@@ -12,6 +12,7 @@ use crate::{
         task,
         tcp::{TargetAddress, TcpClient},
     },
+    codec::CaptureInput,
     stream::{self, CaptureEngine, Clock, Delay, PacketQueue, StreamStatus},
     task_start::PendingTask,
 };
@@ -45,10 +46,15 @@ impl Clock for SystemClock {
 /// configured. Without a target the queue has no consumer, so none is created
 /// and captured audio stops at level analysis — the meters and calibration
 /// work before a bridge exists.
-pub fn start(capture: Capture, target: Option<TargetAddress>) -> Result<Arc<StreamStatus>> {
+pub fn start(
+    capture: Capture,
+    input: CaptureInput,
+    target: Option<TargetAddress>,
+) -> Result<Arc<StreamStatus>> {
     #[cfg(feature = "test-source")]
     let capture = stream::test_source::TestSource::new(capture);
     let status = Arc::new(StreamStatus::default());
+    status.set_input(input);
     let queue = target.is_some().then(|| Arc::new(PacketQueue::new()));
 
     let clock = SystemClock(std::time::Instant::now());

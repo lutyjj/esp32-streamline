@@ -17,6 +17,12 @@ impl Driver {
         }
     }
 
+    fn level_db(self, audio: AudioSettings) -> i32 {
+        match self {
+            Self::Es8388 => Es8388::level_db(audio),
+        }
+    }
+
     fn apply(self, bus: &mut impl RegisterBus, audio: AudioSettings) -> Result<()> {
         match self {
             Self::Es8388 => Es8388::apply(bus, audio),
@@ -60,6 +66,14 @@ pub struct CodecControl<B: RegisterBus> {
     passthrough: Option<AnalogPassthroughRoute>,
 }
 
+/// The settings that shape the captured signal.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CaptureInput {
+    pub audio: AudioSettings,
+    /// Decibels the settings raise the signal by.
+    pub level_db: i32,
+}
+
 #[derive(Debug)]
 pub struct AudioChangeError {
     pub cause: MutationError,
@@ -99,6 +113,13 @@ impl<B: RegisterBus> CodecControl<B> {
             });
         }
         Ok(())
+    }
+
+    pub fn input(&self) -> CaptureInput {
+        CaptureInput {
+            audio: self.audio,
+            level_db: self.driver.level_db(self.audio),
+        }
     }
 
     pub fn passthrough_active(&self) -> bool {

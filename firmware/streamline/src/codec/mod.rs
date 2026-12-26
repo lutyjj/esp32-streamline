@@ -8,7 +8,7 @@ use crate::board::Board;
 mod control;
 mod es8388;
 
-pub use control::{AudioChangeError, CodecControl};
+pub use control::{AudioChangeError, CaptureInput, CodecControl};
 
 /// Device control I/O; settling delays remain ordered with register writes.
 pub trait RegisterBus {

@@ -1,6 +1,6 @@
 //! Register-boundary failure injection through the production codec controller.
 
-use super::{CodecControl, Driver, RegisterBus};
+use super::{CaptureInput, CodecControl, Driver, RegisterBus};
 use crate::{
     analog_passthrough::{AnalogPassthroughControl, AnalogPassthroughRoute},
     config::AudioSettings,
@@ -127,6 +127,32 @@ fn rollback_failure_requires_a_streaming_pause_and_closes_local_output() {
         .contains("streaming is paused"));
     assert!(!codec.passthrough_active());
     assert_eq!(bus.0.borrow().registers[&0x04], 0);
+}
+
+#[test]
+fn the_capture_level_follows_the_settings() {
+    let settings = |input_line, input_gain, adc_attenuation_db| AudioSettings {
+        input_line,
+        input_gain,
+        adc_attenuation_db,
+    };
+    let (mut codec, _) = running(false);
+    // The gain setting moves in eight steps of 3 dB, so 13 is the first value
+    // that amplifies.
+    for (audio, level_db) in [
+        (settings(1, 0, 0), 0),
+        (settings(1, 0, 9), -9),
+        (settings(1, 12, 9), -9),
+        (settings(1, 13, 9), -6),
+        (settings(2, 100, 9), 15),
+        (settings(2, 100, 0), 24),
+    ] {
+        codec.change_audio(audio, || Ok(())).unwrap();
+        assert_eq!(codec.input(), CaptureInput { audio, level_db });
+    }
+    let rejected = codec.change_audio(BEFORE, || Err(MutationError::Internal("not stored".into())));
+    assert!(rejected.is_err());
+    assert_eq!(codec.input().level_db, 24);
 }
 
 #[test]

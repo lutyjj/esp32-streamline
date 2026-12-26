@@ -577,7 +577,7 @@ fn start_audio(
             )
         }
     };
-    let stream = match runtime::start(capture, target) {
+    let stream = match runtime::start(capture, codec.input(), target) {
         Ok(stream) => stream,
         Err(error) => {
             return AudioOutcome::degraded(

@@ -7,6 +7,7 @@ use super::{
     status::StreamStatus,
 };
 use crate::{
+    codec::CaptureInput,
     levels::LevelStats,
     packet::AudioPacket,
     play::{PlayDetector, STOP_AFTER_PACKETS},
@@ -21,6 +22,8 @@ const STALL_EXPIRY_MS: u64 = STOP_AFTER_PACKETS as u64 * FRAMES_PER_PACKET as u6
 
 pub struct CaptureEngine {
     detector: PlayDetector,
+    /// The codec settings the detector works with.
+    input: Option<CaptureInput>,
     pcm: [u8; PAYLOAD_BYTES],
     filled: usize,
     skip_bytes: usize,
@@ -36,6 +39,7 @@ impl CaptureEngine {
     pub fn new(buffered_frames: u32) -> Self {
         Self {
             detector: PlayDetector::new(),
+            input: None,
             pcm: [0; PAYLOAD_BYTES],
             filled: 0,
             skip_bytes: 0,
@@ -67,10 +71,7 @@ impl CaptureEngine {
         status: &StreamStatus,
         clock: &(impl Delay + Clock),
     ) {
-        if status.take_relearn() {
-            self.detector.relearn();
-            status.reset_clipped();
-        }
+        self.follow_input(status);
         let started = clock.monotonic_millis();
         self.last_packet_ms.get_or_insert(started);
         let offset = self.filled;
@@ -146,6 +147,24 @@ impl CaptureEngine {
         status.set_queue_depth(depth);
     }
 
+    /// Keep play detection valid across a live input change, and drop the clips
+    /// gathered under the old settings.
+    fn follow_input(&mut self, status: &StreamStatus) {
+        let input = status.input();
+        if input == self.input {
+            return;
+        }
+        let previous = std::mem::replace(&mut self.input, input);
+        let Some(input) = input else { return };
+        self.detector.set_level(input.level_db);
+        if let Some(previous) = previous {
+            if previous.audio.input_line != input.audio.input_line {
+                self.detector.relearn();
+            }
+            status.reset_clipped();
+        }
+    }
+
     fn read_failed(&mut self, cause: String, clock: &(impl Delay + Clock), status: &StreamStatus) {
         status.record_read_error();
         if let Some(cause) = self.failures.fail(cause) {
@@ -184,7 +203,7 @@ impl CaptureEngine {
             self.packet_started_ms = None;
         }
         if elapsed >= STALL_EXPIRY_MS && self.detector.playing() {
-            self.detector = PlayDetector::new();
+            self.detector.interrupt();
             status.set_playing(false);
         }
     }
@@ -196,7 +215,10 @@ mod tests {
 
     use super::CaptureEngine;
     use crate::{
+        codec::CaptureInput,
+        config::AudioSettings,
         packet::AudioPacket,
+        play::START_AFTER_PACKETS,
         protocol::{BYTES_PER_FRAME, PAYLOAD_BYTES},
         stream::{
             effects::{Clock, Delay, PcmSource, ReadFailed},
@@ -326,13 +348,89 @@ mod tests {
         while queue.pop_timeout(Duration::ZERO).is_some() {}
     }
 
+    fn input(input_line: u8, adc_attenuation_db: u8, level_db: i32) -> CaptureInput {
+        CaptureInput {
+            audio: AudioSettings {
+                input_line,
+                input_gain: 0,
+                adc_attenuation_db,
+            },
+            level_db,
+        }
+    }
+
+    /// Step the engine through `packets` of a constant amplitude.
+    fn capture(engine: &mut CaptureEngine, status: &StreamStatus, sample: i16, packets: u32) {
+        for _ in 0..packets {
+            engine.step(
+                &mut ConstantSource { sample },
+                None,
+                status,
+                &RecordingDelay::default(),
+            );
+        }
+    }
+
     #[test]
-    fn live_relearning_does_not_interrupt_queued_audio() {
+    fn the_noise_floor_follows_level_changes_and_ignores_reapplied_settings() {
+        const IDLE: i16 = 20;
+        const CLIPPED: i16 = i16::MAX;
+        let mut engine = CaptureEngine::new(1_440);
+        let status = StreamStatus::default();
+        status.set_input(input(2, 20, -20));
+        capture(&mut engine, &status, IDLE, 1_000);
+        capture(&mut engine, &status, CLIPPED, START_AFTER_PACKETS);
+        let before = status.snapshot();
+        assert!(before.playing && before.clipped_total > 0);
+
+        status.set_input(input(2, 20, -20));
+        capture(&mut engine, &status, LOUD, 1);
+        let reapplied = status.snapshot();
+        assert_eq!(reapplied.noise_floor, before.noise_floor);
+        assert_eq!(reapplied.clipped_total, before.clipped_total);
+
+        status.set_input(input(2, 0, 0));
+        capture(&mut engine, &status, LOUD, 1);
+        let louder = status.snapshot();
+        assert!(louder.playing);
+        assert_eq!(louder.clipped_total, 0);
+        assert!(louder.noise_floor.abs_diff(before.noise_floor * 10) < 10);
+    }
+
+    #[test]
+    fn new_settings_at_the_same_level_drop_the_clip_count() {
+        let mut engine = CaptureEngine::new(1_440);
+        let status = StreamStatus::default();
+        status.set_input(input(2, 0, 0));
+        capture(&mut engine, &status, i16::MAX, 1);
+        assert!(status.snapshot().clipped_total > 0);
+
+        // More attenuation, made up for by as much gain.
+        status.set_input(input(2, 9, 0));
+        capture(&mut engine, &status, LOUD, 1);
+        assert_eq!(status.snapshot().clipped_total, 0);
+    }
+
+    #[test]
+    fn a_line_change_measures_the_noise_floor_again() {
+        let mut engine = CaptureEngine::new(1_440);
+        let status = StreamStatus::default();
+        status.set_input(input(2, 0, 0));
+        capture(&mut engine, &status, 20, 1_000);
+        assert!(status.snapshot().noise_floor > 0);
+        status.set_input(input(1, 0, 0));
+        capture(&mut engine, &status, 20, 1);
+        assert_eq!(status.snapshot().noise_floor, 0);
+    }
+
+    #[test]
+    fn a_live_line_change_does_not_interrupt_queued_audio() {
         let mut engine = CaptureEngine::new(0);
         let queue = PacketQueue::new();
         let status = StreamStatus::default();
+        status.set_input(input(2, 0, 0));
         warm_to_playing(&mut engine, &queue, &status);
-        status.request_relearn();
+        status.set_input(input(1, 0, 0));
         let mut source = ConstantSource { sample: LOUD / 2 };
         for _ in 0..500 {
             engine.step(
@@ -666,6 +764,38 @@ mod tests {
         }
         assert!(!status.snapshot().playing);
         assert!(queue.pop_timeout(Duration::ZERO).is_none());
+    }
+
+    #[test]
+    fn music_resumes_after_an_outage_with_the_noise_floor_it_had() {
+        let clock = Time::default();
+        let status = StreamStatus::default();
+        let mut engine = CaptureEngine::new(1_440);
+        capture(&mut engine, &status, 20, 1_000);
+        capture(&mut engine, &status, LOUD, START_AFTER_PACKETS);
+        let noise_floor = status.snapshot().noise_floor;
+
+        let mut source = TimedSource {
+            clock: &clock,
+            elapsed: 20,
+            source: ScriptedSource::new(
+                (0..100)
+                    .map(|_| failed("ESP_ERR_TIMEOUT"))
+                    .collect::<VecDeque<_>>(),
+            ),
+        };
+        for _ in 0..100 {
+            engine.step(&mut source, None, &status, &clock);
+        }
+        assert!(!status.snapshot().playing);
+
+        for _ in 0..START_AFTER_PACKETS {
+            engine.step(&mut ConstantSource { sample: LOUD }, None, &status, &clock);
+        }
+        assert!(status.snapshot().playing);
+        // Learning pauses once playback starts, so only the debounce window
+        // reaches the estimate.
+        assert!(status.snapshot().noise_floor - noise_floor <= 2);
     }
 
     #[test]

@@ -98,9 +98,17 @@ and discards partial audio while preserving stereo frame alignment. This is
 a timing estimate, not an exact DMA overrun count. Two seconds without a
 complete packet clears playing status, including when reads return fragments.
 
-Live audio changes relearn the input's noise floor. An existing stream stays
-open through the learning and start-debounce window (about 2.1 seconds), then
-follows the new input's detected state. An idle input sends silence records.
+The device learns the input's noise floor only while nothing plays. A live
+level change moves the floor by the same number of decibels and does not
+interrupt the stream; reapplying the current settings changes nothing. A
+live input change measures the floor again: an existing stream stays open
+through the learning and start-debounce window (about 2.1 seconds), then
+follows the new input's detected state. If that input is already playing, the
+lower of the previous and the measured floor applies.
+
+A stream ends after about two seconds of silence, or after ten minutes in
+which the input stays as quiet and as steady as idle noise. An idle input
+sends silence records.
 
 Queued audio survives connection setup and slow sends within the queue's
 fixed capacity. A failed send discards that batch. The next attempt waits

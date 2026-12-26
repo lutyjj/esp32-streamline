@@ -73,6 +73,11 @@ impl Es8388 {
         Ok(())
     }
 
+    /// How far the input settings amplify the captured signal, in decibels.
+    pub(super) fn level_db(audio: AudioSettings) -> i32 {
+        i32::from(input_gain_step(audio.input_gain)) * 3 - i32::from(audio.adc_attenuation_db)
+    }
+
     pub(super) fn apply(bus: &mut impl RegisterBus, audio: AudioSettings) -> Result<()> {
         for (register, value) in input_controls(audio)? {
             bus.write(register, value)?;
@@ -173,8 +178,12 @@ fn input_register(line: u8) -> Result<u8> {
 }
 
 /// Maps the public 0..=100 setting to the ES8388's nine 3 dB PGA steps.
+const fn input_gain_step(gain: u8) -> u8 {
+    (gain as u16 * 8 / 100) as u8
+}
+
 const fn input_gain_register(gain: u8) -> u8 {
-    let step = (gain as u16 * 8 / 100) as u8;
+    let step = input_gain_step(gain);
     (step << 4) | step
 }
 

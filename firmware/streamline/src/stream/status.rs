@@ -3,7 +3,7 @@
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 
-use crate::levels::LevelStats;
+use crate::{codec::CaptureInput, levels::LevelStats};
 
 /// Running 64-bit totals. This target's native atomics stop at 32 bits, so the
 /// totals live behind one short blocking lock; every hold is a handful of plain
@@ -45,7 +45,8 @@ pub struct StreamStatus {
     rms_right: AtomicU32,
     noise_floor: AtomicU32,
     playing: AtomicBool,
-    relearn: AtomicBool,
+    /// The codec settings behind the captured signal, once known.
+    input: Mutex<Option<CaptureInput>>,
     /// Streaming pause: while set, captured packets are analyzed for the
     /// meters but never enqueued. Runtime-only state — a reboot resumes
     /// streaming — flipped by `POST /api/stream` and the `toggle_stream`
@@ -142,17 +143,14 @@ impl StreamStatus {
         self.restart_needed.load(Ordering::Relaxed)
     }
 
-    /// Ask the capture task to restart play detection from scratch. Called
-    /// after a live codec change: the idle estimate and thresholds belong to a
-    /// different input scale and must be rebuilt before gating the signal.
-    pub fn request_relearn(&self) {
-        self.relearn.store(true, Ordering::Relaxed);
+    /// Tell the capture task which codec settings shape the captured signal, so
+    /// play detection follows them.
+    pub fn set_input(&self, input: CaptureInput) {
+        *self.input.lock().expect("capture input poisoned") = Some(input);
     }
 
-    /// Take a pending relearn request. When set, the capture task rebuilds its
-    /// detector and clears clips gathered under the old input scale.
-    pub(crate) fn take_relearn(&self) -> bool {
-        self.relearn.swap(false, Ordering::Relaxed)
+    pub(crate) fn input(&self) -> Option<CaptureInput> {
+        *self.input.lock().expect("capture input poisoned")
     }
 
     pub(crate) fn reset_clipped(&self) {

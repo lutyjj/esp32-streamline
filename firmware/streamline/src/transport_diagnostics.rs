@@ -96,22 +96,21 @@ impl TlsFailure {
     pub fn describe(&self, target: &SocketAddr) -> String {
         match self {
             Self::Unreachable => format!(
-                "nothing is listening at {target} — check the bridge address \
+                "nothing is listening at {target}: check the bridge address \
                  and that this port matches the bridge's PCM port"
             ),
             Self::Timeout => format!(
-                "{target} did not answer in time — check the address and the \
+                "{target} did not answer in time: check the address and the \
                  network path to the bridge"
             ),
             Self::ClosedBeforeHandshake => format!(
-                "{target} closed the connection without speaking TLS — the \
-                 bridge is likely still in cleartext mode; switch it to \
-                 encrypted, then retry"
+                "{target} closed the connection without speaking TLS: if the \
+                 bridge is in cleartext mode, switch it to encrypted, then \
+                 retry"
             ),
             Self::CredentialRejected => format!(
-                "the bridge at {target} does not accept this credential — add \
-                 the device's pending credential in the bridge console, then \
-                 retry"
+                "the bridge at {target} refused this credential: add this \
+                 device's credential in the bridge console, then retry"
             ),
             // Zero means esp-tls recorded no socket error, not that there was none.
             Self::Other {

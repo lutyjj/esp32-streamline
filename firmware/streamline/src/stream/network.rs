@@ -160,7 +160,14 @@ fn report_failure(retry: &mut Retry, now: u64, cause: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{protocol::PAYLOAD_BYTES, stream::SendFailed, test_log::logged_lines};
+    use crate::{
+        logs::{render_record, MAX_LINE_BYTES},
+        protocol::PAYLOAD_BYTES,
+        stream::SendFailed,
+        test_log::logged_lines,
+        transport_diagnostics::TlsFailure,
+    };
+    use log::{Level, Record};
     use std::{cell::Cell, rc::Rc};
 
     #[derive(Clone, Default)]
@@ -818,5 +825,38 @@ mod tests {
             gaps,
             [250, 500, 1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]
         );
+    }
+
+    #[test]
+    fn every_tls_failure_fits_in_one_log_line() {
+        let target = "255.255.255.255:65535".parse().expect("valid address");
+        let failures = [
+            TlsFailure::Unreachable,
+            TlsFailure::Timeout,
+            TlsFailure::ClosedBeforeHandshake,
+            TlsFailure::CredentialRejected,
+            TlsFailure::Other {
+                code: i32::MIN,
+                detail: i32::MIN,
+                socket_error: i32::MIN,
+            },
+        ];
+        for failure in failures {
+            let ((), lines) = logged_lines(|| {
+                report_failure(&mut Retry::new(), 0, failure.describe(&target));
+            });
+            let message = lines[0].strip_prefix("WARN ").expect("a warning");
+            let mut line = [0; 2 * MAX_LINE_BYTES];
+            let length = render_record(
+                &Record::builder()
+                    .level(Level::Warn)
+                    .target(module_path!().trim_end_matches("::tests"))
+                    .args(format_args!("{message}"))
+                    .build(),
+                u32::MAX,
+                &mut line,
+            );
+            assert!(length <= MAX_LINE_BYTES, "{length} bytes: {message}");
+        }
     }
 }

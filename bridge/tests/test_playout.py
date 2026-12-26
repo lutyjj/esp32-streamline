@@ -6,7 +6,6 @@ import unittest
 from itertools import pairwise
 from typing import cast
 
-from streamline_bridge.fanout import ClientFanout
 from streamline_bridge.playout import MAX_UINT32, PlayoutBuffer, PlayoutWorker
 from streamline_bridge.protocol import DEFAULT_FORMAT
 
@@ -303,26 +302,3 @@ class PlayoutWorkerTests(unittest.TestCase):
         for previous, current in pairwise(times):
             self.assertAlmostEqual(current - previous, self.buffer.packet_interval)
         self.assertEqual(self.buffer.snapshot()["played_frames"], 9 * DEFAULT_FORMAT.frames_per_packet)
-
-
-class ClientFanoutTests(unittest.TestCase):
-    def test_overflow_evicts_a_slow_client(self) -> None:
-        fanout = ClientFanout(1)
-        stream = fanout.register("192.0.2.10", "/streamline.wav")
-        fanout.publish(b"first")
-        fanout.publish(b"second")
-        snapshot = fanout.snapshot()
-        self.assertEqual(snapshot["clients"], 0)
-        self.assertEqual(snapshot["slow_clients"], 1)
-        self.assertEqual(snapshot["client_queue_drops"], 1)
-        self.assertIsNone(stream.queue.get_nowait())
-
-    def test_close_ends_streams_without_counting_slow_clients(self) -> None:
-        fanout = ClientFanout(2)
-        stream = fanout.register("192.0.2.10", "/streamline.wav")
-        fanout.publish(b"chunk")
-        fanout.close()
-        snapshot = fanout.snapshot()
-        self.assertEqual(snapshot["clients"], 0)
-        self.assertEqual(snapshot["slow_clients"], 0)
-        self.assertIsNone(stream.queue.get_nowait(), "the drained stream ends with the close sentinel")

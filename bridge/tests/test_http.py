@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from fastapi.testclient import TestClient
 
 from streamline_bridge import api_models
-from streamline_bridge.http import make_app, stream_wav_body, wav_header
+from streamline_bridge.http import make_app
 from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.protocol import DEFAULT_FORMAT
 from streamline_bridge.recording import RecordingService, RecordingStore
@@ -207,21 +207,6 @@ class HttpContractTests(SourceTestCase):
         self.assertIn("font-src data:;", csp)
         nonce = csp.split("script-src 'nonce-", 1)[1].split("'", 1)[0]
         self.assertIn(f'<script nonce="{nonce}"', root.text)
-
-    def test_wav_stream_releases_client_lifecycle_when_consumer_closes(self) -> None:
-        source = self.connect_source("192.0.2.10")
-        lease = self.sources.lease_http("192.0.2.10")
-        body = stream_wav_body(lease, "192.0.2.20", "/streamline.wav")
-        self.assertEqual(next(body), wav_header())
-        source.hub.clients.publish(b"pcm")
-        self.assertEqual(next(body), b"pcm")
-
-        body.close()
-
-        snapshot = self.sources.snapshot()["192.0.2.10"]
-        lifecycle = cast("dict[str, object]", snapshot["lifecycle"])
-        self.assertEqual(snapshot["clients"], 0)
-        self.assertEqual(lifecycle["http_clients"], 0)
 
 
 class TransportApiTests(unittest.TestCase):

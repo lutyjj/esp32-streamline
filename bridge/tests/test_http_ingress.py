@@ -178,10 +178,10 @@ class LiveServerTests(unittest.TestCase):
     CONCURRENCY_SLOTS = 3
 
     def setUp(self) -> None:
-        registry: SourceRegistry[AudioPipeline] = SourceRegistry(
+        self.registry: SourceRegistry[AudioPipeline] = SourceRegistry(
             lambda: AudioPipeline(4, 0.001, 1, 1.0, start_worker=False), max_sources=2
         )
-        app = make_app(registry, "test", progress_deadline_seconds=self.DEADLINE_SECONDS)
+        app = make_app(self.registry, "test", progress_deadline_seconds=self.DEADLINE_SECONDS)
         self.server = uvicorn.Server(
             uvicorn.Config(
                 app,
@@ -286,6 +286,42 @@ class LiveServerTests(unittest.TestCase):
         response = self.read_remainder(probe, b"")
         self.assertIn(b" 200 ", response.split(b"\r\n", 1)[0] + b" ")
         self.assertIn(b"ok", response)
+
+    def open_player(self) -> socket.socket:
+        """Open the WAV stream before any device has connected."""
+        player = self.open_client()
+        player.sendall(b"GET /streamline.wav HTTP/1.1\r\nHost: bridge\r\n\r\n")
+        response = b""
+        while b"RIFF" not in response:
+            data = player.recv(4096)
+            self.assertTrue(data, response)
+            response += data
+        return player
+
+    def assert_source_released(self) -> None:
+        deadline = time.monotonic() + self.DEADLINE_SECONDS * 4
+        while True:
+            source = self.registry.snapshot()["pending"]
+            players = (source["clients"], cast("dict[str, object]", source["lifecycle"])["http_clients"])
+            if players == (0, 0):
+                return
+            self.assertLess(time.monotonic(), deadline, f"players still hold the source: {players}")
+            time.sleep(0.01)
+
+    def test_a_player_that_leaves_before_any_audio_releases_its_source(self) -> None:
+        self.open_player().close()
+
+        self.assert_source_released()
+
+    def test_a_player_that_stops_reading_releases_its_source(self) -> None:
+        self.open_player()
+        overfills_socket_buffers = bytes(16 * 1024 * 1024)
+        with self.registry.lease_recording(None) as source:
+            for _ in range(8):  # More than one blocked write and a full queue hold.
+                source.hub.clients.publish(overfills_socket_buffers)
+                time.sleep(0.01)
+
+        self.assert_source_released()
 
 
 class IngressContractTests(unittest.TestCase):

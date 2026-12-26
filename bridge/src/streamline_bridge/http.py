@@ -1,9 +1,6 @@
 """FastAPI adapter for bridge control, recordings, and WAV delivery."""
 
-from __future__ import annotations
-
 import hmac
-import queue
 import secrets
 import struct
 from importlib.resources import files
@@ -13,7 +10,6 @@ from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Secur
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.security import APIKeyQuery, HTTPAuthorizationCredentials, HTTPBearer
-from starlette.background import BackgroundTask
 
 from streamline_bridge.api_examples import BRIDGE_STATUS, RECORDING_LIST
 from streamline_bridge.api_models import (
@@ -36,21 +32,21 @@ from streamline_bridge.api_models import (
     TransportSnapshot,
     UnlockResult,
 )
+from streamline_bridge.fanout import ClientStream  # noqa: TC001 - FastAPI resolves it when it reads the route.
 from streamline_bridge.http_ingress import HttpIngressGuard
 from streamline_bridge.protocol import DEFAULT_FORMAT, PcmFormat
 from streamline_bridge.recording import RecordingError, recording_capabilities
 from streamline_bridge.recording_http import RecordingHttpService
 from streamline_bridge.source_identity import TRANSPORT_KEY_ID_PATTERN_TEXT
-from streamline_bridge.sources import SourceLease, SourceRegistry, SourceSelectionError
+from streamline_bridge.sources import SourceRegistry, SourceSelectionError
 from streamline_bridge.transport import DEFAULT_PORT, TransportControl
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Iterator, Mapping
+    from collections.abc import AsyncGenerator, Callable, Iterator, Mapping
 
     from streamline_bridge.pipeline import AudioPipeline
     from streamline_bridge.recording import RecordingService
 
-HTTP_MAX_BATCH_CHUNKS = 64
 HTTP_MAX_JSON_BODY_BYTES = 4096
 DEFAULT_MAX_HTTP_CONNECTIONS = 32
 DEFAULT_HTTP_REQUEST_TIMEOUT_SECONDS = 10.0
@@ -123,22 +119,6 @@ def wav_header(pcm_format: PcmFormat = DEFAULT_FORMAT) -> bytes:
     )
 
 
-def collect_http_batch(client_queue: queue.Queue[bytes | None]) -> list[bytes] | None:
-    first = client_queue.get()
-    if first is None:
-        return None
-    chunks = [first]
-    while len(chunks) < HTTP_MAX_BATCH_CHUNKS:
-        try:
-            chunk = client_queue.get_nowait()
-        except queue.Empty:
-            break
-        if chunk is None:
-            return None
-        chunks.append(chunk)
-    return chunks
-
-
 def error_response(
     status: int, code: str, message: str, headers: Mapping[str, str] | None = None, field: str | None = None
 ) -> JSONResponse:
@@ -168,20 +148,10 @@ def recording_error(exc: RecordingError) -> JSONResponse:
     return error_response(status, exc.code, exc.message, headers, field)
 
 
-def stream_wav_body(lease: SourceLease[AudioPipeline], remote_addr: str, path: str) -> Generator[bytes]:
-    """Yield one WAV client stream and release all lifecycle state on close."""
-    stream = None
-    try:
-        stream = lease.hub.register_client(remote_addr, path)
-        yield wav_header()
-        while (chunks := collect_http_batch(stream.queue)) is not None:
-            body = b"".join(chunks)
-            yield body
-            lease.hub.record_client_write(stream.stats.id, len(body), len(chunks))
-    finally:
-        if stream is not None:
-            lease.hub.unregister_client(stream.stats.id)
-        lease.close()
+async def wav_body(stream: ClientStream) -> AsyncGenerator[bytes]:
+    yield wav_header()
+    async for batch in stream.batches():
+        yield batch
 
 
 def make_app(
@@ -399,6 +369,18 @@ def make_app(
                 "Create a new pairing token.",
             )
 
+    async def connect_client(
+        request: Request, source: Annotated[SourceIdentity | None, Query()] = None
+    ) -> AsyncGenerator[ClientStream]:
+        """Hold a source and a place in its client fan-out until the response ends."""
+        try:
+            lease = sources.lease_http(source)
+        except SourceSelectionError as exc:
+            raise HTTPException(exc.status, {"code": "invalid-source", "message": exc.message}) from exc
+        remote = request.client.host if request.client is not None else "unknown"
+        with lease, lease.hub.clients.connect(remote, request.url.path) as stream:
+            yield stream
+
     @app.get(
         "/streamline.wav",
         response_class=StreamingResponse,
@@ -411,17 +393,11 @@ def make_app(
         operation_id="streamWav",
         summary="Stream live PCM as WAV",
     )
-    def stream_wav(request: Request, source: Annotated[SourceIdentity | None, Query()] = None) -> Response:
-        try:
-            lease = sources.lease_http(source)
-        except SourceSelectionError as exc:
-            return error_response(int(exc.status), "invalid-source", exc.message)
-        remote = request.client.host if request.client is not None else "unknown"
+    async def stream_wav(stream: Annotated[ClientStream, Depends(connect_client)]) -> Response:
         return StreamingResponse(
-            stream_wav_body(lease, remote, str(request.url.path)),
+            wav_body(stream),
             media_type="audio/wav",
             headers={"Cache-Control": "no-store", "Connection": "close"},
-            background=BackgroundTask(lease.close),
         )
 
     @app.get(

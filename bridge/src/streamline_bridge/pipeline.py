@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from typing import Literal
 
-from streamline_bridge.fanout import ClientFanout, ClientStream
+from streamline_bridge.fanout import ClientFanout
 from streamline_bridge.levels import AudioLevels
 from streamline_bridge.packet_tap import PacketSink, PacketTapFanout
 from streamline_bridge.playout import Clock, PlayoutBuffer, PlayoutWorker
@@ -36,8 +36,7 @@ class AudioPipeline:
             clock,
             max_playout_buffer_seconds,
         )
-        now = clock.time if clock is not None else None
-        self.clients = ClientFanout(max_client_chunks, now=now) if now is not None else ClientFanout(max_client_chunks)
+        self.clients = ClientFanout(max_client_chunks)
         self.packet_taps = PacketTapFanout()
         self.levels = AudioLevels()
         self._silence = bytes(pcm_format.payload_bytes)
@@ -88,15 +87,6 @@ class AudioPipeline:
         data["levels"] = self.levels.snapshot()
         data["signal"] = self._signal
         return data
-
-    def register_client(self, remote_addr: str, path: str) -> ClientStream:
-        return self.clients.register(remote_addr, path)
-
-    def unregister_client(self, client_id: int) -> None:
-        self.clients.unregister(client_id)
-
-    def record_client_write(self, client_id: int, byte_count: int, chunk_count: int) -> None:
-        self.clients.record_write(client_id, byte_count, chunk_count)
 
     def register_packet_tap(self, sink: PacketSink) -> int:
         return self.packet_taps.register(sink)

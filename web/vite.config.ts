@@ -3,13 +3,9 @@ import { resolve } from 'node:path';
 import preact from '@preact/preset-vite';
 import tailwindcss from '@tailwindcss/vite';
 import { msw } from 'msw/vite';
-import type { ProxyOptions } from 'vite';
+import { type EnvironmentOptions, loadEnv, type ProxyOptions } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { defineConfig, type Plugin } from 'vitest/config';
-
-const buildTarget = process.env.STREAMLINE_BUILD || 'device';
-const webflasherDir =
-  process.env.STREAMLINE_WEBFLASHER_DIR || resolve(import.meta.dirname, '../webflasher');
 
 // Vite never inlines `<link rel="icon">`, so each self-contained page carries the
 // icon as a data URL.
@@ -25,26 +21,26 @@ const inlineIcon: Plugin = {
   ],
 };
 
-// In mock mode the device page's requests never reach the network (MSW
-// intercepts them), so `/api` can proxy to the real bridge for the bridge
-// page, along with the bridge's root-level routes.
-const bridge = process.env.STREAMLINE_BRIDGE;
-const proxy: Record<string, ProxyOptions> = bridge
-  ? {
-      ...Object.fromEntries(
-        ['/api', '/status', '/health', '/streamline.wav'].map((path) => [
-          path,
-          { target: `http://${bridge}` },
-        ]),
-      ),
-      // The bridge's own page behind a path prefix, which the proxy strips as
-      // Home Assistant's ingress does (tests/e2e/bridge.spec.ts).
-      '/ingress/': {
-        target: `http://${bridge}`,
-        rewrite: (path: string) => path.slice('/ingress'.length),
-      },
-    }
-  : { '/api': { target: `http://${process.env.STREAMLINE_DEVICE || '192.168.71.1'}` } };
+/**
+ * Where the dev server sends the API: to a bridge when there is one, since MSW answers
+ * the device page's requests in the browser then, and else to a device, which has
+ * this address in its setup network.
+ */
+function proxy({
+  STREAMLINE_BRIDGE: bridge,
+  STREAMLINE_DEVICE: device,
+}: Record<string, string | undefined>): Record<string, ProxyOptions> {
+  if (!bridge) return { '/api': { target: `http://${device || '192.168.71.1'}` } };
+  const target = `http://${bridge}`;
+  return {
+    ...Object.fromEntries(
+      ['/api', '/status', '/health', '/streamline.wav'].map((path) => [path, { target }]),
+    ),
+    // The bridge's own page behind a path prefix, which the proxy strips as
+    // Home Assistant's ingress does (tests/e2e/bridge.spec.ts).
+    '/ingress/': { target, rewrite: (path) => path.slice('/ingress'.length) },
+  };
+}
 
 // Tests compile every dependency from its module build, so each one that
 // imports React meets preact/compat, as the browser bundle has it. Base UI's
@@ -64,16 +60,14 @@ const testResolution = {
   noExternal: true as const,
 };
 
-// The build inlines everything into one dist/index.html so the firmware
-// embeds a single asset. The WebFlasher has its own self-contained entry.
-// The dev server proxies the API to a real device (`make dev DEVICE=<ip>`)
-// or serves the fake device beside a real bridge (`make dev-mock`).
+/** A page that builds into its own self-contained file, dist/<name>/. */
+const page = (name: string, input: string, copyPublicDir = false): EnvironmentOptions => ({
+  consumer: 'client',
+  build: { outDir: `dist/${name}`, copyPublicDir, rolldownOptions: { input } },
+});
+
 export default defineConfig(({ mode }) => ({
-  // MSW serves its worker script on the dev server, whose public dir is the
-  // read-only WebFlasher mount. It emits the script only beside a bundle that
-  // imports `virtual:msw`, which no console entry does.
   plugins: [preact(), tailwindcss(), viteSingleFile(), msw(), inlineIcon],
-  publicDir: webflasherDir,
   // preact() resolves React to preact/compat; linen's Motion resolves to its
   // stand-in, so only the animations its stylesheet runs remain.
   resolve: {
@@ -87,16 +81,19 @@ export default defineConfig(({ mode }) => ({
   define: {
     'import.meta.env.VITE_MOCK': JSON.stringify(process.env.VITE_MOCK ?? ''),
   },
-  server: { proxy },
-  build: {
-    outDir: buildTarget === 'device' ? 'dist' : `dist/${buildTarget}`,
-    rollupOptions:
-      buildTarget === 'device'
-        ? undefined
-        : { input: resolve(import.meta.dirname, `${buildTarget}.html`) },
+  // The root .env names the device (.env.example).
+  server: { proxy: proxy(loadEnv(mode, resolve(import.meta.dirname, '..'), 'STREAMLINE_')) },
+  // One environment per page: vite-plugin-singlefile inlines a build with a single input.
+  builder: {},
+  environments: {
+    client: page('device', 'index.html'),
+    bridge: page('bridge', 'bridge.html'),
+    // The public directory holds the site's manifest.
+    flasher: page('flasher', 'flasher.html', true),
   },
   test: {
     environment: 'happy-dom',
+    pool: 'threads',
     setupFiles: ['tests/setup.ts'],
     // Playwright owns tests/e2e; vitest must not collect its specs.
     exclude: ['tests/e2e/**', 'node_modules/**'],

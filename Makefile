@@ -24,26 +24,26 @@ OSV_SCANNER_IMAGE := $(call tool_image,osv-scanner)
 export VERSION
 
 .PHONY: check help lint test format clean smoke-qemu \
-	bridge-check console-check firmware-check tools-check ha-addon-check repository-check repository-secret-check repository-dependency-audit docs-check version-check
+	bridge-check firmware-check tools-check ha-addon-check repository-check repository-secret-check repository-dependency-audit docs-check version-check
 
-check: bridge-check console-check firmware-check tools-check ha-addon-check repository-check
+check: bridge-check firmware-check tools-check ha-addon-check repository-check
 
 help:
-	@echo "The flake formats, lints and tests the Rust core: nix fmt, nix flake check"
+	@echo "The flake formats, lints and tests the Rust core and the web pages: nix fmt, nix flake check"
 	@echo "Cross-project targets:"
 	@echo "  make lint | test | check | format   run across every component"
 	@echo "  make smoke-qemu                      build QEMU images and smoke the emulated device"
-	@echo "  make <c>-check                       c = bridge | console | firmware | tools | ha-addon"
+	@echo "  make <c>-check                       c = bridge | firmware | tools | ha-addon"
 	@echo "  make <c>-<verb>                       forward <verb> to that component's Makefile,"
-	@echo "                                        e.g. firmware-flash, bridge-run, bridge-up"
+	@echo "                                        e.g. firmware-flash, bridge-run, bridge-up, web-e2e"
 	@echo "  make repository-check                  validate docs, metadata, release versions, and dependency advisories"
 	@echo "  make version-check VERSION=X.Y.Z     require one version across the release-owned files"
 
-format: bridge-format console-format tools-format ha-addon-format
+format: bridge-format tools-format ha-addon-format
 
-lint: bridge-lint console-lint firmware-lint tools-lint ha-addon-lint
+lint: bridge-lint firmware-lint tools-lint ha-addon-lint
 
-test: bridge-test console-test firmware-build tools-test ha-addon-test
+test: bridge-test firmware-build tools-test ha-addon-test
 
 # Kept out of `make test`: it builds firmware images and boots an emulator.
 smoke-qemu:
@@ -56,7 +56,6 @@ clean: firmware-clean
 # The trailing `;` gives each an empty recipe, so the `<component>-%` rules do not
 # also run a `check` sub-target.
 bridge-check: bridge-lock-check bridge-lint bridge-test bridge-openapi-check bridge-image ;
-console-check: console-lint console-test console-build ;
 firmware-check: firmware-lint firmware-ota-size-self-test firmware-artifacts ;
 tools-check: tools-lock-check tools-lint tools-test tools-image tools-qemu-image ;
 ha-addon-check: ha-addon-lint ha-addon-test ha-addon-apparmor-test ;
@@ -85,8 +84,8 @@ docs-check: repository-check ;
 bridge-%:
 	$(MAKE) -C bridge $*
 
-console-%:
-	$(MAKE) -C console $*
+web-%:
+	$(MAKE) -C web $*
 
 firmware-%:
 	$(MAKE) -C crates/streamline-firmware $*

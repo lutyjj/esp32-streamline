@@ -1,12 +1,12 @@
 # The icon
 
-<img src="../console/src/icon.svg" alt="" width="96">
+<img src="../web/src/icon.svg" alt="" width="96">
 
 StreamLine's icon is a current flowing past a record: cream streamlines bend
 around a vinyl record with a peach label and climb across a black disc at 30
 degrees. The name, drawn literally.
 
-`console/src/icon.svg` is the one drawing. Everything else derives from it:
+`web/src/icon.svg` is the one drawing. Everything else derives from it:
 
 | Where | How |
 |---|---|

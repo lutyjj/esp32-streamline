@@ -1,11 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
 import { liveSource } from './liveSource';
 
-// The bridge console against the real bridge `make console-e2e` starts, fed by
+// The bridge console against the real bridge `make web-e2e` starts, fed by
 // streamline-pcm-source, so these specs prove the bridge's behaviour, not a model.
 const token = process.env.STREAMLINE_API_TOKEN;
 const bridge = process.env.STREAMLINE_BRIDGE;
-if (!token || !bridge) throw new Error('Run these specs through `make console-e2e`');
+if (!token || !bridge) throw new Error('Run these specs through `make web-e2e`');
 
 /** Answer the credential dialog a write opened. */
 async function giveToken(page: Page, value = token ?? '') {

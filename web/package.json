@@ -1,9 +1,16 @@
 {
-  "name": "esp32-streamline-console",
+  "name": "streamline-web",
   "private": true,
   "license": "GPL-3.0-or-later",
-  "version": "0.4.0",
   "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build --app",
+    "generate": "orval --fail-on-warnings && node scripts/contractFacts.ts",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "e2e": "playwright test"
+  },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
     "@preact/signals": "^2.11.4",
@@ -15,9 +22,8 @@
     "valibot": "^1.5.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.5",
     "@faker-js/faker": "^10.6.0",
-    "@playwright/test": "1.65.0",
+    "@playwright/test": "1.65.2",
     "@preact/preset-vite": "^2.10.6",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.1",

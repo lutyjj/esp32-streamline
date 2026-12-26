@@ -125,7 +125,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.verify.outputs.addon-matrix) }}
     # No docker-mirror: build-image's BuildKit builder reads no dockerd mirror, so
-    # both it and `make ha-addon-context` keep the runner's Docker Hub login.
+    # it keeps the runner's Docker Hub login.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -137,6 +137,8 @@ jobs:
         env:
           SHA: ${{ needs.verify.outputs.sha }}
         run: git switch --detach "$SHA"
+
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
 
       - name: Assemble the build context
         run: make ha-addon-context
@@ -208,6 +210,7 @@ jobs:
       # Runner setup must happen before switching to the release tree so a
       # recovery run can use current infrastructure with the original sources.
       - uses: ./.github/actions/docker-mirror
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
 
       - name: Check out the verified release commit
         env:

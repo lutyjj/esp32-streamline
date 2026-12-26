@@ -1,7 +1,11 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.5/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
   "files": {
-    "includes": ["**", "!dist", "!node_modules", "!.vite", "!src/generated", "!test-results"]
+    "includes": ["web/**"]
   },
   "formatter": {
     "indentStyle": "space",

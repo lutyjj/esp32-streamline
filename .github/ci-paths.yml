@@ -7,6 +7,21 @@ shared: &shared
   - 'Makefile'
   - 'mk/**'
 
+# What the web pages are built from. The images embed them.
+web: &web
+  - 'web/**'
+  - 'package.json'
+  - 'pnpm-lock.yaml'
+  - 'pnpm-workspace.yaml'
+  - 'flake.lock'
+  - 'flake.nix'
+  - 'nix/default.nix'
+  - 'nix/pnpm-workspace.nix'
+  - 'nix/packages/client.nix'
+  - 'nix/packages/web.nix'
+  - 'docs/openapi.json'
+  - 'docs/bridge-openapi.json'
+
 repository:
   - *shared
   - '.github/**'
@@ -21,7 +36,7 @@ repository:
   # The dependency audit owns every committed lockfile and its allowlist.
   - 'osv-scanner.toml'
   - 'bridge/uv.lock'
-  - 'console/package-lock.json'
+  - 'pnpm-lock.yaml'
   - 'Cargo.lock'
   - 'tools/uv.lock'
   # version-check compares these.
@@ -32,9 +47,8 @@ repository:
 
 bridge:
   - *shared
+  - *web
   - 'bridge/**'
-  - 'console/**'
-  - 'docs/bridge-openapi.json'
   - 'docs/bridge-discovery.json'
   - 'docs/pcm-protocol.md'
   - 'docs/pcm-transport.json'
@@ -42,25 +56,16 @@ bridge:
   # The bridge option-contract test pins the add-on's config.
   - 'ha-addon/config.yaml'
 
-console:
-  - *shared
-  - 'console/**'
-  - 'webflasher/**'
-  - 'bridge/**'
-  - 'docs/bridge-openapi.json'
-  # The curl-example disposition test pins every device-contract operation.
-  - 'docs/openapi.json'
-
 # The e2e journeys drive the device console against its contract-derived
 # mock and the bridge console against the real bridge fed by the PCM source,
-# so the console, the device contract, the bridge and that source all
+# so the pages, the device contract, the bridge and that source all
 # retrigger them.
-console_e2e:
+web_e2e:
   - *shared
-  - 'console/**'
+  - *web
+  - 'nix/devshell.nix'
+  - 'nix/packages/generate.nix'
   - 'bridge/**'
-  - 'docs/openapi.json'
-  - 'docs/bridge-openapi.json'
   - 'docs/pcm-frame-vectors.json'
   - 'tools/src/streamline_tools/pcm_source.py'
 
@@ -72,26 +77,25 @@ tools:
 
 ha-addon:
   - *shared
+  - *web
   - 'ha-addon/**'
   - 'tools/src/streamline_tools/addon_confinement.py'
   - 'docs/pcm-frame-vectors.json'
-  - 'console/**'
   - 'repository.yaml'
   - 'bridge/pyproject.toml'
   - 'bridge/uv.lock'
   - 'bridge/src/**'
   - 'bridge/tests/**'
 
+# The image embeds the device console and its contract, so either can outgrow the
+# OTA slot.
 firmware:
   - *shared
+  - *web
   - 'Cargo.lock'
   - 'Cargo.toml'
   - 'components_esp32.lock'
   - 'crates/**'
-  # The image embeds the console and its contract, so either can outgrow the OTA
-  # slot.
-  - 'console/**'
-  - 'docs/openapi.json'
 
 qemu_smoke:
   - *shared

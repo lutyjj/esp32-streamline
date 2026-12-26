@@ -35,13 +35,12 @@ lint: apparmor-image
 # The bridge distribution, its console and config.yaml, copied so a build never
 # touches a sibling component.
 context:
-	$(MAKE) -C ../console build-bridge
 	rm -rf $(BUILD_CONTEXT)
 	mkdir -p $(BUILD_CONTEXT)/src
 	cp Dockerfile config.yaml apparmor.txt $(BUILD_CONTEXT)/
 	cp ../bridge/pyproject.toml ../bridge/uv.lock $(BUILD_CONTEXT)/
 	cp -R ../bridge/src/streamline_bridge $(BUILD_CONTEXT)/src/
-	cp ../console/dist/bridge/bridge.html $(BUILD_CONTEXT)/src/streamline_bridge/console.html
+	install -m 644 "$$(nix build ..#web --no-link --print-out-paths)/bridge.html" $(BUILD_CONTEXT)/src/streamline_bridge/console.html
 
 image: lint context
 	$(CONTAINER) build --platform $(PLATFORM) \

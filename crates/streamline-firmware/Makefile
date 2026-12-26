@@ -16,7 +16,6 @@ SIGNING_KEY ?= $(DEV_SIGNING_KEY)
 DIST_DIR ?= $(abspath ../../dist)
 SHA256 := $(shell command -v shasum >/dev/null 2>&1 && echo "shasum -a 256" || echo sha256sum)
 ROOT_DIR := $(abspath ../..)
-CONSOLE_DIR := $(ROOT_DIR)/console
 CONTAINER_WORKSPACE := /repo
 CONTAINER_USER ?= 0:0
 CONTAINER_HOME ?= /home/esp
@@ -56,8 +55,7 @@ image:
 # Cargo compiles the firmware again when an embedded file gets a newer
 # timestamp, so `install -C` replaces the page only when it changed.
 console-asset:
-	$(MAKE) -C $(CONSOLE_DIR) build-device
-	install -C -m 644 $(CONSOLE_DIR)/dist/index.html console.html
+	install -C -m 644 "$$(nix build $(ROOT_DIR)#web --no-link --print-out-paths)/device.html" console.html
 
 # One clippy pass per firmware variant.
 lint: image console-asset

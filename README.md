@@ -1,4 +1,4 @@
-<img src="console/src/icon.svg" alt="" width="72">
+<img src="web/src/icon.svg" alt="" width="72">
 
 # ESP32 StreamLine
 

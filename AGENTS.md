@@ -53,12 +53,12 @@ never call a concrete driver from the core. `update::install_verified` and its
 adapter in the firmware's `ota.rs` are the pattern to copy.
 
 The console follows the same rule: behavior lives in each console's `lib`
-and `state` modules (`console/src/device/` and `console/src/bridge/`, with
-what the consoles share in `console/src/shared/`) and is tested with vitest
+and `state` modules (`web/src/device/` and `web/src/bridge/`, with
+what the consoles share in `web/src/shared/`) and is tested with vitest
 on the host; components
 stay thin renderers over that state. A console behavior change ships with
-its test. To exercise a console without hardware, use `make console-dev-mock`
-or `make console-e2e`, which run the fake device in `console/src/device/mocks`
+its test. To exercise a console without hardware, use `make web-dev-mock`
+or `make web-e2e`, which run the fake device in `web/src/device/mocks`
 beside a real bridge container that `streamline-pcm-source` feeds, instead of
 a throwaway harness. Handlers
 Orval generates from the contract answer every device operation the fake
@@ -119,7 +119,7 @@ until that protocol has generation tooling.
 
 ## Components share one build contract
 
-Each component (`bridge/`, `console/`, `crates/streamline-firmware/`,
+Each component (`bridge/`, `crates/streamline-firmware/`,
 `tools/`, `ha-addon/`) owns its Makefile, container image or build target,
 dependency pins, and tool config. The Rust pins are the workspace's, in the
 root `Cargo.toml` and `Cargo.lock`. Component Makefiles expose the same verbs
@@ -131,9 +131,10 @@ targets over ad-hoc docker invocations. To add a component: give it a
 Makefile with the standard verbs, a `<name>-check` aggregate in the root
 Makefile, and a filter entry in `.github/ci-paths.yml`.
 
-`crates/streamline-core` has no Makefile or image: the flake formats, lints and
-tests it, and generates the contract in `docs/`. Each package and check of the
-flake is one file in `nix/packages` or `nix/checks`.
+`crates/streamline-core` and `web/` have no image: the flake builds, formats, lints
+and tests them, and generates the contract in `docs/` and the pages' API clients.
+Each package and check of the flake is one file in `nix/packages` or `nix/checks`.
+`web/Makefile` holds only what runs beside a real bridge.
 
 ## Self-contained beats shared
 
@@ -143,24 +144,23 @@ Dependabot refreshes it according to the dependency boundary in
 [`docs/architecture.md`](docs/architecture.md#components). Do not introduce
 local base images or hidden include chains; a contributor must understand any
 one component without tracing build plumbing. Deliberate exceptions own their
-wiring locally: the firmware embeds `console/dist/index.html`; the bridge
-packages `console/dist/bridge/bridge.html`; and the Home Assistant app
-packages `bridge/`. Their owning Makefiles build these inputs before the
-consuming image or binary.
+wiring locally: the firmware embeds the `device.html` of `nix build .#web`; the
+bridge packages its `bridge.html`; and the Home Assistant app packages `bridge/`.
+Their owning Makefiles build these inputs before the consuming image or binary.
 
 ## No unchecked code
 
 Every language passes a strict, pinned check in `nix flake check` or `make lint`:
 Rust through rustfmt and `clippy -D warnings`, Python through ruff and
-`mypy --strict` (tests included), the web console through Biome. Host-side
+`mypy --strict` (tests included), the web pages through Biome and `tsc`. Host-side
 Python lives in `tools/`, never as loose scripts. If you add a file type,
 add its check to the owning component's lint target.
 
 ## A change is ready only when it is clean
 
 A change is ready to commit only when the changed components build, pass tests,
-and pass formatting and lint. Run `nix flake check` for Rust and Nix, and the
-matching `make <component>-lint`, `make <component>-test`, and build target when
+and pass formatting and lint. Run `nix flake check` for Rust, Nix and the web
+pages, and the matching `make <component>-lint`, `make <component>-test`, and build target when
 one applies. Run `make lint && make test` only for cross-component, CI, release,
 or integration changes, or when explicitly requested. A console-only change needs no local firmware build
 or test: CI runs them, because the image embeds the console.
@@ -220,8 +220,7 @@ Use **Conventional Commits** (`feat:`, `fix:`, `ci:`, `docs:`, `refactor:`, …)
 ## Do not commit generated or local-only files
 
 Build outputs (`dist/`, `target/`, `.embuild/`), captures
-(`captures/`, `analysis-data/`), site-bundled binaries (`webflasher/*.bin`),
-and secrets (`.env`) stay out of git. See `.gitignore`; extend it if needed.
+(`captures/`, `analysis-data/`), and secrets (`.env`) stay out of git. See `.gitignore`; extend it if needed.
 
 ## Releases are release-please's job
 

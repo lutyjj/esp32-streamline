@@ -21,19 +21,22 @@ class CiPathOwnershipTests(unittest.TestCase):
             ".github/tool-images.Dockerfile": {"repository"},
             "lychee.toml": {"repository"},
             "SECURITY.md": {"repository"},
-            "bridge/README.md": {"bridge", "console", "console_e2e", "repository"},
+            "bridge/README.md": {"bridge", "repository", "web_e2e"},
             "crates/streamline-firmware/README.md": {"firmware", "qemu_smoke", "repository"},
             "ha-addon/DOCS.md": {"ha-addon", "repository"},
             "tools/README.md": {"repository", "tools"},
             "docs/pcm-protocol.md": {"bridge", "repository"},
             "docs/bridge-discovery.json": {"bridge", "repository"},
-            "docs/pcm-frame-vectors.json": {"bridge", "console_e2e", "ha-addon", "repository", "tools"},
-            "docs/openapi.json": {"console", "console_e2e", "firmware", "qemu_smoke", "repository"},
+            "docs/pcm-frame-vectors.json": {"bridge", "ha-addon", "repository", "tools", "web_e2e"},
+            "docs/openapi.json": {"bridge", "firmware", "ha-addon", "qemu_smoke", "repository", "web_e2e"},
             "tools/Dockerfile": {"qemu_smoke", "tools"},
             "tools/uv.lock": {"qemu_smoke", "repository", "tools"},
             "osv-scanner.toml": {"repository"},
-            "webflasher/manifest.json": {"console"},
-            "console/src/device/main.tsx": {"bridge", "console", "console_e2e", "firmware", "ha-addon"},
+            "web/src/device/main.tsx": {"bridge", "firmware", "ha-addon", "web_e2e"},
+            "nix/default.nix": {"bridge", "firmware", "ha-addon", "web_e2e"},
+            "nix/devshell.nix": {"web_e2e"},
+            "nix/checks/web-tests.nix": set(),
+            "pnpm-lock.yaml": {"bridge", "firmware", "ha-addon", "repository", "web_e2e"},
             "Cargo.lock": {"firmware", "qemu_smoke", "repository"},
             "components_esp32.lock": {"firmware", "qemu_smoke"},
             "crates/streamline-firmware/sdkconfig.defaults": {"firmware", "qemu_smoke", "repository"},
@@ -58,13 +61,12 @@ class CiPathOwnershipTests(unittest.TestCase):
 
 ALL_FILTERS = {
     "bridge",
-    "console",
-    "console_e2e",
     "firmware",
     "ha-addon",
     "qemu_smoke",
     "repository",
     "tools",
+    "web_e2e",
 }
 
 
@@ -72,7 +74,7 @@ def load_filters() -> dict[str, list[str]]:
     document = YAML(typ="safe", pure=True).load(FILTERS_PATH.read_text())
     if not isinstance(document, dict):
         raise TypeError(f"{FILTERS_PATH} must contain a mapping")
-    return {str(name): list(flatten(patterns)) for name, patterns in document.items() if name != "shared"}
+    return {str(name): list(flatten(patterns)) for name, patterns in document.items() if name not in {"shared", "web"}}
 
 
 def flatten(values: object) -> Iterable[str]:

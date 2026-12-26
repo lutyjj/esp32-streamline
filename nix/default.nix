@@ -24,9 +24,19 @@ let
         ];
       };
       craneLib = (crane.mkLib pkgs).overrideToolchain self.toolchain;
+      nodejs = pkgs.nodejs_26;
+      # The store of installed packages changes its format between major versions,
+      # and with it the hash in pnpm-workspace.nix.
+      pnpm = pkgs.pnpm_12;
+      # What the browser tests drive, without WebKit and Firefox.
+      browsers = pkgs.playwright-driver.browsers.override {
+        withFirefox = false;
+        withWebkit = false;
+      };
 
-      # What the builds of the Rust workspace share.
+      # What the builds of the Rust workspace share, and those of the web pages.
       cargoWorkspace = self.callPackage ./cargo-workspace.nix { };
+      pnpmWorkspace = self.callPackage ./pnpm-workspace.nix { };
 
       formatter = self.callPackage ./formatter.nix { };
     }

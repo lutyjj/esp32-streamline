@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // Journey specs: the device console against its fake backend (src/device/mocks),
-// the bridge console against the real bridge that `make console-e2e` starts
+// the bridge console against the real bridge that `make web-e2e` starts
 // beside this run, and the flasher beside the site's manifest. The config starts
 // its own mock-mode vite server, which proxies bridge routes to STREAMLINE_BRIDGE.
 export default defineConfig({
@@ -24,9 +24,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npx vite --host 127.0.0.1',
+    command: 'pnpm dev --host 127.0.0.1 --strictPort',
     url: 'http://127.0.0.1:5173/',
-    reuseExistingServer: false,
-    env: { VITE_MOCK: '1', STREAMLINE_BRIDGE: process.env.STREAMLINE_BRIDGE ?? '' },
+    env: { VITE_MOCK: '1' },
   },
 });

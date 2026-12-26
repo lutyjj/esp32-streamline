@@ -1,8 +1,8 @@
 name: Check
 
 # Every push to mainline and every pull request runs the flake's checks: the
-# Rust core's build, clippy and tests, the contract it generates into docs/, and
-# the formatters.
+# Rust core's build, clippy and tests, the contract it generates into docs/, the
+# web pages' build, types and tests, and the formatters.
 on:
   push:
     branches: [mainline]

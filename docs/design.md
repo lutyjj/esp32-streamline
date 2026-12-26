@@ -395,9 +395,10 @@ console gzipped and serves both with `Content-Encoding: gzip`, under half their
 raw size. Browsers and HTTP client libraries decompress transparently; raw
 `curl` needs `--compressed`.
 
-The console runs Orval before lint, test, and build. Orval generates types,
+Every build and check of the web pages takes a client Orval generated from the
+contracts; `nix run .#generate` writes it to a checkout. Orval generates types,
 operation-named Fetch functions, and the Valibot request rules a form checks
-before it writes. `console/scripts/contractFacts.ts` adds which writes can
+before it writes. `web/scripts/contractFacts.ts` adds which writes can
 restart the device and which reads need the admin key, and from the bridge
 contract which reads need the bridge API token; it fails when a bridge write
 is not gated, since the bridge console sends the token with every write. The hand-written

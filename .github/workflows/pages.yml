@@ -4,8 +4,19 @@ on:
   push:
     branches: ["mainline"]
     paths:
-      - "webflasher/**"
-      - "console/**"
+      # What the page is built from, as the `web` filter in ci-paths.yml lists it.
+      - "web/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "flake.lock"
+      - "flake.nix"
+      - "nix/default.nix"
+      - "nix/pnpm-workspace.nix"
+      - "nix/packages/client.nix"
+      - "nix/packages/web.nix"
+      - "docs/openapi.json"
+      - "docs/bridge-openapi.json"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
   # release.yml calls this after publishing: releases created with GITHUB_TOKEN fire
@@ -30,10 +41,12 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: ./.github/actions/docker-mirror
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
 
       - name: Build the WebFlasher
-        run: make console-build
+        run: |
+          nix build .#web
+          cp --recursive --no-preserve=mode result/flasher site
 
       - name: Bundle latest stable firmware into the site
         env:
@@ -45,12 +58,11 @@ jobs:
           gh release download "$tag" \
             --repo "$GITHUB_REPOSITORY" \
             --pattern 'streamline-[0-9]*-full.bin' \
-            --dir webflasher --clobber
-          mv webflasher/streamline-[0-9]*-full.bin webflasher/streamline-full.bin
+            --dir site --clobber
+          mv site/streamline-[0-9]*-full.bin site/streamline-full.bin
           # Surface the real version in the install dialog instead of "latest".
-          jq --arg v "${tag#v}" '.version = $v' webflasher/manifest.json > webflasher/manifest.json.tmp
-          mv webflasher/manifest.json.tmp webflasher/manifest.json
-          cp console/dist/flasher/flasher.html webflasher/index.html
+          jq --arg v "${tag#v}" '.version = $v' site/manifest.json > site/manifest.json.tmp
+          mv site/manifest.json.tmp site/manifest.json
 
       # The manifest must describe the exact binary beside it and carry the
       # release it was patched with.
@@ -59,7 +71,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
-          manifest=webflasher/manifest.json
+          manifest=site/manifest.json
           test "$(jq -r '.version' "$manifest")" = "${tag#v}"
           test "$(jq '.builds | length' "$manifest")" = 1
           test "$(jq -r '.builds[0].chipFamily' "$manifest")" = ESP32
@@ -67,15 +79,15 @@ jobs:
           jq -r '.builds[0].parts[] | "\(.path) \(.offset)"' "$manifest" | while read -r path offset; do
             test "$offset" = 0
             # A tiny file means the wrong asset was bundled.
-            test "$(stat -c %s "webflasher/$path")" -gt 1000000
+            test "$(stat -c %s "site/$path")" -gt 1000000
           done
-          test -s webflasher/index.html
+          test -s site/index.html
 
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           name: github-pages-${{ github.run_attempt }}
-          path: webflasher
+          path: site
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
         with:

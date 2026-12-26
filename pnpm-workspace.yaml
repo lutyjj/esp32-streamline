@@ -1,0 +1,6 @@
+packages:
+  - web
+
+# esbuild's install script only checks the binary its platform package brings.
+allowBuilds:
+  esbuild: false

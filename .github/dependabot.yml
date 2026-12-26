@@ -61,16 +61,6 @@ updates:
       - dependency-type: all
     multi-ecosystem-group: host
 
-  - package-ecosystem: npm
-    directory: /console
-    patterns:
-      - "*"
-    # Moves with the Playwright e2e image (docs/architecture.md).
-    cooldown:
-      exclude:
-        - "@playwright/test"
-    multi-ecosystem-group: host
-
   # The flake's inputs in flake.lock.
   - package-ecosystem: nix
     directory: /
@@ -89,16 +79,6 @@ updates:
     directory: /bridge
     patterns:
       - "*"
-    multi-ecosystem-group: host
-
-  - package-ecosystem: docker
-    directory: /console
-    patterns:
-      - "*"
-    # Moves with @playwright/test (docs/architecture.md).
-    cooldown:
-      exclude:
-        - "playwright"
     multi-ecosystem-group: host
 
   - package-ecosystem: docker

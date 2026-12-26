@@ -37,8 +37,7 @@ lock-check: lock-image
 	$(LOCK_RUN) lock --check
 
 console-asset:
-	$(MAKE) -C ../console build-bridge
-	cp ../console/dist/bridge/bridge.html $(CONSOLE_ASSET)
+	install -m 644 "$$(nix build ..#web --no-link --print-out-paths)/bridge.html" $(CONSOLE_ASSET)
 
 dev-image: console-asset
 	$(CONTAINER) build -f Dockerfile --target development -t $(DEV_IMAGE) .

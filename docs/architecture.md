@@ -34,20 +34,19 @@ The PCM path is one-way. The control path is API-first: the embedded console cal
 | Component | Owns | Does not own |
 |---|---|---|
 | `crates` | Board selection, codec and I2S capture, signal gating, device configuration, telemetry, HTTP API, TCP sender, OTA | Jitter buffering, audio encoding, playback |
-| `console` | Device and bridge consoles, WebFlasher UI, the icon, browser-held credential custody, generated API clients | Device or bridge facts, validation authority, persistent runtime state |
+| `web` | Device and bridge consoles, the WebFlasher page and its installer manifest, the icon, browser-held credential custody, generated API clients | Device or bridge facts, validation authority, persistent runtime state |
 | `bridge` | PCM producer admission, per-source playout, loss concealment, HTTP WAV delivery, Sendspin publishing to Music Assistant, optional lossless recordings, bridge status | Device configuration, source detection, playback, multiroom sync, media-library management |
 | `ha-addon` | Home Assistant Supervisor metadata, private recording and transport-key storage mapping, and bridge process wiring | Bridge runtime behavior |
-| `webflasher` | Static installer manifest and release-image handoff | Firmware builds, device setup |
 | `tools` | Developer-only capture analysis, bounded serial capture, the Home Assistant app's icon renders, and the boot/API smoke harness for QEMU-emulated and USB-connected devices | Product runtime behavior |
-| `flake.nix`, `nix` | The Rust core's checks, the generated contract, formatting, the development shell | The device image, component behavior |
+| `flake.nix`, `nix` | The builds and checks of the Rust core and the web pages, the generated contract and API clients, formatting, the development shell | The device image, component behavior |
 | `.github`, root and component Makefiles | Change selection, the other checks, release assembly, publishing | Component behavior |
 
-Each component except the static `webflasher` site builds from a public base
-and owns its dependency and tool configuration. The firmware embeds the device
-console build. The bridge
-packages the bridge console build, and the Home Assistant app packages the
-bridge and that console into a self-contained build context. These are
-deliberate build-time dependencies, not shared runtime state.
+The flake builds the Rust core and the web pages. Every other component builds from
+a public base image and owns its dependency and tool configuration. The firmware
+embeds the device console that `nix build .#web` makes. The bridge packages the
+bridge console, and the Home Assistant app packages the bridge and that console
+into a self-contained build context. These are deliberate build-time dependencies,
+not shared runtime state.
 
 Dependabot groups updates by the proof they need. Every new component or
 dependency surface joins the matching group in `.github/dependabot.yml` in the
@@ -55,7 +54,7 @@ same change:
 
 | Group | Cadence | Carries | Proof |
 |---|---|---|---|
-| `host` | Weekly | uv, npm, the Nix flake's inputs, and every Dockerfile outside the firmware | CI without a device; only the advisory QEMU smoke exercises the tools image's QEMU runner |
+| `host` | Weekly | uv, the Nix flake's inputs, and every Dockerfile outside the firmware | CI without a device; only the advisory QEMU smoke exercises the tools image's QEMU runner |
 | `firmware` | Monthly | Cargo and the firmware image | The QEMU smoke, plus a device for network, TLS, or audio changes |
 | `github-actions` | Weekly | Workflow and composite action pins | CI itself, so these stay apart from the updates CI judges |
 
@@ -68,8 +67,11 @@ accept one in `osv-scanner.toml` with a reason and an expiry. And an update
 that needs code changes holds the rest of its group until someone fixes it on
 the update branch.
 
-The e2e image and `@playwright/test` skip Dependabot's 3-day hold so they move
-together; the required console e2e job fails while they differ.
+Dependabot leaves the web pages' packages alone, because it cannot write the hash
+that Nix fetches them by. They are [updated by hand](../CONTRIBUTING.md#web-pages),
+and the repository check reports their advisories. `@playwright/test` follows the
+flake's `playwright-driver`, so an update of the flake's inputs can need both to
+move; the required web e2e job fails while they differ.
 
 Dependabot reads image pins only from Dockerfiles, so an image a Makefile runs
 takes its pin from a Dockerfile stage, as `.github/tool-images.Dockerfile`
@@ -156,7 +158,7 @@ no bridge can answer, and when mDNS did not start.
 
 `crates/streamline-core/src/api.rs` owns device routes, methods, authentication metadata, request and response DTOs, and OpenAPI annotations. The ESP-IDF HTTP adapter registers those declarations and binds them to runtime operations.
 
-`nix run .#generate` writes `docs/openapi.json`. The console generates its types, client, and request rules from that artifact when it builds, so it never reads the contract from the device. The device serves the same artifact at `GET /api/openapi.json`.
+`nix run .#generate` writes `docs/openapi.json`. The web pages take their types, client, and request rules from that artifact when they build, so a console never reads the contract from the device. The device serves the same artifact at `GET /api/openapi.json`.
 
 Request schemas carry the device's rules for each field, so a client checks a write before it sends one; rules that join two fields, such as an open network taking no password, stay with the device. JSON Schema counts characters, while the device counts the Wi-Fi name and password in UTF-8 bytes. For those two fields the schema states the character limit the byte limit implies and a pattern that is exact for ASCII, so no keyword refuses a value the device accepts. A refused write answers `400` with `error`, the reason a person reads, and `field`, the request field the device names. `field` is `null` when the device names none, as for a body it cannot decode, which the schema already rules out.
 
@@ -280,9 +282,9 @@ downstream systems.
 
 ## Build, CI, and release
 
-The flake is the command interface of the Rust core: `nix flake check`, `nix fmt` and `nix run .#generate`. Make is that of the components that build in containers. Each component Makefile exposes the verbs that apply to it, and the root Makefile forwards `make <component>-<verb>`. Keep build mechanics behind these commands so local runs and CI execute the same ones.
+The flake is the command interface of the Rust core and the web pages: `nix flake check`, `nix fmt` and `nix run .#generate`. Make is that of the components that build in containers. Each component Makefile exposes the verbs that apply to it, and the root Makefile forwards `make <component>-<verb>`. Keep build mechanics behind these commands so local runs and CI execute the same ones.
 
-The Check workflow runs `nix flake check` on every change: the Rust core's tests and clippy, formatting, and whether `docs/` holds the contract the core generates. The CI workflow reads component ownership from `.github/ci-paths.yml` and runs each selected `<component>-check` target. The repository check owns Markdown links and style, documentation examples, repository metadata syntax, and release-version consistency. Firmware has a separate job because its ESP-IDF and Cargo caches have different ownership and cost. It also runs for console changes, because the image embeds the console, and it fails when the packaged image exceeds its OTA slot minus a safety margin. The shared `firmware-cache` action owns cache restore, ownership handoff, and reclaim for verification and publishing. CI alone saves cache entries. `CI complete` aggregates change detection, component checks, the Home Assistant app's aarch64 build, firmware builds, and the console e2e journeys. It does not wait for advisory jobs.
+The Check workflow runs `nix flake check` on every change: the Rust core's tests and clippy, the web pages' build, types and tests, formatting, and whether `docs/` holds the contract the core generates. The CI workflow reads component ownership from `.github/ci-paths.yml` and runs each selected `<component>-check` target. The repository check owns Markdown links and style, documentation examples, repository metadata syntax, and release-version consistency. Firmware has a separate job because its ESP-IDF and Cargo caches have different ownership and cost. It also runs for console changes, because the image embeds the console, and it fails when the packaged image exceeds its OTA slot minus a safety margin. The shared `firmware-cache` action owns cache restore, ownership handoff, and reclaim for verification and publishing. CI alone saves cache entries. `CI complete` aggregates change detection, component checks, the Home Assistant app's aarch64 build, firmware builds, and the web e2e journeys. It does not wait for advisory jobs.
 
 `QEMU device smoke (advisory)` runs automatically for device-contract,
 smoke-harness, QEMU helper, tools-image, and firmware changes, using images

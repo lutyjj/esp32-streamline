@@ -10,20 +10,21 @@ You need [Nix](https://nixos.org/download/) with flakes, and Docker or Podman.
 `nix develop` opens a shell with every other tool.
 
 The flake builds the Rust core, which holds the device's logic and runs on any
-computer:
+computer, and the web pages:
 
 ```sh
 cargo nextest run                      # the core's tests
-nix fmt                                # format Rust and Nix
-nix flake check                        # tests, clippy, formatting, the generated contract
-nix run .#generate                     # rewrite the contract in docs/ after a change
+pnpm --dir web test                    # the pages' tests
+nix fmt                                # format Rust, Nix and the pages, and lint the pages
+nix flake check                        # tests, types, clippy, formatting, the generated contract
+nix run .#generate                     # rewrite the contract in docs/ and the pages' API clients
 ```
 
 The other components build in containers, through `make`:
 
 ```sh
 make help                              # every target
-make lint && make test                 # device clippy, ruff, mypy --strict, biome; tests
+make lint && make test                 # device clippy, ruff, mypy --strict; tests
 make repository-check                  # docs, metadata, versions, advisories
 make firmware-build                    # cross-compile the firmware
 make bridge-up                         # run the bridge from source
@@ -64,13 +65,17 @@ run `echo 'use flake' > .envrc && direnv allow` once; git ignores `.envrc` and
 container runtime is the system's: on NixOS, enable
 `virtualisation.docker.enable` or `virtualisation.podman.enable`.
 
-### Consoles
+### Web pages
+
+`web/` holds the device console, the bridge console and the WebFlasher's page.
+A checkout needs `nix run .#generate` and `pnpm install` once, and again when a
+contract or `pnpm-lock.yaml` changes.
 
 Working against a real device? Copy [.env.example](.env.example) to `.env`
-(gitignored) and set your device's address there. Makefiles read
-it, so `make console-dev` proxies to your node without extra flags.
+(gitignored) and set your device's address there. `pnpm dev` in `web/` then
+serves the consoles and proxies the API to it.
 
-No device? `make console-dev-mock` serves the device console against an
+No device? `make web-dev-mock` serves the device console against an
 in-memory fake and the bridge console against a real bridge container, which
 `streamline-pcm-source` feeds with the firmware's conformance frames:
 <http://localhost:5173/> is the device console (`?scenario=first-boot`
@@ -78,10 +83,13 @@ starts at onboarding), `/bridge.html` the bridge console, and `/flasher.html`
 the WebFlasher beside the site's manifest. The fake device
 unlocks with 48 `a`s as the admin key; the bridge with the token
 `streamline-dev-bridge-token` (override with `BRIDGE_TOKEN=…`).
-`make console-dev DEV_PORT=5174` opens a second preview against the device in
-`.env`, leaving the mock preview available.
-`make console-e2e` runs the Playwright journey specs against the same
-backends.
+`make web-e2e` runs the Playwright journey specs against the same backends.
+Both publish the bridge on port 8088 of this computer; `BRIDGE_PORT` takes
+another.
+
+After changing `pnpm-lock.yaml`, for example with `pnpm update`, set the hash in
+`nix/pnpm-workspace.nix` as the comment there says. `@playwright/test` stays at the
+version of the flake's `playwright-driver`, whose browser it drives.
 
 ### Home Assistant app
 

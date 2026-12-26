@@ -69,10 +69,10 @@ pcap: image
 		-z 'io,stat,1,tcp.len>0,tcp.analysis.retransmission,tcp.analysis.duplicate_ack,tcp.analysis.zero_window'
 
 # The Home Assistant app's PNGs, from the icon's one drawing (docs/icon.md).
-# Run it after changing console/src/icon.svg and commit what it writes.
+# Run it after changing web/src/icon.svg and commit what it writes.
 icons: image
 	$(CONTAINER) run --rm --user "$(CONTAINER_HOST_USER)" \
-		-v "$(REPO_ROOT)/console/src/icon.svg:/icon.svg:ro" -v "$(REPO_ROOT)/ha-addon:/out" $(IMAGE) \
+		-v "$(REPO_ROOT)/web/src/icon.svg:/icon.svg:ro" -v "$(REPO_ROOT)/ha-addon:/out" $(IMAGE) \
 		sh -c 'resvg -w 128 -h 128 /icon.svg /out/icon.png && resvg -w 250 -h 250 /icon.svg /out/logo.png'
 
 qemu-image:

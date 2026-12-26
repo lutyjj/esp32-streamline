@@ -20,11 +20,12 @@ use crate::{
 const CAPTURE_STACK_BYTES: usize = 6_144;
 // TLS handshakes share this stack with packet batching and socket setup.
 const NETWORK_STACK_BYTES: usize = 12_288;
-/// The audio pipeline outranks every request-serving task: ESP-IDF httpd runs
-/// at priority 5, and a burst of status scrapes must never starve capture or
-/// the sender into dropping audio. Both engines block on I2S, the queue, or
-/// the socket, so the elevated priority cannot monopolize the core.
-const CAPTURE_PRIORITY: u8 = 7;
+/// Capture uses no sockets, so it runs above the lwIP TCP/IP task (18), which
+/// may run on either core and under load holds one longer than the DMA buffers
+/// last. The sender stays below that task, as ESP-IDF asks of socket users, and
+/// above httpd (5), so requests cannot starve it. Both engines block on I2S, the
+/// queue, or the socket, so neither can monopolize the core.
+const CAPTURE_PRIORITY: u8 = 19;
 const NETWORK_PRIORITY: u8 = 6;
 
 #[derive(Clone, Copy)]

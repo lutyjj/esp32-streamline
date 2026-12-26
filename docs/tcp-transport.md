@@ -42,12 +42,13 @@ source admission.
 
 ## Runtime boundaries
 
-- capture: I2S RX on core 1, FreeRTOS priority 7
+- capture: I2S RX on core 1, FreeRTOS priority 19, so the lwIP TCP/IP task
+  (priority 18, either core) cannot preempt it
 - audio clock: dedicated APLL, 48 kHz stereo with 12.288 MHz MCLK
 - transport: TCP sender on core 1, FreeRTOS priority 6, 12 KiB task stack
   shared by batching and TLS handshakes
-- both audio tasks outrank httpd (priority 5); shared locks and network work
-  can still delay streaming
+- the sender outranks httpd (priority 5) and stays below the TCP/IP task, so
+  network work can delay it; shared locks can still delay both audio tasks
 - radio: Wi-Fi power save and transmit aggregation off; frames receive
   individual acknowledgements
 - TCP: 11,520-byte send buffers and receive windows;

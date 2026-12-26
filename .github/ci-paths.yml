@@ -82,6 +82,8 @@ ha-addon:
 firmware:
   - *shared
   - 'firmware/**'
+  # The image embeds the console, so a console change can outgrow the OTA slot.
+  - 'console/**'
   - 'docs/bridge-discovery.json'
   - 'docs/pcm-protocol.md'
   - 'docs/pcm-transport.json'

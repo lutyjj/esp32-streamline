@@ -157,8 +157,8 @@ A change is ready to commit only when the changed components build, pass tests,
 and pass formatting and lint. Run the matching `make <component>-lint`,
 `make <component>-test`, and build target when one applies. Run `make lint &&
 make test` only for cross-component, CI, release, or integration changes, or
-when explicitly requested. A console-only change does not build or test
-firmware.
+when explicitly requested. A console-only change needs no local firmware build
+or test: CI runs them, because the image embeds the console.
 
 A change also updates any documentation it makes stale, in the same change. If
 the diff alters behavior a doc, comment, or example describes, correct that

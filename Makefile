@@ -56,7 +56,7 @@ clean: firmware-clean
 # also run a `check` sub-target.
 bridge-check: bridge-lock-check bridge-lint bridge-test bridge-openapi-check bridge-image ;
 console-check: console-lint console-test console-build ;
-firmware-check: firmware-lock-check firmware-lint firmware-test firmware-openapi-check firmware-ota-size-self-test firmware-build ;
+firmware-check: firmware-lock-check firmware-lint firmware-test firmware-openapi-check firmware-ota-size-self-test firmware-artifacts ;
 tools-check: tools-lock-check tools-lint tools-test tools-image tools-qemu-image ;
 ha-addon-check: ha-addon-lint ha-addon-test ha-addon-apparmor-test ;
 repository-check: version-check repository-secret-check repository-dependency-audit repository-nix-check

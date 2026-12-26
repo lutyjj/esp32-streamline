@@ -33,6 +33,7 @@ class CiPathOwnershipTests(unittest.TestCase):
             "tools/uv.lock": {"qemu_smoke", "repository", "tools"},
             "osv-scanner.toml": {"repository"},
             "webflasher/manifest.json": {"console"},
+            "console/src/device/main.tsx": {"bridge", "console", "console_e2e", "firmware", "ha-addon"},
             "flake.lock": {"repository"},
             "firmware/streamline/Cargo.lock": {"firmware", "qemu_smoke", "repository"},
             "tools/smoke/test_api.py": {"qemu_smoke", "tools"},

@@ -38,6 +38,10 @@ pub enum ResponseContract {
     Mutation { success: u16 },
 }
 
+/// What a restart costs before commissioning, on each operation that restarts then.
+#[cfg(feature = "api-spec")]
+const LOSES_STAGED_SETTINGS: &str = "Before Wi-Fi is set up, the restart loses every setting except the board and the saved profiles.";
+
 macro_rules! endpoint {
     ($name:ident, $operation:ident, $method:ident, $verb:ident, $path:literal, public, $($contract:tt)*) => {
         pub const $name: Endpoint = Endpoint {
@@ -404,6 +408,7 @@ endpoint!(
     "/api/settings/board",
     mutation(200, Ack),
     summary = "Select a board descriptor",
+    description = "Clears the saved profiles. Before Wi-Fi is set up, the restart loses every other setting too.",
     request_body(
         content = BoardSettingsRequest,
         content_type = "application/x-www-form-urlencoded"
@@ -556,6 +561,7 @@ endpoint!(
     "/api/ota/update",
     mutation(202, Ack),
     summary = "Install firmware",
+    description = LOSES_STAGED_SETTINGS,
     request_body(
         content = OtaUpdateRequest,
         content_type = "application/x-www-form-urlencoded"
@@ -568,7 +574,8 @@ endpoint!(
     post,
     "/api/ota/rollback",
     mutation(200, Ack),
-    summary = "Roll back firmware"
+    summary = "Roll back firmware",
+    description = LOSES_STAGED_SETTINGS
 );
 endpoint!(
     UNLOCK,
@@ -600,6 +607,7 @@ endpoint!(
     "/api/restart",
     authenticated,
     summary = "Restart the device",
+    description = LOSES_STAGED_SETTINGS,
     responses(
         (status = 200, description = "Success", body = Ack),
         (status = 409, description = "Conflict", body = ErrorResponse),

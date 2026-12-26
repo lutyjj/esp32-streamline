@@ -302,6 +302,52 @@ def test_setup_mode_stages_settings_and_refuses_what_needs_commissioning(
     assert {key: settings[key] for key in expected} == expected
 
 
+def test_a_restart_before_commissioning_keeps_profiles_but_leaves_none_active(
+    boot_device: Callable[..., EmulatedDevice],
+) -> None:
+    """Emulated: needs a device on a fresh unprovisioned flash."""
+
+    def catalog(device: EmulatedDevice) -> dict[str, Any]:
+        code, body = device.api.fetch("/api/audio-profiles")
+        assert code == 200
+        answer: dict[str, Any] = json.loads(body)
+        return answer
+
+    setup_boot = boot_device(until=("setup console started", CONSOLE_READY))
+    _expect_api_up(setup_boot)
+    levels = {"input_line": 1, "input_gain": 0, "adc_attenuation_db": 9}
+    saved = catalog(setup_boot) | {"profiles": [{"id": "vinyl", "name": "Vinyl", "audio": levels}]}
+    for path, fields in [
+        ("/api/settings/audio-profiles", {"catalog": json.dumps(saved)}),
+        ("/api/settings/audio-profile", {"profile_id": "vinyl"}),
+    ]:
+        code, body = setup_boot.api.post_form(path, fields)
+        assert code == 200, f"setup-mode {path} was answered with HTTP {code}: {body[:200]!r}"
+    assert catalog(setup_boot) == saved | {"active_profile_id": "vinyl"}
+
+    # The levels the profile staged go with this restart; the catalog is durable.
+    code, body = setup_boot.api.post_form("/api/restart", {})
+    assert code == 200, f"restart was answered with HTTP {code}: {body[:200]!r}"
+    wait_for_restart(setup_boot.dut, 60)
+    restarted = boot_device(flash=setup_boot.flash, until=("setup console started", CONSOLE_READY))
+    _expect_api_up(restarted)
+    assert catalog(restarted) == saved
+
+    code, body = restarted.api.post_form(
+        "/api/settings/wifi",
+        {"ssid": "qemu-smoke-lab", "password": WIFI_PASSWORD, "admin_key": ADMIN_KEY},
+    )
+    assert code == 200, f"commissioning write returned HTTP {code}: {body[:200]!r}"
+    wait_for_restart(restarted.dut, 60)
+    provisioned = boot_device(
+        flash=restarted.flash,
+        admin_key=ADMIN_KEY,
+        until=("StreamLine provisioned", CONSOLE_READY),
+    )
+    _expect_api_up(provisioned)
+    assert catalog(provisioned) == saved
+
+
 def test_an_open_network_commissions_only_by_explicit_choice_and_persists(
     boot_device: Callable[..., EmulatedDevice],
 ) -> None:

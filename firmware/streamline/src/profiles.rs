@@ -110,8 +110,7 @@ impl AudioProfileCatalog {
     }
 
     /// A selected profile only remains active while its settings are the ones
-    /// actually applied. This repairs interrupted multi-key NVS writes and any
-    /// store whose active marker diverges from the applied settings.
+    /// actually applied.
     pub fn reconcile_active_audio(&mut self, current: AudioSettings) {
         if self.active_audio().is_some_and(|audio| audio != current) {
             self.active_profile_id = None;

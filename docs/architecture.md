@@ -107,8 +107,9 @@ Core modules may define narrow traits that adapters implement. Core code does no
 Management startup reserves one restart worker before it publishes the device state to the routes.
 A successful rebooting mutation signals that worker before sending its response;
 a disconnected client cannot cancel the reboot. Further HTTP and button writes
-are refused until restart. In setup mode, settings writes keep their values in
-memory until commissioning persists them, so a write that a boot applies, such
+are refused until restart. In setup mode, the board and the saved profiles
+persist at once. Every other setting stays in memory until commissioning
+persists it, so a write that a boot applies, such
 as the stream target or audio levels, answers without restarting. Any restart
 before commissioning, including the one a board selection needs to load its
 descriptor, discards those values. Configuration validates the station driver's SSID

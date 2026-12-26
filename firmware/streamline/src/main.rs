@@ -37,7 +37,6 @@ use streamline_firmware::{
     health::{BootFacts, HealthReport},
     identity,
     mode::Mode,
-    profiles::AudioProfileCatalog,
     recovery,
     setup_network::SetupNetwork,
     stream,
@@ -93,14 +92,10 @@ fn run(listener: &mut Option<http::Listener>) -> Result<()> {
     } else {
         None
     };
-    let audio_profiles = if persisted.is_some() {
-        store
-            .lock()
-            .map_err(|_| anyhow::anyhow!("configuration lock poisoned"))?
-            .load_audio_profiles(board.as_ref())?
-    } else {
-        AudioProfileCatalog::empty(board.as_ref())
-    };
+    let mut audio_profiles = store
+        .lock()
+        .map_err(|_| anyhow::anyhow!("configuration lock poisoned"))?
+        .load_audio_profiles(board.as_ref())?;
     let mdns_hostname = wifi::mdns_hostname()?;
     let local_hostname = identity::local_hostname(&mdns_hostname);
     // The setup network's credentials exist in every mode: the AP serves them
@@ -139,6 +134,10 @@ fn run(listener: &mut Option<http::Listener>) -> Result<()> {
     let mut network = network;
     #[cfg(feature = "qemu")]
     let _network = network;
+
+    // A restart before commissioning drops the levels an activation staged but
+    // keeps the catalog, whose active profile then names levels not in use.
+    audio_profiles.reconcile_active_audio(config.audio);
 
     if mode == Mode::Setup {
         logs::discard_previous();

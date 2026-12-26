@@ -23,8 +23,10 @@ on:
 permissions:
   contents: read
 
+# A newer push replaces a pull request's older run. Each push to mainline keeps
+# its own, since change detection sees only the files of that push.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:

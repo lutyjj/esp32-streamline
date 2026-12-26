@@ -3,7 +3,7 @@ from __future__ import annotations
 import struct
 import unittest
 
-from streamline_bridge.levels import AudioLevels, LevelSnapshot, analyze_pcm16_stereo
+from streamline_bridge.levels import LevelSnapshot, analyze_pcm16_stereo
 from streamline_bridge.pipeline import AudioPipeline
 
 
@@ -25,13 +25,18 @@ class AudioLevelTests(unittest.TestCase):
         self.assertEqual(analyze_pcm16_stereo(frames((-32_768, -32_768))).peak_left, 32_768)
         self.assertEqual(analyze_pcm16_stereo(b"\x01\x02\x03"), LevelSnapshot())
 
-    def test_tracker_replaces_the_previous_packet_snapshot(self) -> None:
-        levels = AudioLevels()
-        levels.update(frames((12_000, 6_000)))
-        levels.update(bytes(4))
+    def test_status_measures_the_latest_packet(self) -> None:
+        pipeline = AudioPipeline(4, 0.001, 1, 1.0, start_worker=False)
+        pipeline.ingest(1, frames((12_000, 6_000)))
+        self.assertEqual(
+            pipeline.snapshot()["levels"],
+            {"peak_left": 12_000, "peak_right": 6_000, "rms_left": 12_000, "rms_right": 6_000},
+        )
+
+        pipeline.ingest(2, b"")
 
         self.assertEqual(
-            levels.snapshot(),
+            pipeline.snapshot()["levels"],
             {"peak_left": 0, "peak_right": 0, "rms_left": 0, "rms_right": 0},
         )
 

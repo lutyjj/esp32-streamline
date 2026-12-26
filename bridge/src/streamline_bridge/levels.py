@@ -1,11 +1,10 @@
-"""Thread-safe level analysis for interleaved stereo PCM packets."""
+"""Level analysis for interleaved stereo PCM packets."""
 
 from __future__ import annotations
 
 import math
 import struct
-import threading
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -38,24 +37,3 @@ def analyze_pcm16_stereo(payload: bytes) -> LevelSnapshot:
         math.isqrt(sum_sq_left // frames),
         math.isqrt(sum_sq_right // frames),
     )
-
-
-class AudioLevels:
-    """Store the latest complete packet measurement for status readers."""
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._snapshot = LevelSnapshot()
-
-    def update(self, payload: bytes) -> None:
-        snapshot = analyze_pcm16_stereo(payload)
-        with self._lock:
-            self._snapshot = snapshot
-
-    def reset(self) -> None:
-        with self._lock:
-            self._snapshot = LevelSnapshot()
-
-    def snapshot(self) -> dict[str, int]:
-        with self._lock:
-            return asdict(self._snapshot)

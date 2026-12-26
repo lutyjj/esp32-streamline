@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import threading
+from dataclasses import asdict
 from typing import Literal
 
 from streamline_bridge.fanout import ClientFanout
-from streamline_bridge.levels import AudioLevels
+from streamline_bridge.levels import analyze_pcm16_stereo
 from streamline_bridge.packet_tap import PacketSink, PacketTapFanout
 from streamline_bridge.playout import Clock, PlayoutBuffer, PlayoutWorker
 from streamline_bridge.protocol import DEFAULT_FORMAT, PcmFormat
@@ -38,9 +39,7 @@ class AudioPipeline:
         )
         self.clients = ClientFanout(max_client_chunks)
         self.packet_taps = PacketTapFanout()
-        self.levels = AudioLevels()
-        self._silence = bytes(pcm_format.payload_bytes)
-        self._signal: Signal | None = None
+        self._latest: bytes | None = None
         self._worker: threading.Thread | None = None
         if start_worker:
             self._worker = threading.Thread(
@@ -60,15 +59,13 @@ class AudioPipeline:
 
     def reset_source_session(self) -> None:
         self.playout.reset_source_session()
-        self.levels.reset()
-        self._signal = None
+        self._latest = None
 
     def ingest(self, seq: int, payload: bytes) -> bool:
         """Admit one packet; ``False`` demands the producer's disconnect."""
         if not self.playout.ingest(seq, payload):
             return False
-        self.levels.update(payload or self._silence)
-        self._signal = "present" if payload else "absent"
+        self._latest = payload
         self.packet_taps.publish(seq, payload)
         return True
 
@@ -84,8 +81,10 @@ class AudioPipeline:
     def snapshot(self) -> dict[str, object]:
         data = self.playout.snapshot()
         data.update(self.clients.snapshot())
-        data["levels"] = self.levels.snapshot()
-        data["signal"] = self._signal
+        latest = self._latest
+        signal: Signal | None = None if latest is None else "present" if latest else "absent"
+        data["levels"] = asdict(analyze_pcm16_stereo(latest or b""))
+        data["signal"] = signal
         return data
 
     def register_packet_tap(self, sink: PacketSink) -> int:

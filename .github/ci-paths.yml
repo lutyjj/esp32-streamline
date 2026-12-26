@@ -24,12 +24,12 @@ repository:
   - 'osv-scanner.toml'
   - 'bridge/uv.lock'
   - 'console/package-lock.json'
-  - 'firmware/streamline/Cargo.lock'
+  - 'Cargo.lock'
   - 'tools/uv.lock'
   # version-check compares these.
   - 'bridge/pyproject.toml'
-  - 'firmware/streamline/Cargo.toml'
-  - 'firmware/streamline/sdkconfig.defaults'
+  - 'Cargo.toml'
+  - 'crates/streamline-firmware/sdkconfig.defaults'
   - 'ha-addon/config.yaml'
 
 bridge:
@@ -86,7 +86,10 @@ ha-addon:
 
 firmware:
   - *shared
-  - 'firmware/**'
+  - 'Cargo.lock'
+  - 'Cargo.toml'
+  - 'components_esp32.lock'
+  - 'crates/**'
   # The image embeds the console, so a console change can outgrow the OTA slot.
   - 'console/**'
   - 'docs/bridge-discovery.json'
@@ -100,7 +103,10 @@ api_contract:
 
 qemu_smoke:
   - *shared
-  - 'firmware/**'
+  - 'Cargo.lock'
+  - 'Cargo.toml'
+  - 'components_esp32.lock'
+  - 'crates/**'
   - 'docs/openapi.json'
   - 'tools/Dockerfile'
   - 'tools/Makefile'

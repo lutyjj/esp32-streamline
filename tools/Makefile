@@ -87,9 +87,9 @@ SMOKE_JOBS ?= auto
 API_CONTRACT := $(REPO_ROOT)/docs/openapi.json
 CONTRACT_MOUNT := -v "$(API_CONTRACT):/contract/openapi.json:ro" -e STREAMLINE_API_CONTRACT=/contract/openapi.json
 smoke-qemu: qemu-image
-	@test -f "$(FLASH_IMAGE)" || (echo "FLASH_IMAGE=$(FLASH_IMAGE) not found; build it with: make -C firmware qemu-artifacts" >&2; exit 2)
-	@test -f "$(OTA_IMAGE)" || (echo "OTA_IMAGE=$(OTA_IMAGE) not found; build it with: make -C firmware qemu-artifacts" >&2; exit 2)
-	@test -f "$(FAILURE_IMAGE)" || (echo "FAILURE_IMAGE=$(FAILURE_IMAGE) not found; build it with: make -C firmware qemu-artifacts" >&2; exit 2)
+	@test -f "$(FLASH_IMAGE)" || (echo "FLASH_IMAGE=$(FLASH_IMAGE) not found; build it with: make firmware-qemu-artifacts" >&2; exit 2)
+	@test -f "$(OTA_IMAGE)" || (echo "OTA_IMAGE=$(OTA_IMAGE) not found; build it with: make firmware-qemu-artifacts" >&2; exit 2)
+	@test -f "$(FAILURE_IMAGE)" || (echo "FAILURE_IMAGE=$(FAILURE_IMAGE) not found; build it with: make firmware-qemu-artifacts" >&2; exit 2)
 	mkdir -p .smoke-qemu
 	$(CONTAINER) run --rm --user "$(CONTAINER_HOST_USER)" -e HOME=/tmp \
 		-v "$(abspath $(FLASH_IMAGE)):/flash.bin:ro" \

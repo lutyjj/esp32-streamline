@@ -104,7 +104,7 @@ class WaitForMarkerTest(EmulatedDutTest):
 
 class WaitForRestartTest(EmulatedDutTest):
     def test_a_restart_returns_once_qemu_exits(self) -> None:
-        self.serial.write(b"I (5210) streamline::adapters::ota: OTA installed custom image; rebooting\r\n")
+        self.serial.write(b"I (5210) streamline_firmware::ota: OTA installed custom image; rebooting\r\n")
         self.later(0.2, lambda: setattr(self.qemu, "status", 0))
         started = time.monotonic()
         wait_for_restart(self.dut, timeout=60)

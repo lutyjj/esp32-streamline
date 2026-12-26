@@ -1,0 +1,22 @@
+[target.'cfg(target_os = "espidf")']
+linker = "ldproxy"
+# sha2's compact SHA-256 is 8 KB smaller than its default unrolled one. The
+# device hashes OTA downloads, digest-auth inputs, and NVS state checksums,
+# none of them on a hot path.
+rustflags = ["--cfg", "espidf_time64", "--cfg", 'sha2_backend_soft="compact"']
+
+[unstable]
+build-std = ["std", "panic_abort"]
+# No std default features: "backtrace" alone links gimli, addr2line, object,
+# miniz_oxide, and rustc-demangle (~82 KB of flash) to symbolize Rust panics
+# on-device. Panic messages still print, and the ESP-IDF panic handler still
+# dumps the raw backtrace addresses, which the .elf shipped beside every
+# release image resolves off-device. "optimize_for_size" selects std's smaller
+# algorithms, such as its sorts, over its faster ones.
+build-std-features = ["optimize_for_size"]
+
+[env]
+MCU = "esp32"
+ESP_IDF_TOOLS_INSTALL_DIR = "workspace"
+# The workspace has no root package to read the ESP-IDF settings from.
+ESP_IDF_SYS_ROOT_CRATE = "streamline-firmware"

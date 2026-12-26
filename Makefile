@@ -1,12 +1,12 @@
 include mk/common.mk
 
 PROJECT_VERSION := $(call toml_version,bridge/pyproject.toml)
-FIRMWARE_VERSION := $(call toml_version,firmware/streamline/Cargo.toml)
+FIRMWARE_VERSION := $(call toml_version,Cargo.toml)
 FIRMWARE_LOCK_VERSION := $(shell awk '\
   /^\[\[package\]\]$$/ { package = 0 } \
   /^name = "streamline-firmware"$$/ { package = 1; next } \
-  package && /^version = "/ { split($$0, fields, "\""); print fields[2]; exit }' firmware/streamline/Cargo.lock)
-FIRMWARE_IMAGE_VERSION := $(shell sed -n 's/^CONFIG_APP_PROJECT_VER="\([^"]*\)"$$/\1/p' firmware/streamline/sdkconfig.defaults)
+  package && /^version = "/ { split($$0, fields, "\""); print fields[2]; exit }' Cargo.lock)
+FIRMWARE_IMAGE_VERSION := $(shell sed -n 's/^CONFIG_APP_PROJECT_VER="\([^"]*\)"$$/\1/p' crates/streamline-firmware/sdkconfig.defaults)
 ADDON_VERSION := $(shell sed -n 's/^version: "\([^"]*\)".*/\1/p' ha-addon/config.yaml)
 VERSION ?= $(PROJECT_VERSION)
 
@@ -62,7 +62,7 @@ tools-check: tools-lock-check tools-lint tools-test tools-image tools-qemu-image
 ha-addon-check: ha-addon-lint ha-addon-test ha-addon-apparmor-test ;
 repository-check: version-check repository-secret-check repository-dependency-audit repository-nix-check
 	$(READONLY_REPO_RUN) $(ACTIONLINT_IMAGE) -color
-	$(READONLY_REPO_RUN) $(MARKDOWNLINT_IMAGE) --config /repo/.markdownlint.json README.md CONTRIBUTING.md AGENTS.md SECURITY.md docs firmware/streamline/README.md ha-addon/DOCS.md ha-addon/README.md tools/README.md
+	$(READONLY_REPO_RUN) $(MARKDOWNLINT_IMAGE) --config /repo/.markdownlint.json README.md CONTRIBUTING.md AGENTS.md SECURITY.md docs crates/streamline-firmware/README.md ha-addon/DOCS.md ha-addon/README.md tools/README.md
 	$(READONLY_REPO_RUN) $(LYCHEE_IMAGE) --config /repo/lychee.toml /repo
 	$(READONLY_REPO_RUN) --entrypoint sh $(YQ_IMAGE) -ec 'find .github -type f \( -name "*.yml" -o -name "*.yaml" \) -exec yq eval "." {} + >/dev/null; yq eval --exit-status "." repository.yaml >/dev/null; find docs -type f -name "*.json" -exec yq eval "." {} + >/dev/null'
 	@test -z "$$(git grep -n 'actions/cache' -- .github/workflows)" || (echo "firmware cache actions belong in .github/actions/firmware-cache" >&2; exit 1)
@@ -97,7 +97,7 @@ console-%:
 	$(MAKE) -C console $*
 
 firmware-%:
-	$(MAKE) -C firmware $*
+	$(MAKE) -C crates/streamline-firmware $*
 
 tools-%:
 	$(MAKE) -C tools $*
@@ -108,9 +108,9 @@ ha-addon-%:
 version-check:
 	@test -n "$(VERSION)" || (echo "VERSION is required" >&2; exit 2)
 	@test "$(VERSION)" = "$(PROJECT_VERSION)" || (echo "VERSION=$(VERSION) does not match bridge/pyproject.toml ($(PROJECT_VERSION))" >&2; exit 2)
-	@test "$(VERSION)" = "$(FIRMWARE_VERSION)" || (echo "VERSION=$(VERSION) does not match firmware/streamline/Cargo.toml ($(FIRMWARE_VERSION))" >&2; exit 2)
-	@test "$(VERSION)" = "$(FIRMWARE_LOCK_VERSION)" || (echo "VERSION=$(VERSION) does not match firmware/streamline/Cargo.lock ($(FIRMWARE_LOCK_VERSION))" >&2; exit 2)
-	@test "$(VERSION)" = "$(FIRMWARE_IMAGE_VERSION)" || (echo "VERSION=$(VERSION) does not match firmware/streamline/sdkconfig.defaults ($(FIRMWARE_IMAGE_VERSION))" >&2; exit 2)
+	@test "$(VERSION)" = "$(FIRMWARE_VERSION)" || (echo "VERSION=$(VERSION) does not match Cargo.toml ($(FIRMWARE_VERSION))" >&2; exit 2)
+	@test "$(VERSION)" = "$(FIRMWARE_LOCK_VERSION)" || (echo "VERSION=$(VERSION) does not match Cargo.lock ($(FIRMWARE_LOCK_VERSION))" >&2; exit 2)
+	@test "$(VERSION)" = "$(FIRMWARE_IMAGE_VERSION)" || (echo "VERSION=$(VERSION) does not match crates/streamline-firmware/sdkconfig.defaults ($(FIRMWARE_IMAGE_VERSION))" >&2; exit 2)
 	@test "$(VERSION)" = "$(ADDON_VERSION)" || (echo "VERSION=$(VERSION) does not match ha-addon/config.yaml ($(ADDON_VERSION))" >&2; exit 2)
 	@printf '%s' "$(VERSION)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$' || (echo "VERSION must be a stable X.Y.Z release version" >&2; exit 2)
 

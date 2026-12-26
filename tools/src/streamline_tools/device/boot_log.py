@@ -2,7 +2,7 @@
 
 Pure text analysis — `capture` collects the transcript, this module decides
 what it proves. The boot-complete markers mirror log lines owned by
-firmware/streamline/src/main.rs; renaming a line there must update them.
+crates/streamline-firmware/src/main.rs; renaming a line there must update them.
 """
 
 import re

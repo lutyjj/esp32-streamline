@@ -204,7 +204,7 @@ controls read that descriptor.
 Board support has three tiers:
 
 - **Official presets** are JSON descriptors in
-  `firmware/streamline/boards/`, compiled into the firmware catalog, and
+  `crates/streamline-core/boards/`, compiled into the firmware catalog, and
   tested on real hardware. The device stores the selected descriptor id in
   NVS, resolves it at boot, and reboots after a preset change because pins and
   codec selection are boot-time hardware wiring. A preset name is concrete:
@@ -445,7 +445,7 @@ the production image can boot under emulation only until Wi-Fi bring-up. The
 emulated OpenCores Ethernet MAC (`-nic user,model=open_eth`) and skips audio
 bring-up. It shares the hardware image's bootloader, partition table, NVS,
 board resolution, HTTP API, and embedded console.
-`make -C firmware qemu-artifacts` builds it, and
+`make firmware-qemu-artifacts` builds it, and
 `make tools-smoke-qemu` runs the emulated-device test suite against it.
 
 Two limits bound what emulation can prove. Radio, capture, and codec behavior

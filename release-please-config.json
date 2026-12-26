@@ -11,8 +11,8 @@
       "bump-minor-pre-major": true,
       "extra-files": [
         { "type": "generic", "path": "bridge/pyproject.toml" },
-        { "type": "generic", "path": "firmware/streamline/Cargo.toml" },
-        { "type": "generic", "path": "firmware/streamline/sdkconfig.defaults" },
+        { "type": "generic", "path": "Cargo.toml" },
+        { "type": "generic", "path": "crates/streamline-firmware/sdkconfig.defaults" },
         { "type": "generic", "path": "ha-addon/config.yaml" },
         {
           "type": "toml",
@@ -21,7 +21,12 @@
         },
         {
           "type": "toml",
-          "path": "firmware/streamline/Cargo.lock",
+          "path": "Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='streamline-core')].version"
+        },
+        {
+          "type": "toml",
+          "path": "Cargo.lock",
           "jsonpath": "$.package[?(@.name.value=='streamline-firmware')].version"
         }
       ]

@@ -193,8 +193,8 @@ jobs:
       VERSION: ${{ needs.verify.outputs.version }}
       CONTAINER_USER: 0:0
       CONTAINER_CARGO_HOME: /cargo-cache
-      FIRMWARE_CARGO_CACHE_PATH: firmware/streamline/.cargo-home
-      FIRMWARE_EMBUILD_CACHE_PATH: firmware/streamline/.embuild
+      FIRMWARE_CARGO_CACHE_PATH: .cargo-home
+      FIRMWARE_EMBUILD_CACHE_PATH: .embuild
       BRIDGE_IMAGE: ghcr.io/${{ github.repository_owner }}/esp32-streamline-bridge
       ADDON_IMAGE: ${{ needs.verify.outputs.addon-image }}
       ADDON_MATRIX: ${{ needs.verify.outputs.addon-matrix }}
@@ -242,7 +242,7 @@ jobs:
         run: |
           umask 077
           test -n "$FIRMWARE_SIGNING_KEY" || { echo "FIRMWARE_SIGNING_KEY secret is not set" >&2; exit 1; }
-          printf '%s\n' "$FIRMWARE_SIGNING_KEY" > firmware/streamline/.release_signing_key.pem
+          printf '%s\n' "$FIRMWARE_SIGNING_KEY" > crates/streamline-firmware/.release_signing_key.pem
 
       - name: Package signed firmware
         run: |
@@ -252,7 +252,7 @@ jobs:
 
       - name: Shred the firmware signing key
         if: always()
-        run: shred -u firmware/streamline/.release_signing_key.pem 2>/dev/null || rm -f firmware/streamline/.release_signing_key.pem
+        run: shred -u crates/streamline-firmware/.release_signing_key.pem 2>/dev/null || rm -f crates/streamline-firmware/.release_signing_key.pem
 
       - name: Reclaim firmware caches
         if: always()
@@ -267,7 +267,7 @@ jobs:
       - name: Generate firmware SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          file: firmware/streamline/Cargo.lock
+          file: Cargo.lock
           format: spdx-json
           output-file: dist/firmware/streamline-${{ env.VERSION }}.spdx.json
           upload-artifact: false

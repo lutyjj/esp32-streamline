@@ -1,0 +1,50 @@
+[package]
+name = "streamline-firmware"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "streamline-firmware"
+test = false
+
+[features]
+# QEMU image variant: network over the emulated OpenCores Ethernet MAC
+# instead of Wi-Fi, audio bring-up skipped. Built by `make firmware-qemu-artifacts`;
+# never part of a hardware release image.
+qemu = []
+qemu-fail-management = ["qemu"]
+test-source = ["streamline-core/test-source"]
+
+[dependencies]
+anyhow.workspace = true
+embedded-svc = "0.29"
+esp-idf-svc = { version = "0.54.2", features = ["critical-section"] }
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_urlencoded.workspace = true
+streamline-core = { path = "../streamline-core" }
+
+[build-dependencies]
+embuild = { version = "0.33.7", features = ["espidf"] }
+# Gzips the embedded console and OpenAPI artifact at build time; the image
+# stores and serves them compressed (docs/design.md "HTTP API Shape").
+flate2 = "1"
+
+[package.metadata.esp-idf-sys]
+# Relative to the workspace, unlike the paths below.
+esp_idf_sdkconfig_defaults = ["crates/streamline-firmware/sdkconfig.defaults"]
+
+[[package.metadata.esp-idf-sys.extra_components]]
+remote_component = { name = "espressif/mdns", version = "1.15.0" }
+
+# ESP-IDF 6 ships Ethernet PHY drivers as components; esp-idf-svc's OpenETH
+# driver for the QEMU image needs DP83848. Hardware images do not link it.
+[[package.metadata.esp-idf-sys.extra_components]]
+remote_component = { name = "espressif/dp83848", version = "1.1.0" }
+
+[[package.metadata.esp-idf-sys.extra_components]]
+bindings_header = "bindings.h"

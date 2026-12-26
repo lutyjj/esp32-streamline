@@ -2,7 +2,7 @@
 
 The suite runs against two targets and the tests do not care which:
 `STREAMLINE_SMOKE_TARGET` is either unset/`qemu` — each test boots its own
-flash copy of the QEMU image variant (`make -C firmware qemu-artifacts`,
+flash copy of the QEMU image variant (`make firmware-qemu-artifacts`,
 path in `STREAMLINE_QEMU_IMAGE`) — or a real device's base URL such as
 `http://192.0.2.10`. Tests that need an emulated device (a fresh
 unprovisioned flash, serial boot markers) carry the `emulated` marker and
@@ -87,9 +87,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 def padded_image(tmp_path_factory: pytest.TempPathFactory) -> Path:
     source = os.environ.get("STREAMLINE_QEMU_IMAGE", "")
     if not source:
-        pytest.fail(
-            "STREAMLINE_QEMU_IMAGE must point at a merged image; build one with: make -C firmware qemu-artifacts"
-        )
+        pytest.fail("STREAMLINE_QEMU_IMAGE must point at a merged image; build one with: make firmware-qemu-artifacts")
     image = tmp_path_factory.mktemp("image") / "flash.bin"
     image.write_bytes(pad_flash_image(Path(source).read_bytes()))
     return image

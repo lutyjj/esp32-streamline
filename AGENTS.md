@@ -44,13 +44,13 @@ counterpart to "Write for the present, not the past".
 
 ## Keep logic testable; push hardware to the edges
 
-Application logic lives in host-testable crate-root modules. ESP-IDF, the
-network, and flash live behind `adapters/`; `main.rs` remains the composition
-root and `runtime.rs` wires device tasks. New logic goes in the core;
-adapters stay thin wiring. When the core must reach hardware, define a small
-trait it owns and implement that trait in the adapter — never call a concrete
-driver from the core. `update::install_verified` and its adapter in
-`adapters/ota.rs` are the pattern to copy.
+Application logic lives in the `streamline-core` crate and its tests run on the
+host. ESP-IDF, the network, and flash live in `streamline-firmware`, whose
+`main.rs` is the composition root and whose `runtime.rs` wires device tasks. New
+logic goes in the core; adapters stay thin wiring. When the core must reach
+hardware, define a small trait it owns and implement that trait in the adapter —
+never call a concrete driver from the core. `update::install_verified` and its
+adapter in the firmware's `ota.rs` are the pattern to copy.
 
 The console follows the same rule: behavior lives in each console's `lib`
 and `state` modules (`console/src/device/` and `console/src/bridge/`, with
@@ -113,15 +113,16 @@ console generates its client types from the artifact, which also carries the
 canonical example device (the `StatusResponse` and `SettingsResponse` schema
 examples) that client fixtures derive from instead of hand-writing device
 state. Run `make firmware-openapi` after a contract change. `docs/pcm-protocol.md` owns the
-PCM frame that `src/protocol.rs` and the bridge's `protocol.py` implement
-byte-exactly; its two implementations remain a deliberate exception until that
-protocol has generation tooling.
+PCM frame that `streamline-core`'s `protocol.rs` and the bridge's `protocol.py`
+implement byte-exactly; its two implementations remain a deliberate exception
+until that protocol has generation tooling.
 
 ## Components share one build contract
 
-Each component (`bridge/`, `console/`, `firmware/`, `tools/`, `ha-addon/`)
-owns its Makefile, container image or build target, dependency
-pins, and tool config. Component Makefiles expose the same verbs where they
+Each component (`bridge/`, `console/`, `crates/streamline-firmware/`,
+`tools/`, `ha-addon/`) owns its Makefile, container image or build target,
+dependency pins, and tool config. The Rust pins are the workspace's, in the
+root `Cargo.toml` and `Cargo.lock`. Component Makefiles expose the same verbs where they
 apply — `format`, `lint`, `test`, `image` — and include `mk/common.mk` for
 cross-cutting values. The root `Makefile` is the public interface:
 `make <component>-<verb>` forwards to the component, and
@@ -213,7 +214,7 @@ Use **Conventional Commits** (`feat:`, `fix:`, `ci:`, `docs:`, `refactor:`, …)
 
 ## Do not commit generated or local-only files
 
-Build outputs (`dist/`, `firmware/streamline/target/`, `.embuild/`), captures
+Build outputs (`dist/`, `target/`, `.embuild/`), captures
 (`captures/`, `analysis-data/`), site-bundled binaries (`webflasher/*.bin`),
 and secrets (`.env`) stay out of git. See `.gitignore`; extend it if needed.
 

@@ -1,0 +1,151 @@
+# Bound each TCP connection to eight segments in each direction so concurrent
+# streaming and HTTP clients leave RAM for TLS and authenticated settings writes.
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=11520
+CONFIG_LWIP_TCP_WND_DEFAULT=11520
+# Advance retransmission timing in 50 ms coarse ticks so established LAN
+# streams can recover packet loss within the capture queue's retention.
+CONFIG_LWIP_TCP_TMR_INTERVAL=25
+
+# Acknowledging each outgoing Wi-Fi frame avoids aggregation stalls that
+# exhaust the capture queue despite available CPU and heap.
+CONFIG_ESP_WIFI_AMPDU_TX_ENABLED=n
+
+# Boot composes the complete persisted state, including both transport-key
+# slots, before it moves long-running work onto dedicated tasks.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288
+CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=3072
+CONFIG_FREERTOS_IDLE_TASK_STACKSIZE=2048
+CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT=4096
+
+# 4 MB flash, the common ESP32 module size; an 8 MB board runs this image and
+# leaves its upper half unused. The two-slot OTA table in partitions.csv is
+# applied at flash time (espflash --partition-table; see the Makefile),
+# which is how esp-idf-sys expects custom tables, so the PARTITION_TABLE_CUSTOM
+# keys stay unset here.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
+
+# The version an image carries names the inactive slot's firmware before a
+# rollback. By default ESP-IDF derives it from the checkout's git state.
+CONFIG_APP_PROJECT_VER_FROM_CONFIG=y
+# x-release-please-start-version
+CONFIG_APP_PROJECT_VER="0.22.0"
+# x-release-please-end
+
+# Boot a freshly flashed slot as pending-verify and roll back if it never marks
+# itself valid, so a bad over-the-air image cannot brick the device.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# Signed firmware: verify a vendor RSA-3072 signature on every over-the-air
+# image before esp_ota commits it, without hardware Secure Boot (no eFuse is
+# burned, so it stays reversible by a serial reflash). The running app's
+# embedded public key verifies the next OTA image, so an image the vendor did
+# not sign is rejected at commit and a device cannot be downgraded to an
+# unsigned image over the air. Trust is the signing key, not just TLS-to-GitHub
+# plus a SHA-256. This guards the network/OTA path; it is not boot-time or
+# physical-flash verification (that needs Secure Boot, roadmap #340), because
+# SECURE_SIGNED_ON_BOOT is unavailable for the RSA scheme without Secure Boot.
+# The image is built secure-padded but unsigned; the signature block is appended
+# after the build (Makefile), so the private key never touches the
+# build. The RSA (Secure Boot v2) scheme requires ESP32 chip revision 3.0
+# (ECO3); revisions 0-2 lack the v2 signature support and are not supported.
+CONFIG_ESP32_REV_MIN_3=y
+CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT=y
+CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME=y
+CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT=y
+# Build the image unsigned so the private key never reaches the build machine;
+# the Makefile appends the RSA signature block afterward with espsecure.py,
+# using a generated development key for dev/QEMU builds and the maintainer key in
+# release CI. Left on, the build would sign in-tree and demand a private key here.
+CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=n
+
+# Rebuilding one commit yields byte-identical images: the app and bootloader
+# descriptors carry no compile time/date, and debug paths are remapped to
+# fixed prefixes. Release retries and provenance checks rely on this; the
+# descriptors' version fields still carry the product version.
+CONFIG_APP_REPRODUCIBLE_BUILD=y
+
+# OpenCores Ethernet backs the QEMU image variant (cargo feature `qemu`).
+# Always enabled so both variants share one ESP-IDF build; the hardware image
+# never references the driver, so the linker drops it there.
+CONFIG_ETH_USE_OPENETH=y
+# Two TCP windows of receive buffers: with ESP-IDF's four, the emulated NIC
+# drops the tail of a request burst and the exchange waits on a retransmission.
+CONFIG_ETH_OPENETH_DMA_RX_BUFFER_NUM=16
+
+# Secure PCM uses only TLS 1.3 external PSK with ephemeral ECDHE and one AEAD
+# suite pinned by the ESP-TLS adapter. Cleartext remains the default mode.
+CONFIG_ESP_TLS_PSK_VERIFICATION=y
+CONFIG_MBEDTLS_SSL_PROTO_TLS1_3=y
+# CONFIG_MBEDTLS_SSL_TLS1_3_KEXM_PSK is not set
+# PSK-ephemeral handshakes use the shared ephemeral key-share path. The
+# adapter rejects certificate-authenticated sessions after the handshake.
+CONFIG_MBEDTLS_SSL_TLS1_3_KEXM_EPHEMERAL=y
+CONFIG_MBEDTLS_SSL_TLS1_3_KEXM_PSK_EPHEMERAL=y
+
+# Dynamic mbedTLS record buffers release PCM record allocations after use.
+# Firmware maintenance pauses PCM before opening certificate-verified HTTPS
+# connections, keeping the two TLS memory budgets separate. The OTA
+# download opts out per connection (src/download.rs): per-record
+# reallocation cannot carry a firmware-sized body across a fragmenting heap.
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+# One complete PCM batch plus TLS 1.3 inner content type and padding fits in
+# an outgoing record. The TCP adapter checks the configured and negotiated
+# payload limits. Incoming records retain the full 16 KiB limit for HTTPS.
+CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN=4208
+
+# The image must fit a 1.9 MB OTA slot (partitions.csv), so capabilities the
+# product cannot reach stay out of the build. The device's only TLS-certificate
+# peer is GitHub (release checks and downloads); the common-CA subset carries
+# its DigiCert and Amazon Trust roots, and the full 67 KB Mozilla bundle buys
+# nothing beyond them.
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=n
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y
+# The Wi-Fi config model is SSID + passphrase; no EAP identity exists, so
+# WPA2-Enterprise support is unreachable code.
+CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n
+# The product is IPv4: the bridge identifies cleartext sources by peer IPv4
+# address, and setup, mDNS, and OTA all run over v4.
+CONFIG_LWIP_IPV6=n
+# The esp_err_t name table trades 2 KB of flash for prettier error strings.
+CONFIG_ESP_ERR_TO_NAME_LOOKUP=n
+# A failed assertion still aborts, and the release ELF resolves its address in
+# the backtrace or core dump, so the image keeps no expression or file text.
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
+# The device is only a TLS client: of the bridge over TLS 1.3 PSK with
+# AES-128-GCM and an ECDHE share, and of HTTPS hosts whose certificates chain to
+# the bundle above on RSA, P-256 or P-384 keys. Trust anchors are DER, and the
+# image validates no CRL or CSR. Session tickets stay: without them mbedTLS
+# skips a TLS 1.3 NewSessionTicket mid-read and overflows ESP-IDF's dynamic RX
+# buffer with the record that follows.
+CONFIG_MBEDTLS_TLS_CLIENT_ONLY=y
+CONFIG_MBEDTLS_SSL_RENEGOTIATION=n
+CONFIG_MBEDTLS_KEY_EXCHANGE_RSA=n
+CONFIG_MBEDTLS_CCM_C=n
+CONFIG_MBEDTLS_ECP_DP_SECP521R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_SECP256K1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_BP256R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_BP384R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_BP512R1_ENABLED=n
+CONFIG_MBEDTLS_PEM_PARSE_C=n
+CONFIG_MBEDTLS_PEM_WRITE_C=n
+CONFIG_MBEDTLS_X509_CRL_PARSE_C=n
+CONFIG_MBEDTLS_X509_CSR_PARSE_C=n
+CONFIG_MBEDTLS_AES_FEWER_TABLES=y
+# The setup network is WPA2 or open, never SAE or OWE. SAE-PK networks also
+# admit plain SAE, and GMAC serves only WPA3 192-bit, an Enterprise mode.
+CONFIG_ESP_WIFI_SOFTAP_SAE_SUPPORT=n
+CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_SOFTAP=n
+CONFIG_ESP_WIFI_ENABLE_SAE_PK=n
+CONFIG_ESP_WIFI_GMAC_SUPPORT=n
+
+# A panic writes an ELF core dump to the `coredump` partition. The admin-gated
+# API verifies its checksum before reporting or serving it.
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+# Verification runs after the scheduler starts: the SECONDARY startup stage
+# has released core 1, but the pre-scheduler flash guard cannot suspend it.
+CONFIG_ESP_COREDUMP_CHECK_BOOT=n
+
+# Rust's std for the espidf target is built against newlib's ABI. ESP-IDF 6
+# defaults to picolibc, whose open-flag constants differ from newlib's.
+CONFIG_LIBC_NEWLIB=y

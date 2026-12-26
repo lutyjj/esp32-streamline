@@ -52,7 +52,7 @@ standard verbs (`format`, `lint`, `image`) plus run targets.
 
 The tests in `smoke/` see the device through its API, so the same tests run
 on both targets: `make tools-smoke-qemu` boots the QEMU image variant
-(`make -C firmware qemu-artifacts`) per test; `make tools-smoke-device` runs
+(`make firmware-qemu-artifacts`) per test; `make tools-smoke-device` runs
 the suite against the real board's URL after the serial check. Tests that
 need a fresh flash image, serial boot expectations, or destructive lifecycle
 transitions (commissioning persistence, key gating, factory reset, the OTA
@@ -84,7 +84,7 @@ fails. Its `qemu-firmware-images-<commit>` artifact includes the matching
 expire after three days.
 
 For a guest panic, extract the core dump from the flash image's `coredump`
-partition, defined in `firmware/streamline/partitions.csv`. Decode it with
+partition, defined in `crates/streamline-firmware/partitions.csv`. Decode it with
 ESP-IDF's `esp-coredump info_corefile -t raw -c crash.bin <matching.elf>` in
 the firmware container. Match the executable to the crashed image, including
 its variant: the panic's ELF digest identifies it. The shared Cargo target

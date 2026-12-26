@@ -58,7 +58,7 @@ This framing remains specific to StreamLine and is not RTP.
 ## Conformance vectors
 
 [`pcm-frame-vectors.json`](pcm-frame-vectors.json) proves the Rust encoder
-(`firmware/streamline/src/protocol.rs`) and the Python parser
+(`crates/streamline-core/src/protocol.rs`) and the Python parser
 (`bridge/src/streamline_bridge/protocol.py`) agree byte for byte. It lists valid
 full 256-frame packets across the sequence range, and malformed frames the
 parser must reject, one per failure category, including short packets, which

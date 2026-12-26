@@ -34,7 +34,7 @@ pytestmark = pytest.mark.emulated
 
 # QEMU's user-mode network exposes the host loopback to the guest here.
 _SLIRP_HOST_ALIAS = "10.0.2.2"
-# The two-slot layout from firmware/streamline/partitions.csv: a fresh image
+# The two-slot layout from crates/streamline-firmware/partitions.csv: a fresh image
 # boots ota_0, and a successful OTA must land in and boot from ota_1.
 _OTA_1_OFFSET = "0x210000"
 # The `nvs` and `coredump` partitions from the same table.

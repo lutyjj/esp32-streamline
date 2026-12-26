@@ -95,8 +95,8 @@ jobs:
     env:
       CONTAINER_USER: 0:0
       CONTAINER_CARGO_HOME: /cargo-cache
-      FIRMWARE_CARGO_CACHE_PATH: firmware/streamline/.cargo-home
-      FIRMWARE_EMBUILD_CACHE_PATH: firmware/streamline/.embuild
+      FIRMWARE_CARGO_CACHE_PATH: .cargo-home
+      FIRMWARE_EMBUILD_CACHE_PATH: .embuild
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/docker-mirror
@@ -128,12 +128,12 @@ jobs:
           FIRMWARE_SIGNING_KEY: ${{ secrets.FIRMWARE_SIGNING_KEY }}
         run: |
           umask 077
-          key=firmware/streamline/.release_signing_key.pem
+          key=crates/streamline-firmware/.release_signing_key.pem
           trap 'shred -u "$key" 2>/dev/null || rm -f "$key"' EXIT
           test -n "$FIRMWARE_SIGNING_KEY"
           printf '%s\n' "$FIRMWARE_SIGNING_KEY" > "$key"
           unset FIRMWARE_SIGNING_KEY
-          make -C firmware package VERSION=dev SIGNING_KEY=.release_signing_key.pem \
+          make firmware-package VERSION=dev SIGNING_KEY=.release_signing_key.pem \
             CONTAINER_EXTRA_FLAGS="-v $PWD/$FIRMWARE_CARGO_CACHE_PATH:$CONTAINER_CARGO_HOME"
 
       - name: Upload signed test image

@@ -211,7 +211,7 @@ appends the signature. Release CI signs with `FIRMWARE_SIGNING_KEY`, held in its
 release secret and removed after signing. The private key never enters the build.
 
 Development and QEMU builds use the gitignored
-`firmware/streamline/.dev_signing_key.pem`, generated on first use. Keep this key
+`crates/streamline-firmware/.dev_signing_key.pem`, generated on first use. Keep this key
 for subsequent installs on devices enrolled with it. To supply a different key,
 run `make firmware-artifacts SIGNING_KEY=my_key.pem`. A missing explicit key
 fails the build; it does not generate a substitute. Serial-flash the resulting
@@ -233,7 +233,7 @@ connection alone cannot authorize an image signed by a different key. See the
 
 ## Partition layout
 
-`firmware/streamline/partitions.csv` owns the layout for 4 MB or larger flash.
+`crates/streamline-firmware/partitions.csv` owns the layout for 4 MB or larger flash.
 Larger devices leave their upper flash unused. The table is applied at serial
 flash time, not by OTA.
 

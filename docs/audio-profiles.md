@@ -39,7 +39,7 @@ imports, out-of-range settings, and names longer than 32 characters.
 }
 ```
 
-The Rust types in `firmware/streamline/src/profiles.rs` own this contract.
+The Rust types in `crates/streamline-core/src/profiles.rs` own this contract.
 NVS and HTTP JSON are storage and transport representations of those validated
 types. The model declares profile count, id pattern, id length, and name length
 as schema constraints in `docs/openapi.json`, and the console generates its id

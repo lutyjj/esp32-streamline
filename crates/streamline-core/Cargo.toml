@@ -1,0 +1,42 @@
+[package]
+name = "streamline-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "streamline-openapi"
+path = "src/bin/openapi.rs"
+required-features = ["api-spec"]
+
+[[bin]]
+name = "streamline-pcm-frame-vectors"
+path = "src/bin/pcm_frame_vectors.rs"
+required-features = ["pcm-frame-vectors"]
+
+[features]
+api-spec = ["dep:utoipa"]
+# Generator for docs/pcm-frame-vectors.json. Gates the conformance corpus so it
+# never compiles into the device image.
+pcm-frame-vectors = []
+test-source = []
+
+[dependencies]
+anyhow.workspace = true
+backon = { version = "1.6", default-features = false }
+# ICU4X ships NFC data apart from the compatibility forms, which keeps the DNS-SD
+# name normalizer in identity.rs about 67 KB smaller than unicode-normalization.
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_urlencoded.workspace = true
+sha2 = { version = "0.11", default-features = false }
+utoipa = { version = "6", optional = true }
+
+[dev-dependencies]
+# Proves the generated id pattern the console imports matches the device's own id
+# validation.
+regex = "1"

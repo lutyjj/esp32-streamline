@@ -309,7 +309,7 @@ def test_logs_capture_rust_records_behind_the_admin_key(authed_device_api: Devic
     code, body = authed_device_api.fetch("/api/logs")
     assert code == 200
     current = json.loads(body)["current"]
-    assert "streamline_firmware::adapters::mdns: mDNS instance name set to" in current["text"]
+    assert "streamline_firmware::mdns: mDNS instance name set to" in current["text"]
 
 
 def test_coredump_status_names_a_coherent_state(authed_device_api: DeviceApi) -> None:

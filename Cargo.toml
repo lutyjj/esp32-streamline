@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.22.0" # x-release-please-version
+edition = "2021"
+rust-version = "1.95"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace.dependencies]
+anyhow = "1"
+# The device logs at info and above, so release builds compile out the rest.
+log = { version = "0.4", features = ["release_max_level_info"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_urlencoded = "0.7"
+
+[profile.release]
+# The image must fit its OTA slot (partitions.csv). Fat LTO over one codegen
+# unit optimizes std, the dependencies and the firmware as one program.
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+
+[profile.dev]
+debug = true
+opt-level = "z"

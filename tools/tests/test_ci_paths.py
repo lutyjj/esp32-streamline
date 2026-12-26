@@ -22,7 +22,7 @@ class CiPathOwnershipTests(unittest.TestCase):
             "lychee.toml": {"repository"},
             "SECURITY.md": {"repository"},
             "bridge/README.md": {"bridge", "console", "console_e2e", "repository"},
-            "firmware/streamline/README.md": {"firmware", "qemu_smoke", "repository"},
+            "crates/streamline-firmware/README.md": {"firmware", "qemu_smoke", "repository"},
             "ha-addon/DOCS.md": {"ha-addon", "repository"},
             "tools/README.md": {"repository", "tools"},
             "docs/pcm-protocol.md": {"bridge", "firmware", "repository"},
@@ -35,14 +35,15 @@ class CiPathOwnershipTests(unittest.TestCase):
             "webflasher/manifest.json": {"console"},
             "console/src/device/main.tsx": {"bridge", "console", "console_e2e", "firmware", "ha-addon"},
             "flake.lock": {"repository"},
-            "firmware/streamline/Cargo.lock": {"firmware", "qemu_smoke", "repository"},
-            "firmware/streamline/sdkconfig.defaults": {"firmware", "qemu_smoke", "repository"},
+            "Cargo.lock": {"firmware", "qemu_smoke", "repository"},
+            "components_esp32.lock": {"firmware", "qemu_smoke"},
+            "crates/streamline-firmware/sdkconfig.defaults": {"firmware", "qemu_smoke", "repository"},
             "ha-addon/config.yaml": {"bridge", "ha-addon", "repository"},
             "tools/smoke/test_api.py": {"qemu_smoke", "tools"},
             "tools/src/streamline_tools/device/api.py": {"qemu_smoke", "tools"},
             "tools/src/streamline_tools/smoke.py": {"qemu_smoke", "tools"},
             "tools/src/streamline_tools/analysis/report.py": {"tools"},
-            "firmware/streamline/src/api.rs": {"firmware", "qemu_smoke"},
+            "crates/streamline-core/src/api.rs": {"firmware", "qemu_smoke"},
         }
         filters = load_filters()
 

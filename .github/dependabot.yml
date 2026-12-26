@@ -32,7 +32,7 @@ updates:
           - "*"
 
   - package-ecosystem: cargo
-    directory: /firmware/streamline
+    directory: /
     patterns:
       - "*"
     allow:
@@ -40,7 +40,7 @@ updates:
     multi-ecosystem-group: firmware
 
   - package-ecosystem: docker
-    directory: /firmware/streamline
+    directory: /crates/streamline-firmware
     patterns:
       - "*"
     multi-ecosystem-group: firmware

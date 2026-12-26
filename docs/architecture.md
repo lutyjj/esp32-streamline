@@ -33,7 +33,7 @@ The PCM path is one-way. The control path is API-first: the embedded console cal
 
 | Component | Owns | Does not own |
 |---|---|---|
-| `firmware/streamline` | Board selection, codec and I2S capture, signal gating, device configuration, telemetry, HTTP API, TCP sender, OTA | Jitter buffering, audio encoding, playback |
+| `crates` | Board selection, codec and I2S capture, signal gating, device configuration, telemetry, HTTP API, TCP sender, OTA | Jitter buffering, audio encoding, playback |
 | `console` | Device and bridge consoles, WebFlasher UI, the icon, browser-held credential custody, generated API clients | Device or bridge facts, validation authority, persistent runtime state |
 | `bridge` | PCM producer admission, per-source playout, loss concealment, HTTP WAV delivery, Sendspin publishing to Music Assistant, optional lossless recordings, bridge status | Device configuration, source detection, playback, multiroom sync, media-library management |
 | `ha-addon` | Home Assistant Supervisor metadata, private recording and transport-key storage mapping, and bridge process wiring | Bridge runtime behavior |
@@ -76,23 +76,18 @@ takes its pin from a Dockerfile stage, as `.github/tool-images.Dockerfile`
 does for the repository checks.
 
 The firmware Dockerfile pins the official ESP-IDF source and provides it through
-`IDF_PATH`. It also applies upstream ESP-IDF commits that the pinned tag lacks
-from `firmware/streamline/patches/`. Once a pin bump includes a patch's commit,
-`git apply` fails the image build; delete that patch and its Dockerfile step.
-Cargo pins the Rust bindings for that SDK. Validate these pins
+`IDF_PATH`. Cargo pins the Rust bindings for that SDK. Validate these pins
 together with the firmware build and QEMU smoke; network, TLS, and audio
 changes also need the hardware proof in `AGENTS.md`.
 
 ## Firmware boundaries
 
-The Rust library separates portable application logic from ESP-IDF integration:
+Two crates separate portable application logic from ESP-IDF:
 
-- Crate-root modules define validated models and policies. They compile and test on the host.
-- `adapters/` owns ESP-IDF, hardware, sockets, flash, NVS, and device HTTP bindings.
-- `runtime.rs` wires the capture and network tasks on the ESP32.
-- `main.rs` is the composition root. It selects setup, recovery, or provisioned mode once at boot and gives each adapter its dependencies.
+- `streamline-core` defines validated models and policies. It compiles and tests on the host.
+- `streamline-firmware` is the device program. Its modules are thin adapters that own ESP-IDF, hardware, sockets, flash, NVS, and device HTTP bindings. `runtime.rs` wires the capture and network tasks. `main.rs` is the composition root: it selects setup, recovery, or provisioned mode once at boot and gives each adapter its dependencies.
 
-Core modules may define narrow traits that adapters implement. Core code does not import a concrete ESP-IDF driver. Hardware observations enter the core as data, and core decisions return as typed values.
+The core may define narrow traits that adapters implement, and it does not depend on ESP-IDF. Hardware observations enter the core as data, and core decisions return as typed values.
 
 ### Boot and control flow
 
@@ -159,7 +154,7 @@ no bridge can answer, and when mDNS did not start.
 
 ### Device API
 
-`firmware/streamline/src/api.rs` owns device routes, methods, authentication metadata, request and response DTOs, and OpenAPI annotations. The ESP-IDF HTTP adapter registers those declarations and binds them to runtime operations.
+`crates/streamline-core/src/api.rs` owns device routes, methods, authentication metadata, request and response DTOs, and OpenAPI annotations. The ESP-IDF HTTP adapter registers those declarations and binds them to runtime operations.
 
 `make firmware-openapi` generates `docs/openapi.json`. The console generates its types, client, and request rules from that artifact when it builds, so it never reads the contract from the device. The device serves the same artifact at `GET /api/openapi.json`.
 

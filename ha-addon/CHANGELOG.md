@@ -1,6 +1,32 @@
 # Changelog
 
 Notable changes per release, grouped by type.
+## [0.23.0](https://github.com/lutyjj/esp32-streamline/compare/v0.22.0...v0.23.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* drop the kept previous transport key
+
+### Bug Fixes
+
+* **console:** keep the focus through keys, tokens and handoff ([a6804ce](https://github.com/lutyjj/esp32-streamline/commit/a6804cebee62e81bee74b59f8e9c9d7c6decf650)), refs [#622](https://github.com/lutyjj/esp32-streamline/issues/622)
+* **firmware:** drop the active profile a setup restart loses ([a5c1457](https://github.com/lutyjj/esp32-streamline/commit/a5c1457f352d86e6c439d0c550bcae619a84f8bb)), refs [#565](https://github.com/lutyjj/esp32-streamline/issues/565)
+* **firmware:** fit every TLS failure in one log line ([c7409a8](https://github.com/lutyjj/esp32-streamline/commit/c7409a8bed4581990e10b0ecd059c9f5e16a670c)), refs [#590](https://github.com/lutyjj/esp32-streamline/issues/590)
+* **firmware:** keep capture running while the network is busy ([bf5a874](https://github.com/lutyjj/esp32-streamline/commit/bf5a8746f8223f98200d3fb6fe6dc6febdf9f84e)), refs [#600](https://github.com/lutyjj/esp32-streamline/issues/600)
+* **firmware:** keep play detection from muting music ([8e14649](https://github.com/lutyjj/esp32-streamline/commit/8e14649252896a672a55a94dd60be9165eee3010)), refs [#637](https://github.com/lutyjj/esp32-streamline/issues/637)
+* **firmware:** name the rollback image by its version ([8cfc13b](https://github.com/lutyjj/esp32-streamline/commit/8cfc13b709b52dc39a4df4b84959e0657f0be391)), refs [#601](https://github.com/lutyjj/esp32-streamline/issues/601)
+
+
+### Performance Improvements
+
+* **firmware:** compile again only when the embedded page changed ([ef78184](https://github.com/lutyjj/esp32-streamline/commit/ef78184462f61d1f1093b90145af4a320218fd85))
+
+
+### Code Refactoring
+
+* drop the kept previous transport key ([5131594](https://github.com/lutyjj/esp32-streamline/commit/5131594169cd5328300b3f0192dd3e77e0c2121a)), refs [#606](https://github.com/lutyjj/esp32-streamline/issues/606)
+
 ## [0.22.0](https://github.com/lutyjj/esp32-streamline/compare/v0.21.0...v0.22.0) (2026-12-10)
 
 

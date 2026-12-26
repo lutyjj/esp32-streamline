@@ -29,7 +29,7 @@ CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
 # rollback. By default ESP-IDF derives it from the checkout's git state.
 CONFIG_APP_PROJECT_VER_FROM_CONFIG=y
 # x-release-please-start-version
-CONFIG_APP_PROJECT_VER="0.22.0"
+CONFIG_APP_PROJECT_VER="0.23.0"
 # x-release-please-end
 
 # Boot a freshly flashed slot as pending-verify and roll back if it never marks

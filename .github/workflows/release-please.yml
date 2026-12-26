@@ -1,7 +1,7 @@
 name: Release Please
 
 # Maintains the release PR. Merging it creates the tag and a draft release, then calls
-# release.yml directly: events from GITHUB_TOKEN cannot trigger another workflow.
+# release.yml directly: a tag or release made with GITHUB_TOKEN starts no workflow.
 on:
   push:
     branches: [mainline]
@@ -20,13 +20,26 @@ jobs:
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
+      pr: ${{ steps.release.outputs.pr }}
     steps:
-      # With the default token, CI on the release PR waits for "Approve and run";
-      # a RELEASE_PLEASE_TOKEN fine-grained PAT starts it automatically.
       - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         id: release
-        with:
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+
+  # GitHub holds the pull request's own CI run for approval, because GITHUB_TOKEN
+  # opened or updated it. A dispatch is exempt, so this starts a run on its branch.
+  check-release-pr:
+    name: Start CI on the release PR
+    needs: release-please
+    if: ${{ needs.release-please.outputs.pr != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
+        run: gh workflow run ci.yml --ref "$BRANCH"
 
   publish:
     name: Publish

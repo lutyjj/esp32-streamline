@@ -721,7 +721,9 @@ def test_ota_install_and_rollback_each_boot_the_other_slot(
         until=(f"Loaded app from partition at offset {_OTA_1_OFFSET}", CONSOLE_READY),
     )
     _expect_api_up(confirmed)
-    assert _ota(confirmed)["running_slot"] == "ota_1", "a restart changed the slot"
+    ota = _ota(confirmed)
+    assert ota["running_slot"] == "ota_1", "a restart changed the slot"
+    assert ota["rollback_version"] == before["firmware_version"], ota
 
     code, body = confirmed.api.post_form("/api/ota/rollback", {})
     assert code == 200, f"rollback returned HTTP {code}: {body[:200]!r}"

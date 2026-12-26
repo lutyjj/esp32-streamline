@@ -36,6 +36,8 @@ class CiPathOwnershipTests(unittest.TestCase):
             "console/src/device/main.tsx": {"bridge", "console", "console_e2e", "firmware", "ha-addon"},
             "flake.lock": {"repository"},
             "firmware/streamline/Cargo.lock": {"firmware", "qemu_smoke", "repository"},
+            "firmware/streamline/sdkconfig.defaults": {"firmware", "qemu_smoke", "repository"},
+            "ha-addon/config.yaml": {"bridge", "ha-addon", "repository"},
             "tools/smoke/test_api.py": {"qemu_smoke", "tools"},
             "tools/src/streamline_tools/device/api.py": {"qemu_smoke", "tools"},
             "tools/src/streamline_tools/smoke.py": {"qemu_smoke", "tools"},

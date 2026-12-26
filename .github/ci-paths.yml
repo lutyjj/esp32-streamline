@@ -26,6 +26,11 @@ repository:
   - 'console/package-lock.json'
   - 'firmware/streamline/Cargo.lock'
   - 'tools/uv.lock'
+  # version-check compares these.
+  - 'bridge/pyproject.toml'
+  - 'firmware/streamline/Cargo.toml'
+  - 'firmware/streamline/sdkconfig.defaults'
+  - 'ha-addon/config.yaml'
 
 bridge:
   - *shared

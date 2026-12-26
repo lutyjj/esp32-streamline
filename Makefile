@@ -6,6 +6,7 @@ FIRMWARE_LOCK_VERSION := $(shell awk '\
   /^\[\[package\]\]$$/ { package = 0 } \
   /^name = "streamline-firmware"$$/ { package = 1; next } \
   package && /^version = "/ { split($$0, fields, "\""); print fields[2]; exit }' firmware/streamline/Cargo.lock)
+FIRMWARE_IMAGE_VERSION := $(shell sed -n 's/^CONFIG_APP_PROJECT_VER="\([^"]*\)"$$/\1/p' firmware/streamline/sdkconfig.defaults)
 ADDON_VERSION := $(shell sed -n 's/^version: "\([^"]*\)".*/\1/p' ha-addon/config.yaml)
 VERSION ?= $(PROJECT_VERSION)
 
@@ -109,6 +110,7 @@ version-check:
 	@test "$(VERSION)" = "$(PROJECT_VERSION)" || (echo "VERSION=$(VERSION) does not match bridge/pyproject.toml ($(PROJECT_VERSION))" >&2; exit 2)
 	@test "$(VERSION)" = "$(FIRMWARE_VERSION)" || (echo "VERSION=$(VERSION) does not match firmware/streamline/Cargo.toml ($(FIRMWARE_VERSION))" >&2; exit 2)
 	@test "$(VERSION)" = "$(FIRMWARE_LOCK_VERSION)" || (echo "VERSION=$(VERSION) does not match firmware/streamline/Cargo.lock ($(FIRMWARE_LOCK_VERSION))" >&2; exit 2)
+	@test "$(VERSION)" = "$(FIRMWARE_IMAGE_VERSION)" || (echo "VERSION=$(VERSION) does not match firmware/streamline/sdkconfig.defaults ($(FIRMWARE_IMAGE_VERSION))" >&2; exit 2)
 	@test "$(VERSION)" = "$(ADDON_VERSION)" || (echo "VERSION=$(VERSION) does not match ha-addon/config.yaml ($(ADDON_VERSION))" >&2; exit 2)
 	@printf '%s' "$(VERSION)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$' || (echo "VERSION must be a stable X.Y.Z release version" >&2; exit 2)
 

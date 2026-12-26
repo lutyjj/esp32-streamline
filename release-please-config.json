@@ -12,6 +12,7 @@
       "extra-files": [
         { "type": "generic", "path": "bridge/pyproject.toml" },
         { "type": "generic", "path": "firmware/streamline/Cargo.toml" },
+        { "type": "generic", "path": "firmware/streamline/sdkconfig.defaults" },
         { "type": "generic", "path": "ha-addon/config.yaml" },
         {
           "type": "toml",

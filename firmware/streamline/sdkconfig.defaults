@@ -25,6 +25,13 @@ CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT=4096
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
 
+# The version an image carries names the inactive slot's firmware before a
+# rollback. By default ESP-IDF derives it from the checkout's git state.
+CONFIG_APP_PROJECT_VER_FROM_CONFIG=y
+# x-release-please-start-version
+CONFIG_APP_PROJECT_VER="0.22.0"
+# x-release-please-end
+
 # Boot a freshly flashed slot as pending-verify and roll back if it never marks
 # itself valid, so a bad over-the-air image cannot brick the device.
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

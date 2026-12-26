@@ -71,7 +71,7 @@ updates:
         - "@playwright/test"
     multi-ecosystem-group: host
 
-  # The development shell's nixpkgs revision in flake.lock.
+  # The flake's inputs in flake.lock.
   - package-ecosystem: nix
     directory: /
     patterns:

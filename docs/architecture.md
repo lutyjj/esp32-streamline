@@ -39,7 +39,8 @@ The PCM path is one-way. The control path is API-first: the embedded console cal
 | `ha-addon` | Home Assistant Supervisor metadata, private recording and transport-key storage mapping, and bridge process wiring | Bridge runtime behavior |
 | `webflasher` | Static installer manifest and release-image handoff | Firmware builds, device setup |
 | `tools` | Developer-only capture analysis, bounded serial capture, the Home Assistant app's icon renders, and the boot/API smoke harness for QEMU-emulated and USB-connected devices | Product runtime behavior |
-| `.github`, `flake.nix`, root and component Makefiles | Change selection, checks, the host development shell, release assembly, publishing | Component behavior |
+| `flake.nix`, `nix` | The Rust core's checks, the generated contract, formatting, the development shell | The device image, component behavior |
+| `.github`, root and component Makefiles | Change selection, the other checks, release assembly, publishing | Component behavior |
 
 Each component except the static `webflasher` site builds from a public base
 and owns its dependency and tool configuration. The firmware embeds the device
@@ -54,13 +55,12 @@ same change:
 
 | Group | Cadence | Carries | Proof |
 |---|---|---|---|
-| `host` | Weekly | uv, npm, the Nix flake's nixpkgs, and every Dockerfile outside the firmware | CI without a device; only the advisory QEMU smoke exercises the tools image's QEMU runner |
+| `host` | Weekly | uv, npm, the Nix flake's inputs, and every Dockerfile outside the firmware | CI without a device; only the advisory QEMU smoke exercises the tools image's QEMU runner |
 | `firmware` | Monthly | Cargo and the firmware image | The QEMU smoke, plus a device for network, TLS, or audio changes |
 | `github-actions` | Weekly | Workflow and composite action pins | CI itself, so these stay apart from the updates CI judges |
 
 The grouping couples updates in two ways. The repository check audits every
-lockfile osv-scanner reads, which excludes the development shell's
-`flake.lock`. An open advisory in an audited lockfile fails every pull request
+lockfile osv-scanner reads, which excludes `flake.lock`. An open advisory in an audited lockfile fails every pull request
 that touches a path the `repository` filter in `.github/ci-paths.yml` owns,
 such as a lockfile, a Markdown file, or `.github/`. When advisories are open in
 two lockfiles, each fix fails on the other: fix both in one pull request, or
@@ -156,7 +156,7 @@ no bridge can answer, and when mDNS did not start.
 
 `crates/streamline-core/src/api.rs` owns device routes, methods, authentication metadata, request and response DTOs, and OpenAPI annotations. The ESP-IDF HTTP adapter registers those declarations and binds them to runtime operations.
 
-`make firmware-openapi` generates `docs/openapi.json`. The console generates its types, client, and request rules from that artifact when it builds, so it never reads the contract from the device. The device serves the same artifact at `GET /api/openapi.json`.
+`nix run .#generate` writes `docs/openapi.json`. The console generates its types, client, and request rules from that artifact when it builds, so it never reads the contract from the device. The device serves the same artifact at `GET /api/openapi.json`.
 
 Request schemas carry the device's rules for each field, so a client checks a write before it sends one; rules that join two fields, such as an open network taking no password, stay with the device. JSON Schema counts characters, while the device counts the Wi-Fi name and password in UTF-8 bytes. For those two fields the schema states the character limit the byte limit implies and a pattern that is exact for ASCII, so no keyword refuses a value the device accepts. A refused write answers `400` with `error`, the reason a person reads, and `field`, the request field the device names. `field` is `null` when the device names none, as for a body it cannot decode, which the schema already rules out.
 
@@ -252,7 +252,7 @@ compatibility reader or migration runs at boot.
 | Device HTTP API | Rust `api` module | OpenAPI artifact, device registration check, console types |
 | Board descriptor | Rust `board` model and descriptor validation | Built-in JSON catalog, NVS custom descriptor, API capabilities, console controls |
 | Audio profile catalog | Rust `profiles` model | NVS records, HTTP JSON, generated console shape |
-| PCM frame | [PCM protocol](pcm-protocol.md) | Rust encoder and Python parser, checked byte-for-byte against [conformance vectors](pcm-frame-vectors.json) in both component tests |
+| PCM frame | [PCM protocol](pcm-protocol.md) | Rust encoder and Python parser, checked byte-for-byte against [conformance vectors](pcm-frame-vectors.json) by the flake and the bridge's tests |
 | PCM transport constants | [Machine contract](pcm-transport.json) | Rust and Python constants, mechanically checked by both component tests |
 | Bridge discovery records | [Machine contract](bridge-discovery.json) | Bridge advertiser and device browser constants, mechanically checked by both component tests; the [bridge reference](bridge.md#discovery) describes the records |
 | Bridge device-key map | Bridge transport store | Private versioned file with bounded atomic replacement |
@@ -262,7 +262,7 @@ compatibility reader or migration runs at boot.
 | Recording timeline and file lifecycle | [Lossless recordings](recordings.md) | Bridge service, HTTP adapter, page, and deployment adapters |
 | Sendspin source role | [Sendspin specification](https://github.com/Sendspin/spec) through the pinned aiosendspin release | Bridge publisher, checked against aiosendspin's server in bridge tests |
 
-The PCM frame has two hand-written implementations. Keep changes byte-exact: update the protocol doc, firmware, bridge, and their tests together, then regenerate `pcm-frame-vectors.json` with `make firmware-pcm-frame-vectors`.
+The PCM frame has two hand-written implementations. Keep changes byte-exact: update the protocol doc, firmware, bridge, and their tests together, then regenerate `pcm-frame-vectors.json` with `nix run .#generate`.
 
 ## Deployment shapes
 
@@ -280,9 +280,9 @@ downstream systems.
 
 ## Build, CI, and release
 
-Make is the public command interface. Each component Makefile exposes the verbs that apply to it, and the root Makefile forwards `make <component>-<verb>`. Keep build mechanics behind these targets so local runs and CI execute the same commands.
+The flake is the command interface of the Rust core: `nix flake check`, `nix fmt` and `nix run .#generate`. Make is that of the components that build in containers. Each component Makefile exposes the verbs that apply to it, and the root Makefile forwards `make <component>-<verb>`. Keep build mechanics behind these commands so local runs and CI execute the same ones.
 
-CI reads component ownership from `.github/ci-paths.yml` and runs each selected `<component>-check` target. The repository check owns Markdown links and style, documentation examples, repository metadata syntax, and release-version consistency. A `docs/openapi.json` change also runs Rust OpenAPI drift detection and console generation plus type checking. Firmware has a separate job because its ESP-IDF and Cargo caches have different ownership and cost. It also runs for console changes, because the image embeds the console, and it fails when the packaged image exceeds its OTA slot minus a safety margin. The shared `firmware-cache` action owns cache restore, ownership handoff, and reclaim for verification and publishing. CI alone saves cache entries. Branch protection requires `CI complete`, which aggregates change detection, component checks, the Home Assistant app's aarch64 build, firmware builds, the device API contract check, and the console e2e journeys. It does not wait for advisory jobs.
+The Check workflow runs `nix flake check` on every change: the Rust core's tests and clippy, formatting, and whether `docs/` holds the contract the core generates. The CI workflow reads component ownership from `.github/ci-paths.yml` and runs each selected `<component>-check` target. The repository check owns Markdown links and style, documentation examples, repository metadata syntax, and release-version consistency. Firmware has a separate job because its ESP-IDF and Cargo caches have different ownership and cost. It also runs for console changes, because the image embeds the console, and it fails when the packaged image exceeds its OTA slot minus a safety margin. The shared `firmware-cache` action owns cache restore, ownership handoff, and reclaim for verification and publishing. CI alone saves cache entries. `CI complete` aggregates change detection, component checks, the Home Assistant app's aarch64 build, firmware builds, and the console e2e journeys. It does not wait for advisory jobs.
 
 `QEMU device smoke (advisory)` runs automatically for device-contract,
 smoke-harness, QEMU helper, tools-image, and firmware changes, using images

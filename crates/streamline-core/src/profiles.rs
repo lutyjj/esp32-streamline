@@ -22,27 +22,27 @@ pub const MAX_AUDIO_PROFILE_NAME_CHARS: usize = 32;
 pub const AUDIO_PROFILE_ID_PATTERN: &str = "^[a-z0-9][a-z0-9-]*$";
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct AudioProfile {
     #[cfg_attr(
-        feature = "api-spec",
+        feature = "contract",
         schema(pattern = "^[a-z0-9][a-z0-9-]*$", max_length = 32)
     )]
     pub id: String,
-    #[cfg_attr(feature = "api-spec", schema(min_length = 1, max_length = 32))]
+    #[cfg_attr(feature = "contract", schema(min_length = 1, max_length = 32))]
     pub name: String,
     pub audio: AudioSettings,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct AudioProfileCatalog {
     pub schema_version: u8,
     pub board_id: String,
     pub active_profile_id: Option<String>,
-    #[cfg_attr(feature = "api-spec", schema(max_items = 8))]
+    #[cfg_attr(feature = "contract", schema(max_items = 8))]
     pub profiles: Vec<AudioProfile>,
 }
 

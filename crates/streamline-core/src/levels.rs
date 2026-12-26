@@ -26,9 +26,9 @@ impl LevelStats {
         let mut sum_sq_right = 0_u64;
         let mut clipped = 0;
         let mut frames = 0_u64;
-        for frame in pcm.chunks_exact(4) {
-            let left = i16::from_le_bytes([frame[0], frame[1]]).unsigned_abs();
-            let right = i16::from_le_bytes([frame[2], frame[3]]).unsigned_abs();
+        for &[l0, l1, r0, r1] in pcm.as_chunks().0 {
+            let left = i16::from_le_bytes([l0, l1]).unsigned_abs();
+            let right = i16::from_le_bytes([r0, r1]).unsigned_abs();
             peak_left = peak_left.max(left);
             peak_right = peak_right.max(right);
             sum_sq_left += u64::from(left) * u64::from(left);

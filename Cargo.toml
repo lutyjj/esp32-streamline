@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# Cargo builds and tests the core here. The device program builds from its own
+# directory, whose cargo settings name its target.
+default-members = ["crates/streamline-core"]
 
 [workspace.package]
 version = "0.22.0" # x-release-please-version
@@ -24,6 +27,12 @@ opt-level = "z"
 lto = "fat"
 codegen-units = 1
 
+# Backtraces keep the files and lines of this workspace's code. A debugger needs
+# more: `cargo build --config profile.dev.debug=true`.
 [profile.dev]
-debug = true
-opt-level = "z"
+debug = "line-tables-only"
+
+# Dependencies compile once and run in every test, so they are optimized.
+[profile.dev.package."*"]
+debug = false
+opt-level = 1

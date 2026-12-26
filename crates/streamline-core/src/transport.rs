@@ -18,7 +18,7 @@ pub const TLS_CIPHER: &str = "TLS_AES_128_GCM_SHA256";
 pub const TLS_KEY_EXCHANGE: &str = "psk_dhe_ke";
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum TransportMode {
     #[default]
@@ -470,8 +470,8 @@ fn decode_hex(text: &str) -> Option<[u8; PSK_BYTES]> {
         return None;
     }
     let mut decoded = [0_u8; PSK_BYTES];
-    for (slot, pair) in decoded.iter_mut().zip(text.as_bytes().chunks_exact(2)) {
-        *slot = (nibble(pair[0])? << 4) | nibble(pair[1])?;
+    for (slot, &[high, low]) in decoded.iter_mut().zip(text.as_bytes().as_chunks().0) {
+        *slot = (nibble(high)? << 4) | nibble(low)?;
     }
     Some(decoded)
 }

@@ -25,16 +25,15 @@ class CiPathOwnershipTests(unittest.TestCase):
             "crates/streamline-firmware/README.md": {"firmware", "qemu_smoke", "repository"},
             "ha-addon/DOCS.md": {"ha-addon", "repository"},
             "tools/README.md": {"repository", "tools"},
-            "docs/pcm-protocol.md": {"bridge", "firmware", "repository"},
-            "docs/bridge-discovery.json": {"bridge", "firmware", "repository"},
-            "docs/pcm-frame-vectors.json": {"bridge", "console_e2e", "firmware", "ha-addon", "repository", "tools"},
-            "docs/openapi.json": {"api_contract", "console", "console_e2e", "qemu_smoke", "repository"},
+            "docs/pcm-protocol.md": {"bridge", "repository"},
+            "docs/bridge-discovery.json": {"bridge", "repository"},
+            "docs/pcm-frame-vectors.json": {"bridge", "console_e2e", "ha-addon", "repository", "tools"},
+            "docs/openapi.json": {"console", "console_e2e", "firmware", "qemu_smoke", "repository"},
             "tools/Dockerfile": {"qemu_smoke", "tools"},
             "tools/uv.lock": {"qemu_smoke", "repository", "tools"},
             "osv-scanner.toml": {"repository"},
             "webflasher/manifest.json": {"console"},
             "console/src/device/main.tsx": {"bridge", "console", "console_e2e", "firmware", "ha-addon"},
-            "flake.lock": {"repository"},
             "Cargo.lock": {"firmware", "qemu_smoke", "repository"},
             "components_esp32.lock": {"firmware", "qemu_smoke"},
             "crates/streamline-firmware/sdkconfig.defaults": {"firmware", "qemu_smoke", "repository"},
@@ -58,7 +57,6 @@ class CiPathOwnershipTests(unittest.TestCase):
 
 
 ALL_FILTERS = {
-    "api_contract",
     "bridge",
     "console",
     "console_e2e",

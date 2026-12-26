@@ -7,20 +7,14 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "streamline-openapi"
-path = "src/bin/openapi.rs"
-required-features = ["api-spec"]
-
-[[bin]]
-name = "streamline-pcm-frame-vectors"
-path = "src/bin/pcm_frame_vectors.rs"
-required-features = ["pcm-frame-vectors"]
+name = "streamline-contract"
+path = "src/bin/contract.rs"
+required-features = ["contract"]
 
 [features]
-api-spec = ["dep:utoipa"]
-# Generator for docs/pcm-frame-vectors.json. Gates the conformance corpus so it
-# never compiles into the device image.
-pcm-frame-vectors = []
+# Generates docs/openapi.json and docs/pcm-frame-vectors.json. Never part of the
+# device image.
+contract = ["dep:utoipa"]
 test-source = []
 
 [dependencies]

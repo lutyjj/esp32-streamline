@@ -155,7 +155,7 @@ pub struct OtaTelemetry {
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
 #[serde(rename_all = "kebab-case")]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub enum FirmwareVariant {
     Standard,
     Qemu,

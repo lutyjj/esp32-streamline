@@ -16,7 +16,7 @@ pub mod button;
 pub mod captive_portal;
 pub mod codec;
 pub mod config;
-#[cfg(any(test, feature = "pcm-frame-vectors"))]
+#[cfg(any(test, feature = "contract"))]
 pub mod conformance;
 #[cfg(test)]
 mod fragmented_heap;

@@ -13,8 +13,8 @@ use crate::mutation::MutationError;
 /// difference reads from config (an empty `target_host` is "no bridge yet",
 /// not a mode).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "api-spec", schema(as = DeviceMode))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", schema(as = DeviceMode))]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     /// Unconfigured: own open AP, writes accepted so a first admin key can be

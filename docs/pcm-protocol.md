@@ -62,10 +62,9 @@ This framing remains specific to StreamLine and is not RTP.
 (`bridge/src/streamline_bridge/protocol.py`) agree byte for byte. It lists valid
 full 256-frame packets across the sequence range, and malformed frames the
 parser must reject, one per failure category, including short packets, which
-the encoder cannot represent. Both
-component test suites consume it. Regenerate it with `make firmware-pcm-frame-vectors`
-after a protocol change: `firmware-test` fails until the file matches the
-encoder, and `bridge-test` fails until the parser matches the file.
+the encoder cannot represent. Regenerate it with `nix run .#generate` after a
+protocol change: `nix flake check` fails until the file matches the encoder, and
+`make bridge-test` fails until the parser matches the file.
 
 ## Receiver Playout
 

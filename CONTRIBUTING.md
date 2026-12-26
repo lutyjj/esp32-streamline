@@ -6,11 +6,24 @@ and [architecture](docs/architecture.md#document-ownership) maps the docs.
 
 ## Development
 
-Builds and checks run in containers. Install Docker (or Podman) and `make`:
+You need [Nix](https://nixos.org/download/) with flakes, and Docker or Podman.
+`nix develop` opens a shell with every other tool.
+
+The flake builds the Rust core, which holds the device's logic and runs on any
+computer:
+
+```sh
+cargo nextest run                      # the core's tests
+nix fmt                                # format Rust and Nix
+nix flake check                        # tests, clippy, formatting, the generated contract
+nix run .#generate                     # rewrite the contract in docs/ after a change
+```
+
+The other components build in containers, through `make`:
 
 ```sh
 make help                              # every target
-make lint && make test                 # rustfmt, clippy, ruff, mypy --strict, biome; tests
+make lint && make test                 # device clippy, ruff, mypy --strict, biome; tests
 make repository-check                  # docs, metadata, versions, advisories
 make firmware-build                    # cross-compile the firmware
 make bridge-up                         # run the bridge from source
@@ -21,9 +34,9 @@ make bridge-up                         # run the bridge from source
 Flashing (`make firmware-flash`), the serial monitor (`make firmware-monitor`),
 bounded capture (`make firmware-capture CAPTURE_SECS=30`), and the device smoke
 (`make tools-smoke-device`) run on the host, because Docker Desktop on macOS
-cannot reliably expose serial devices. They need `espflash`
-(`cargo install espflash`) and Python 3 with `requests`. On Linux, your user
-also needs the serial device's group, usually `dialout`.
+cannot reliably expose serial devices. The development shell has the `espflash`
+and Python they need. On Linux, your user also needs the serial device's group,
+usually `dialout`.
 
 Flash with `make firmware-flash`, not a bare `espflash flash`: the target also
 writes the rollback bootloader and the two-slot partition table that OTA
@@ -45,14 +58,11 @@ A device on the network needs no serial port to be read: it serves its log at
 
 ### Development shell
 
-With Nix, `nix develop` opens a shell with `make`, `espflash`, and that Python,
-pinned by `flake.lock`. To load it on entering the checkout with direnv, run
-`echo 'use flake' > .envrc && direnv allow` once; git ignores `.envrc` and
-`.direnv/`. The shell leaves the build toolchains to the component images and
-the container runtime to the system: on NixOS, enable
-`virtualisation.docker.enable` or `virtualisation.podman.enable`. Format
-`flake.nix` with `nix fmt`; `make repository-check` evaluates the shell for
-every supported system and checks its format.
+`flake.lock` pins the shell. To load it on entering the checkout with direnv,
+run `echo 'use flake' > .envrc && direnv allow` once; git ignores `.envrc` and
+`.direnv/`. The device's toolchain stays in the firmware image, and the
+container runtime is the system's: on NixOS, enable
+`virtualisation.docker.enable` or `virtualisation.podman.enable`.
 
 ### Consoles
 
@@ -98,7 +108,8 @@ not guarantee availability for every image. Local Docker configuration is unchan
 - Branch from `mainline`; do not push to it directly.
 - Use [Conventional Commits](https://www.conventionalcommits.org)
   (`feat:`, `fix:`, `ci:`, `docs:`, `refactor:`, …).
-- `make lint && make test` must pass; CI runs the matching component checks.
+- `nix flake check` and `make lint && make test` must pass; CI runs the flake's
+  checks and the matching component checks.
 - Follow the component contract in [AGENTS.md](AGENTS.md). It binds humans
   and AI agents alike.
 

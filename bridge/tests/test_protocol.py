@@ -82,8 +82,7 @@ class ConformanceVectorTests(unittest.TestCase):
     """Prove the parser agrees with the firmware encoder on the shared corpus.
 
     ``docs/pcm-frame-vectors.json`` is generated from the Rust encoder by
-    ``make firmware-pcm-frame-vectors``; this test keeps the parser byte-exact
-    with it.
+    ``nix run .#generate``; this test keeps the parser byte-exact with it.
     """
 
     vectors = json.loads(Path("/repo/docs/pcm-frame-vectors.json").read_text(encoding="utf-8"))

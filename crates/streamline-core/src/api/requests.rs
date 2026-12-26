@@ -11,12 +11,12 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct WifiSettingsRequest {
     /// Wi-Fi network name: 1 to 32 UTF-8 bytes, without NUL.
     #[cfg_attr(
-        feature = "api-spec",
+        feature = "contract",
         schema(min_length = 1, max_length = 32, pattern = r"^[^\u0000]*$")
     )]
     pub ssid: String,
@@ -25,7 +25,7 @@ pub struct WifiSettingsRequest {
     /// stored needs one. Must be empty when `open_network` is true.
     #[serde(default)]
     #[cfg_attr(
-        feature = "api-spec",
+        feature = "contract",
         schema(
             max_length = 64,
             pattern = r"^(?:[\u0001-\u007F]{8,63}|[0-9A-Fa-f]{64}|[^\u0000]*[^\u0000-\u007F][^\u0000]*)?$"
@@ -35,35 +35,35 @@ pub struct WifiSettingsRequest {
     /// Join `ssid` as an open network, without a password. The device then
     /// joins only an open network by that name.
     #[serde(default)]
-    #[cfg_attr(feature = "api-spec", schema(default = false))]
+    #[cfg_attr(feature = "contract", schema(default = false))]
     pub open_network: bool,
     /// Optional bridge host set during first commissioning.
-    #[cfg_attr(feature = "api-spec", schema(pattern = r"^\s*[^:/\s]*\s*$"))]
+    #[cfg_attr(feature = "contract", schema(pattern = r"^\s*[^:/\s]*\s*$"))]
     pub target_host: Option<String>,
-    #[cfg_attr(feature = "api-spec", schema(minimum = 1, maximum = 65535))]
+    #[cfg_attr(feature = "contract", schema(minimum = 1, maximum = 65535))]
     pub target_port: Option<u16>,
     /// Generated 48-character lowercase-hex admin key. Empty preserves the
     /// stored key.
     #[serde(default)]
-    #[cfg_attr(feature = "api-spec", schema(pattern = "^$|^[0-9a-f]{48}$"))]
+    #[cfg_attr(feature = "contract", schema(pattern = "^$|^[0-9a-f]{48}$"))]
     pub admin_key: String,
 }
 
 #[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct TargetSettingsRequest {
     /// Hostname or IP without a scheme, port, path, or spaces. Empty clears
     /// the target.
     #[serde(default)]
-    #[cfg_attr(feature = "api-spec", schema(pattern = r"^\s*[^:/\s]*\s*$"))]
+    #[cfg_attr(feature = "contract", schema(pattern = r"^\s*[^:/\s]*\s*$"))]
     pub target_host: String,
-    #[cfg_attr(feature = "api-spec", schema(minimum = 1, maximum = 65535))]
+    #[cfg_attr(feature = "contract", schema(minimum = 1, maximum = 65535))]
     pub target_port: Option<u16>,
 }
 
 #[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct TransportSettingsRequest {
     pub contract_version: u8,
@@ -71,18 +71,18 @@ pub struct TransportSettingsRequest {
 }
 
 #[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 /// Select exactly one built-in id or a JSON-encoded custom descriptor.
 pub struct BoardSettingsRequest {
     pub board_id: Option<String>,
     /// JSON-encoded descriptor, capped at 3072 UTF-8 bytes by the device.
-    #[cfg_attr(feature = "api-spec", schema(max_length = 3072))]
+    #[cfg_attr(feature = "contract", schema(max_length = 3072))]
     pub descriptor: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 /// Audio values are validated against `/api/status.capabilities`.
 pub struct AudioSettingsRequest {
@@ -92,14 +92,14 @@ pub struct AudioSettingsRequest {
 }
 
 #[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct AnalogPassthroughSettingsRequest {
     pub enabled: bool,
 }
 
 #[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 /// Assign one board LED, named by its capabilities id, a new role.
 pub struct LedSettingsRequest {
@@ -108,7 +108,7 @@ pub struct LedSettingsRequest {
 }
 
 #[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 /// Assign one board button, named by its capabilities id, a new action.
 pub struct ButtonSettingsRequest {
@@ -117,7 +117,7 @@ pub struct ButtonSettingsRequest {
 }
 
 #[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 /// Runtime streaming control; the choice is not persisted and a reboot
 /// resumes streaming.
@@ -126,7 +126,7 @@ pub struct StreamRequest {
 }
 
 #[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct AudioProfilesSettingsRequest {
     /// JSON-encoded `AudioProfileCatalog`.
@@ -134,7 +134,7 @@ pub struct AudioProfilesSettingsRequest {
 }
 
 #[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct ActiveAudioProfileRequest {
     /// Empty returns to custom audio settings.
@@ -143,35 +143,35 @@ pub struct ActiveAudioProfileRequest {
 }
 
 #[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct NameSettingsRequest {
     #[serde(default)]
-    #[cfg_attr(feature = "api-spec", schema(max_length = 32))]
+    #[cfg_attr(feature = "contract", schema(max_length = 32))]
     pub name: String,
 }
 
 #[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct AdminKeySettingsRequest {
     /// Generated 48-character lowercase-hex admin key.
     #[cfg_attr(
-        feature = "api-spec",
+        feature = "contract",
         schema(min_length = 48, max_length = 48, pattern = "^[0-9a-f]{48}$")
     )]
     pub admin_key: String,
 }
 
 #[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct FirmwareSettingsRequest {
     pub auto_update_schedule: AutoUpdateScheduleRequest,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum AutoUpdateScheduleRequest {
     Disabled,
@@ -190,18 +190,18 @@ impl From<crate::config::AutoUpdateSchedule> for AutoUpdateScheduleRequest {
 }
 
 #[derive(Default, Deserialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 /// Empty installs the latest release. A custom install requires both fields.
 pub struct OtaUpdateRequest {
     /// HTTP(S) download URL. Query parameters are preserved; userinfo and
     /// fragments are rejected.
     #[cfg_attr(
-        feature = "api-spec",
+        feature = "contract",
         schema(pattern = r"^https?://[^/?#@\s]+(?:[/?][^#\s]*)?$")
     )]
     pub url: Option<String>,
-    #[cfg_attr(feature = "api-spec", schema(pattern = r"^[0-9A-Fa-f]{64}$"))]
+    #[cfg_attr(feature = "contract", schema(pattern = r"^[0-9A-Fa-f]{64}$"))]
     pub sha256: Option<String>,
 }
 

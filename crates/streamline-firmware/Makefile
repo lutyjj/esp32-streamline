@@ -36,8 +36,6 @@ CONTAINER_FLAGS := --rm --user "$(CONTAINER_USER)" -e HOME="$(CONTAINER_HOME)" \
 	$(CONTAINER_EXTRA_FLAGS) \
 	$(CONTAINER_MOUNT)
 CONTAINER_RUN := $(CONTAINER) run $(CONTAINER_FLAGS) $(IMAGE)
-# The host's own target: only this directory's cargo settings are the device's.
-CONTAINER_RUN_CORE := $(CONTAINER) run $(CONTAINER_FLAGS) -e RUSTUP_TOOLCHAIN=esp -w $(CONTAINER_WORKSPACE) $(IMAGE)
 # Runs as the invoking user, so the development key stays host-owned and deletable.
 CONTAINER_RUN_HOST_USER := $(CONTAINER) run --rm --user "$(CONTAINER_HOST_USER)" $(CONTAINER_MOUNT) $(IMAGE)
 
@@ -50,7 +48,7 @@ CAPTURE_SECS ?= 20
 # Runs on the host python3: containers cannot reach the serial port.
 CAPTURE_SCRIPT := ../../tools/src/streamline_tools/serial_capture.py
 
-.PHONY: image console-asset format lint lock lock-check build test openapi openapi-check pcm-frame-vectors flash monitor capture clean artifacts package repro-check ota-size-check ota-size-self-test signature-check signing-key size-report
+.PHONY: image console-asset lint build flash monitor capture clean artifacts package repro-check ota-size-check ota-size-self-test signature-check signing-key size-report
 
 image:
 	$(CONTAINER) build -t $(IMAGE) .
@@ -61,20 +59,8 @@ console-asset:
 	$(MAKE) -C $(CONSOLE_DIR) build-device
 	install -C -m 644 $(CONSOLE_DIR)/dist/index.html console.html
 
-format: image
-	$(CONTAINER_RUN) cargo fmt --all
-
-# Rewrites only the workspace's own lock entries; dependencies stay put.
-lock: image
-	$(CONTAINER_RUN) cargo update --workspace
-
-lock-check: image
-	$(CONTAINER_RUN) cargo metadata --locked --no-deps --format-version 1 > /dev/null
-
-# One clippy pass for the core on the host, and one per firmware variant.
+# One clippy pass per firmware variant.
 lint: image console-asset
-	$(CONTAINER_RUN) cargo fmt --all -- --check
-	$(CONTAINER_RUN_CORE) cargo clippy --locked --package streamline-core --all-targets --all-features -- -D warnings
 	$(CONTAINER_RUN) cargo clippy --locked --release --target $(TARGET) -- -D warnings
 	$(CONTAINER_RUN) cargo clippy --locked --release --target $(TARGET) --features qemu -- -D warnings
 	$(CONTAINER_RUN) cargo clippy --locked --release --target $(TARGET) --features qemu-fail-management -- -D warnings
@@ -96,30 +82,17 @@ size-report:
 qemu-build: image console-asset
 	$(CONTAINER_RUN) cargo build --locked --release --target $(TARGET) --features qemu
 
-test: image
-	$(CONTAINER_RUN_CORE) cargo test --locked --package streamline-core
-
-openapi: image
-	$(CONTAINER_RUN_CORE) cargo run --locked --quiet --features api-spec --bin streamline-openapi -- $(CONTAINER_WORKSPACE)/docs/openapi.json
-
-openapi-check: image
-	$(CONTAINER_RUN_CORE) bash -c 'cargo run --locked --quiet --features api-spec --bin streamline-openapi -- /tmp/openapi.json && diff -u $(CONTAINER_WORKSPACE)/docs/openapi.json /tmp/openapi.json'
-
-# The PCM frame corpus the firmware and bridge tests both check against.
-pcm-frame-vectors: image
-	$(CONTAINER_RUN_CORE) cargo run --locked --quiet --features pcm-frame-vectors --bin streamline-pcm-frame-vectors -- $(CONTAINER_WORKSPACE)/docs/pcm-frame-vectors.json
-
 # Serial targets run espflash on the host; CONTRIBUTING.md#flashing-and-serial says why.
 
 # An explicit --flash-size stops espflash stamping a header the chip cannot boot.
 # Erasing otadata boots the flashed slot rather than an earlier OTA slot; NVS
 # configuration survives.
 flash: build
-	@command -v espflash >/dev/null || (echo "install espflash on the host: cargo install espflash" >&2; exit 2)
+	@command -v espflash >/dev/null || (echo "espflash not found; run: nix develop" >&2; exit 2)
 	espflash flash --chip esp32 --baud 921600 --flash-size $(FLASH_SIZE) --bootloader $(RELEASE_DIR)/bootloader.bin --partition-table partitions.csv --erase-parts otadata $(ELF)
 
 monitor:
-	@command -v espflash >/dev/null || (echo "install espflash on the host: cargo install espflash" >&2; exit 2)
+	@command -v espflash >/dev/null || (echo "espflash not found; run: nix develop" >&2; exit 2)
 	espflash monitor --chip esp32
 
 # Extra espflash monitor flags go through CAPTURE_ARGS.

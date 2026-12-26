@@ -3,12 +3,12 @@
 //! `docs/pcm-frame-vectors.json` is the single source of truth that proves the
 //! Rust encoder in [`crate::protocol`] and the Python bridge parser agree on the
 //! wire, byte for byte. This module builds the corpus from the live encoder and
-//! its documented mutations. `make firmware-pcm-frame-vectors` writes the file,
-//! `firmware-test` proves the committed file still matches the encoder, and
-//! `bridge-test` proves the parser accepts every valid frame and rejects every
-//! invalid one.
+//! its documented mutations. `nix run .#generate` writes the file, the flake's
+//! `committed-contract` check proves that it still matches the encoder, and the
+//! bridge's tests prove that the parser accepts every valid frame and rejects
+//! every invalid one.
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::{
     hex,
@@ -19,7 +19,7 @@ use crate::{
 };
 
 /// Wire constants both implementations must share.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Serialize)]
 pub struct Constants {
     pub magic: String,
     pub version: u8,
@@ -34,7 +34,7 @@ pub struct Constants {
 
 /// A frame the encoder can emit. The parser must decode it to `sequence`,
 /// `frames`, and `payload_bytes` with the deployed single-format contract.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Serialize)]
 pub struct ValidFrame {
     pub name: String,
     pub sequence: u32,
@@ -46,7 +46,7 @@ pub struct ValidFrame {
 /// A frame the deployed parser must reject. The encoder cannot build any of
 /// these: its packet type only represents full 256-frame packets, so every
 /// rejection is receiver-side.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Serialize)]
 pub struct InvalidFrame {
     pub name: String,
     pub reason: String,
@@ -54,7 +54,7 @@ pub struct InvalidFrame {
 }
 
 /// The full conformance corpus.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Serialize)]
 pub struct Vectors {
     pub constants: Constants,
     pub valid: Vec<ValidFrame>,
@@ -200,20 +200,8 @@ fn payload(len: usize) -> impl Iterator<Item = u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{vectors, Vectors};
+    use super::vectors;
     use crate::protocol::{FRAMES_PER_PACKET, PAYLOAD_BYTES};
-
-    #[test]
-    fn committed_vectors_match_the_encoder() {
-        let committed: Vectors =
-            serde_json::from_str(include_str!("../../../docs/pcm-frame-vectors.json"))
-                .expect("docs/pcm-frame-vectors.json parses");
-        assert_eq!(
-            committed,
-            vectors(),
-            "docs/pcm-frame-vectors.json is stale — run `make firmware-pcm-frame-vectors`",
-        );
-    }
 
     #[test]
     fn every_valid_vector_carries_one_full_packet() {

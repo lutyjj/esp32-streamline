@@ -316,7 +316,7 @@ mod tests {
     }
 
     fn fill(buffer: &mut [u8], sample: i16) {
-        for frame in buffer.chunks_exact_mut(BYTES_PER_FRAME) {
+        for frame in buffer.as_chunks_mut::<BYTES_PER_FRAME>().0 {
             frame[0..2].copy_from_slice(&sample.to_le_bytes());
             frame[2..4].copy_from_slice(&sample.to_le_bytes());
         }

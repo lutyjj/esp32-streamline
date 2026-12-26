@@ -1,15 +1,15 @@
 //! HTTP route table and OpenAPI generation.
 //!
 //! The `endpoint!` macro declares each route's metadata and, under the
-//! `api-spec` feature, the utoipa operation that generates its OpenAPI path.
+//! `contract` feature, the utoipa operation that generates its OpenAPI path.
 //! Request and response DTOs live in the sibling `requests`/`responses`
 //! modules and are imported here for that generation pass.
 
-#[cfg(feature = "api-spec")]
+#[cfg(feature = "contract")]
 use super::{requests::*, responses::*};
-#[cfg(feature = "api-spec")]
+#[cfg(feature = "contract")]
 use crate::health::HealthReport;
-#[cfg(feature = "api-spec")]
+#[cfg(feature = "contract")]
 use crate::profiles::AudioProfileCatalog;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -39,7 +39,7 @@ pub enum ResponseContract {
 }
 
 /// What a restart costs before commissioning, on each operation that restarts then.
-#[cfg(feature = "api-spec")]
+#[cfg(feature = "contract")]
 const LOSES_STAGED_SETTINGS: &str = "Before Wi-Fi is set up, the restart loses every setting except the board and the saved profiles.";
 
 macro_rules! endpoint {
@@ -50,7 +50,7 @@ macro_rules! endpoint {
             auth: false,
             contract: ResponseContract::Custom,
         };
-        #[cfg(feature = "api-spec")]
+        #[cfg(feature = "contract")]
         #[allow(dead_code)]
         #[utoipa::path($verb, path = $path, $($contract)*)]
         fn $operation() {}
@@ -62,7 +62,7 @@ macro_rules! endpoint {
             auth: true,
             contract: ResponseContract::Custom,
         };
-        #[cfg(feature = "api-spec")]
+        #[cfg(feature = "contract")]
         #[allow(dead_code)]
         #[utoipa::path(
             $verb,
@@ -85,7 +85,7 @@ macro_rules! endpoint {
             auth: true,
             contract: ResponseContract::Mutation { success: $success },
         };
-        #[cfg(feature = "api-spec")]
+        #[cfg(feature = "contract")]
         #[allow(dead_code)]
         #[utoipa::path(
             $verb,
@@ -698,7 +698,7 @@ pub const RESTARTING: &[Endpoint] = &[
     FACTORY_RESET,
 ];
 
-#[cfg(feature = "api-spec")]
+#[cfg(feature = "contract")]
 mod spec {
     use super::*;
     use utoipa::OpenApi;
@@ -873,7 +873,7 @@ mod spec {
     }
 }
 
-#[cfg(feature = "api-spec")]
+#[cfg(feature = "contract")]
 pub fn openapi_json() -> String {
     spec::openapi().to_json().expect("serializable OpenAPI")
 }

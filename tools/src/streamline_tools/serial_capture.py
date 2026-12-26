@@ -39,7 +39,7 @@ def main() -> int:
     except subprocess.TimeoutExpired:
         return 0  # the fixed window elapsed: the intended, successful outcome
     except FileNotFoundError:
-        print("espflash not found; install with: cargo install espflash", file=sys.stderr)
+        print("espflash not found; run: nix develop", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         return 130

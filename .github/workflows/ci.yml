@@ -1,5 +1,6 @@
 name: CI
 
+# The components that build in containers. check.yml runs the flake's checks.
 on:
   push:
     branches: [mainline]
@@ -41,7 +42,6 @@ jobs:
     outputs:
       components: ${{ steps.matrix.outputs.components }}
       firmware: ${{ steps.filter.outputs.firmware }}
-      api_contract: ${{ steps.filter.outputs.api_contract }}
       qemu_smoke: ${{ steps.filter.outputs.qemu_smoke }}
       console_e2e: ${{ steps.filter.outputs.console_e2e }}
     steps:
@@ -56,7 +56,7 @@ jobs:
         # Every matched component except firmware and the internal pseudo-filters.
         run: |
           components=$(echo '${{ steps.filter.outputs.changes }}' \
-            | jq -c '[.[] | select(. != "firmware" and . != "shared" and . != "api_contract" and . != "qemu_smoke" and . != "console_e2e")]')
+            | jq -c '[.[] | select(. != "firmware" and . != "shared" and . != "qemu_smoke" and . != "console_e2e")]')
           echo "components=$components" >> "$GITHUB_OUTPUT"
 
   checks:
@@ -88,7 +88,7 @@ jobs:
       - run: make ha-addon-test
 
   firmware:
-    name: Firmware (clippy · test · release build)
+    name: Firmware (clippy · release build)
     needs: changes
     if: ${{ needs.changes.outputs.firmware == 'true' || needs.changes.outputs.qemu_smoke == 'true' || inputs.run_qemu || inputs.sign_firmware }}
     runs-on: ubuntu-latest
@@ -189,7 +189,7 @@ jobs:
           embuild-cache-hit: ${{ steps.firmware-cache.outputs.embuild-cache-hit }}
           cargo-cache-hit: ${{ steps.firmware-cache.outputs.cargo-cache-hit }}
 
-  # Advisory: failures stay visible but outside the required CI complete check.
+  # Advisory: failures stay visible but outside the CI complete result.
   qemu-smoke:
     name: QEMU device smoke (advisory)
     needs: [changes, firmware]
@@ -213,16 +213,6 @@ jobs:
           retention-days: 3
           if-no-files-found: warn
 
-  api-contract:
-    name: Device API contract
-    needs: changes
-    if: ${{ needs.changes.outputs.api_contract == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: ./.github/actions/docker-mirror
-      - run: make api-contract-check
-
   console-e2e:
     name: Console e2e journeys
     needs: changes
@@ -233,22 +223,21 @@ jobs:
       - uses: ./.github/actions/docker-mirror
       - run: make console-e2e
 
-  # The one required check. Skipped components count as passed, so path filters
-  # never leave a pull request waiting on a check that will not report.
+  # One result for all of the above. Skipped components count as passed.
   ci-complete:
     name: CI complete
     if: ${{ always() }}
-    needs: [changes, checks, ha-addon-aarch64, firmware, api-contract, console-e2e]
+    needs: [changes, checks, ha-addon-aarch64, firmware, console-e2e]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
       - name: Verify no required job failed
         run: |
-          echo "changes=${{ needs.changes.result }} checks=${{ needs.checks.result }} ha_addon_aarch64=${{ needs.ha-addon-aarch64.result }} firmware=${{ needs.firmware.result }} api_contract=${{ needs.api-contract.result }} console_e2e=${{ needs.console-e2e.result }}"
+          echo "changes=${{ needs.changes.result }} checks=${{ needs.checks.result }} ha_addon_aarch64=${{ needs.ha-addon-aarch64.result }} firmware=${{ needs.firmware.result }} console_e2e=${{ needs.console-e2e.result }}"
           if [ "${{ needs.changes.result }}" != "success" ]; then
             echo "::error::change detection failed"; exit 1
           fi
-          for r in "${{ needs.checks.result }}" "${{ needs.ha-addon-aarch64.result }}" "${{ needs.firmware.result }}" "${{ needs.api-contract.result }}" "${{ needs.console-e2e.result }}"; do
+          for r in "${{ needs.checks.result }}" "${{ needs.ha-addon-aarch64.result }}" "${{ needs.firmware.result }}" "${{ needs.console-e2e.result }}"; do
             case "$r" in
               success|skipped) ;;
               *) echo "::error::a required job did not pass ($r)"; exit 1 ;;

@@ -62,7 +62,7 @@ pub struct Answer {
 
 /// A bridge the owner can pick to fill in the stream target.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct DiscoveredBridge {
     /// The bridge's DNS-SD instance name, such as `StreamLine Bridge`.
     pub name: String,

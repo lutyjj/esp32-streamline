@@ -60,7 +60,7 @@ mod tests {
             assert_eq!(read, 3);
             pcm.extend_from_slice(&buffer[..read]);
         }
-        for (index, frame) in pcm.chunks_exact(4).enumerate() {
+        for (index, frame) in pcm.as_chunks::<4>().0.iter().enumerate() {
             let expected: i16 = if index < 24 { 1024 } else { -1024 };
             assert_eq!(&frame[..2], &expected.to_le_bytes());
             assert_eq!(&frame[2..], &expected.to_le_bytes());

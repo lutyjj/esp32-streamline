@@ -17,7 +17,7 @@ use crate::board::Board;
 
 /// The action assigned to a single board button, fired on a simple press.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ButtonAction {
     /// The press does nothing.

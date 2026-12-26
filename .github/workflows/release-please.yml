@@ -39,7 +39,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BRANCH: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
-        run: gh workflow run ci.yml --ref "$BRANCH"
+        run: |
+          gh workflow run ci.yml --ref "$BRANCH"
+          gh workflow run check.yml --ref "$BRANCH"
 
   publish:
     name: Publish

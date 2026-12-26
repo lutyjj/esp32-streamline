@@ -1,0 +1,4 @@
+# A test that waits on something that never comes fails instead of hanging the
+# run.
+[profile.default]
+slow-timeout = { period = "10s", terminate-after = 3 }

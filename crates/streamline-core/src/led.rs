@@ -13,7 +13,7 @@ use crate::indicator::IndicatorState;
 
 /// The behavior assigned to a single board LED.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum LedRole {
     /// Dark: the wire is held at its inactive level.

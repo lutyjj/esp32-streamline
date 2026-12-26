@@ -19,31 +19,31 @@ MARKDOWNLINT_IMAGE := $(call tool_image,markdownlint)
 YQ_IMAGE := $(call tool_image,yq)
 GITLEAKS_IMAGE := $(call tool_image,gitleaks)
 OSV_SCANNER_IMAGE := $(call tool_image,osv-scanner)
-NIX_IMAGE := $(call tool_image,nix)
 
 # Command-line variables such as FEATURES already reach sub-makes through MAKEFLAGS.
 export VERSION
 
 .PHONY: check help lint test format clean smoke-qemu \
-	bridge-check console-check firmware-check tools-check ha-addon-check repository-check repository-secret-check repository-dependency-audit repository-nix-check docs-check api-contract-check version-check
+	bridge-check console-check firmware-check tools-check ha-addon-check repository-check repository-secret-check repository-dependency-audit docs-check version-check
 
 check: bridge-check console-check firmware-check tools-check ha-addon-check repository-check
 
 help:
+	@echo "The flake formats, lints and tests the Rust core: nix fmt, nix flake check"
 	@echo "Cross-project targets:"
 	@echo "  make lint | test | check | format   run across every component"
 	@echo "  make smoke-qemu                      build QEMU images and smoke the emulated device"
 	@echo "  make <c>-check                       c = bridge | console | firmware | tools | ha-addon"
 	@echo "  make <c>-<verb>                       forward <verb> to that component's Makefile,"
 	@echo "                                        e.g. firmware-flash, bridge-run, bridge-up"
-	@echo "  make repository-check                  validate docs, metadata, the Nix shell, release versions, and dependency advisories"
+	@echo "  make repository-check                  validate docs, metadata, release versions, and dependency advisories"
 	@echo "  make version-check VERSION=X.Y.Z     require one version across the release-owned files"
 
-format: bridge-format console-format firmware-format tools-format ha-addon-format
+format: bridge-format console-format tools-format ha-addon-format
 
 lint: bridge-lint console-lint firmware-lint tools-lint ha-addon-lint
 
-test: bridge-test console-test firmware-test firmware-build tools-test ha-addon-test
+test: bridge-test console-test firmware-build tools-test ha-addon-test
 
 # Kept out of `make test`: it builds firmware images and boots an emulator.
 smoke-qemu:
@@ -57,10 +57,10 @@ clean: firmware-clean
 # also run a `check` sub-target.
 bridge-check: bridge-lock-check bridge-lint bridge-test bridge-openapi-check bridge-image ;
 console-check: console-lint console-test console-build ;
-firmware-check: firmware-lock-check firmware-lint firmware-test firmware-openapi-check firmware-ota-size-self-test firmware-artifacts ;
+firmware-check: firmware-lint firmware-ota-size-self-test firmware-artifacts ;
 tools-check: tools-lock-check tools-lint tools-test tools-image tools-qemu-image ;
 ha-addon-check: ha-addon-lint ha-addon-test ha-addon-apparmor-test ;
-repository-check: version-check repository-secret-check repository-dependency-audit repository-nix-check
+repository-check: version-check repository-secret-check repository-dependency-audit
 	$(READONLY_REPO_RUN) $(ACTIONLINT_IMAGE) -color
 	$(READONLY_REPO_RUN) $(MARKDOWNLINT_IMAGE) --config /repo/.markdownlint.json README.md CONTRIBUTING.md AGENTS.md SECURITY.md docs crates/streamline-firmware/README.md ha-addon/DOCS.md ha-addon/README.md tools/README.md
 	$(READONLY_REPO_RUN) $(LYCHEE_IMAGE) --config /repo/lychee.toml /repo
@@ -72,13 +72,6 @@ repository-check: version-check repository-secret-check repository-dependency-au
 repository-dependency-audit:
 	$(READONLY_REPO_RUN) $(OSV_SCANNER_IMAGE) scan source --config /repo/osv-scanner.toml --recursive /repo
 
-# Only flake.nix and flake.lock enter the container, so local state cannot change the result.
-repository-nix-check:
-	@tar -C "$(REPO_ROOT)" -cf - flake.nix flake.lock | \
-		$(CONTAINER) run --rm -i --entrypoint sh \
-			--env NIX_CONFIG="extra-experimental-features = nix-command flakes" \
-			$(NIX_IMAGE) -ec 'mkdir /flake; tar -xf - -C /flake; exec nix flake check --all-systems --no-update-lock-file path:/flake'
-
 # Scans tracked files in a tmpfs, so .env and build outputs never enter the container.
 repository-secret-check:
 	@git ls-files -z | tar -C "$(REPO_ROOT)" --null -T - -cf - | \
@@ -87,7 +80,6 @@ repository-secret-check:
 			$(GITLEAKS_IMAGE) -ec 'tar -xf - -C /scan; exec gitleaks dir /scan --no-banner --no-color --redact'
 
 docs-check: repository-check ;
-api-contract-check: firmware-openapi-check console-lint ;
 
 # Forward any `<component>-<verb>` to that component's Makefile.
 bridge-%:

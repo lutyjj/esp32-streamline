@@ -1,40 +1,44 @@
 {
-  description = "ESP32 StreamLine host development shell";
+  description = "StreamLine, a network source for turntables and CD decks";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    crane.url = "github:ipetkov/crane";
+  };
 
   outputs =
-    { nixpkgs, ... }:
+    {
+      nixpkgs,
+      rust-overlay,
+      crane,
+      ...
+    }:
     let
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-        "aarch64-darwin"
-      ];
-      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      inherit (nixpkgs) lib;
+      perSystem =
+        lib.genAttrs
+          [
+            "x86_64-linux"
+            "aarch64-linux"
+            "aarch64-darwin"
+          ]
+          (
+            system:
+            import ./nix {
+              inherit lib crane;
+              pkgs = nixpkgs.legacyPackages.${system}.extend rust-overlay.overlays.default;
+            }
+          );
+      output = name: lib.mapAttrs (_: outputs: outputs.${name}) perSystem;
     in
     {
-      # The host prerequisites the Makefiles run outside containers. Build
-      # toolchains stay pinned in each component's image, and the container
-      # runtime stays a system service.
-      devShells = forAllSystems (pkgs: {
-        default = pkgs.mkShellNoCC {
-          packages = [
-            pkgs.gnumake
-            pkgs.espflash
-            # Serial capture and the device smoke run tools modules on the host.
-            (pkgs.python3.withPackages (python: [ python.requests ]))
-          ];
-        };
-      });
-
-      formatter = forAllSystems (pkgs: pkgs.nixfmt-tree);
-
-      checks = forAllSystems (pkgs: {
-        format = pkgs.runCommand "flake-format" { nativeBuildInputs = [ pkgs.nixfmt ]; } ''
-          nixfmt --check ${./flake.nix}
-          touch $out
-        '';
-      });
+      packages = output "packages";
+      checks = output "checks";
+      devShells = output "devShells";
+      formatter = output "formatter";
     };
 }

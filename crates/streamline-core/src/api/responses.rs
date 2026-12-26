@@ -14,7 +14,7 @@ use crate::{
 use super::requests::AutoUpdateScheduleRequest;
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct Ack {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ok: Option<bool>,
@@ -51,7 +51,7 @@ impl Ack {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct ErrorResponse<'a> {
     /// Why the device refused the request.
     pub error: &'a str,
@@ -62,9 +62,9 @@ pub struct ErrorResponse<'a> {
 
 /// Bridges one network browse found, in the order the console lists them.
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[cfg_attr(
-    feature = "api-spec",
+    feature = "contract",
     schema(example = json!({"bridges": [
         {"name": "StreamLine Bridge", "host": "192.0.2.20", "port": 39000, "http_port": 8088},
         {"name": "StreamLine Bridge-2", "host": "192.0.2.21", "port": 39000, "http_port": 8088}
@@ -78,9 +78,9 @@ pub struct BridgesResponse {
 /// read endpoint; it appears only inside the factory-reset response, the
 /// one moment the owner is deliberately heading back to commissioning.
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[cfg_attr(
-    feature = "api-spec",
+    feature = "contract",
     schema(example = json!({"ssid": "esp32-streamline-1AA8B2", "password": "abcd-efgh-ijkm-npqr"}))
 )]
 pub struct SetupNetworkResponse<'a> {
@@ -93,15 +93,15 @@ pub struct SetupNetworkResponse<'a> {
 /// pre-flashed unit's label — and this response shows it before the device
 /// leaves the network.
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct FactoryResetResponse<'a> {
     pub rebooting: bool,
     pub setup_network: SetupNetworkResponse<'a>,
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "api-spec", schema(example = json!(crate::api::examples::settings())))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", schema(example = json!(crate::api::examples::settings())))]
 pub struct SettingsResponse<'a> {
     pub device_name: &'a str,
     pub ssid: &'a str,
@@ -123,21 +123,21 @@ pub struct SettingsResponse<'a> {
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct LedRoleStatus<'a> {
     pub id: &'a str,
     pub role: crate::led::LedRole,
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct ButtonActionStatus<'a> {
     pub id: &'a str,
     pub action: crate::button::ButtonAction,
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct TransportStatus<'a> {
     pub contract_version: u8,
     pub mode: crate::transport::TransportMode,
@@ -147,17 +147,17 @@ pub struct TransportStatus<'a> {
 }
 
 #[derive(Debug, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct TransportKeyResponse {
     pub contract_version: u8,
     pub key_id: String,
     /// Shown once. The device never returns this PSK through a read endpoint.
-    #[cfg_attr(feature = "api-spec", schema(pattern = r"^[0-9a-f]{64}$"))]
+    #[cfg_attr(feature = "contract", schema(pattern = r"^[0-9a-f]{64}$"))]
     pub psk: String,
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct BoardCatalogResponse<'a> {
     pub selected_board_id: &'a str,
     pub selected_board: CapabilitiesStatus<'a>,
@@ -165,8 +165,8 @@ pub struct BoardCatalogResponse<'a> {
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
-#[cfg_attr(feature = "api-spec", schema(example = json!(crate::api::examples::status())))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", schema(example = json!(crate::api::examples::status())))]
 pub struct StatusResponse<'a> {
     pub firmware_version: &'a str,
     pub firmware_variant: crate::telemetry::FirmwareVariant,
@@ -311,7 +311,7 @@ impl<'a> StatusResponse<'a> {
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct CapabilitiesStatus<'a> {
     pub board_id: &'a str,
     pub board: &'a str,
@@ -326,28 +326,28 @@ pub struct CapabilitiesStatus<'a> {
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct CodecStatus<'a> {
     pub driver: &'a str,
     pub i2c_address: u8,
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct PinMapStatus {
     pub i2c: I2cPinsStatus,
     pub i2s: I2sPinsStatus,
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct I2cPinsStatus {
     pub sda: u8,
     pub scl: u8,
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct I2sPinsStatus {
     pub mclk: u8,
     pub bclk: u8,
@@ -356,7 +356,7 @@ pub struct I2sPinsStatus {
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct LedCapabilityStatus<'a> {
     pub id: &'a str,
     pub label: &'a str,
@@ -366,7 +366,7 @@ pub struct LedCapabilityStatus<'a> {
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct ButtonCapabilityStatus<'a> {
     pub id: &'a str,
     pub label: &'a str,
@@ -376,14 +376,14 @@ pub struct ButtonCapabilityStatus<'a> {
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct InputLineStatus<'a> {
     pub line: u8,
     pub label: &'a str,
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct AnalogPassthroughCapabilityStatus<'a> {
     pub output_line: u8,
     pub label: &'a str,
@@ -453,7 +453,7 @@ impl<'a> CapabilitiesStatus<'a> {
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct DiagnosticsStatus<'a> {
     pub reset_reason: &'a str,
     pub last_fallback: &'a str,
@@ -462,7 +462,7 @@ pub struct DiagnosticsStatus<'a> {
 
 /// Device resource headroom: RAM, NVS storage, uptime, and task count.
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct SystemStatus {
     /// Identifies this run of the firmware, as `current.boot` in `/api/logs`.
     /// A restart changes it, so a client compares it to prove one.
@@ -475,7 +475,7 @@ pub struct SystemStatus {
 
 /// Byte-addressable internal RAM heap, in bytes.
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct HeapStatus {
     pub free_bytes: u32,
     pub total_bytes: u32,
@@ -485,7 +485,7 @@ pub struct HeapStatus {
 
 /// NVS configuration partition usage, in 32-byte entries.
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct NvsStatus {
     pub used_entries: u32,
     pub available_entries: u32,
@@ -493,7 +493,7 @@ pub struct NvsStatus {
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct WifiStatus<'a> {
     pub hostname: &'a str,
     pub ssid: &'a str,
@@ -507,7 +507,7 @@ pub struct WifiStatus<'a> {
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct TargetStatus<'a> {
     pub target_host: &'a str,
     pub target_port: u16,
@@ -515,7 +515,7 @@ pub struct TargetStatus<'a> {
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct AudioStatus {
     pub input_line: u8,
     pub input_gain: u8,
@@ -526,7 +526,7 @@ pub struct AudioStatus {
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct MetricsStatus {
     pub sequence: u32,
     pub packets_total: u64,
@@ -554,7 +554,7 @@ pub struct MetricsStatus {
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct OtaStatus<'a> {
     pub phase: &'a str,
     pub bytes_written: u32,
@@ -578,7 +578,7 @@ pub struct OtaStatus<'a> {
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct AnalogPassthroughStatus<'a> {
     pub enabled: bool,
     pub active: bool,
@@ -588,13 +588,13 @@ pub struct AnalogPassthroughStatus<'a> {
 /// Runtime streaming control, flipped by `POST /api/stream` and the
 /// `toggle_stream` button action. Not persisted: a reboot resumes streaming.
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct StreamControlStatus {
     pub enabled: bool,
 }
 
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct IndicatorStatus {
     pub available: bool,
     pub state: &'static str,
@@ -606,7 +606,7 @@ pub struct IndicatorStatus {
 /// the reboot and any rollback. `GET /api/coredump/image` downloads the bytes
 /// for `espcoredump.py`; `POST /api/coredump/erase` clears them.
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct CoredumpResponse {
     /// Whether the partition holds a valid dump from an earlier panic.
     pub present: bool,
@@ -616,7 +616,7 @@ pub struct CoredumpResponse {
 
 /// The device's captured log, as `GET /api/logs` returns it.
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct LogsResponse {
     pub current: BootLog,
     /// The boot before this one. `null` after a power cycle, which clears the
@@ -632,7 +632,7 @@ pub struct LogsResponse {
 /// does not have to spare; `first_sequence` still names every line for a
 /// reader that wants to track them individually.
 #[derive(Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct BootLog {
     /// Identifies the run of the firmware these lines came from. A poller
     /// compares it to tell more lines from a restart that began counting

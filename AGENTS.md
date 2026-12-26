@@ -112,7 +112,7 @@ every representation that tooling supports. The Rust `api` module generates
 console generates its client types from the artifact, which also carries the
 canonical example device (the `StatusResponse` and `SettingsResponse` schema
 examples) that client fixtures derive from instead of hand-writing device
-state. Run `make firmware-openapi` after a contract change. `docs/pcm-protocol.md` owns the
+state. Run `nix run .#generate` after a contract change. `docs/pcm-protocol.md` owns the
 PCM frame that `streamline-core`'s `protocol.rs` and the bridge's `protocol.py`
 implement byte-exactly; its two implementations remain a deliberate exception
 until that protocol has generation tooling.
@@ -122,14 +122,18 @@ until that protocol has generation tooling.
 Each component (`bridge/`, `console/`, `crates/streamline-firmware/`,
 `tools/`, `ha-addon/`) owns its Makefile, container image or build target,
 dependency pins, and tool config. The Rust pins are the workspace's, in the
-root `Cargo.toml` and `Cargo.lock`. Component Makefiles expose the same verbs where they
-apply — `format`, `lint`, `test`, `image` — and include `mk/common.mk` for
-cross-cutting values. The root `Makefile` is the public interface:
-`make <component>-<verb>` forwards to the component, and
+root `Cargo.toml` and `Cargo.lock`. Component Makefiles expose the same verbs
+where they apply — `format`, `lint`, `test`, `image` — and include
+`mk/common.mk` for cross-cutting values. The root `Makefile` is the public
+interface: `make <component>-<verb>` forwards to the component, and
 `make lint | test | check | format` fan out across all of them. Prefer these
 targets over ad-hoc docker invocations. To add a component: give it a
 Makefile with the standard verbs, a `<name>-check` aggregate in the root
 Makefile, and a filter entry in `.github/ci-paths.yml`.
+
+`crates/streamline-core` has no Makefile or image: the flake formats, lints and
+tests it, and generates the contract in `docs/`. Each package and check of the
+flake is one file in `nix/packages` or `nix/checks`.
 
 ## Self-contained beats shared
 
@@ -146,7 +150,7 @@ consuming image or binary.
 
 ## No unchecked code
 
-Every language passes a strict, pinned, containerized check in `make lint`:
+Every language passes a strict, pinned check in `nix flake check` or `make lint`:
 Rust through rustfmt and `clippy -D warnings`, Python through ruff and
 `mypy --strict` (tests included), the web console through Biome. Host-side
 Python lives in `tools/`, never as loose scripts. If you add a file type,
@@ -155,10 +159,10 @@ add its check to the owning component's lint target.
 ## A change is ready only when it is clean
 
 A change is ready to commit only when the changed components build, pass tests,
-and pass formatting and lint. Run the matching `make <component>-lint`,
-`make <component>-test`, and build target when one applies. Run `make lint &&
-make test` only for cross-component, CI, release, or integration changes, or
-when explicitly requested. A console-only change needs no local firmware build
+and pass formatting and lint. Run `nix flake check` for Rust and Nix, and the
+matching `make <component>-lint`, `make <component>-test`, and build target when
+one applies. Run `make lint && make test` only for cross-component, CI, release,
+or integration changes, or when explicitly requested. A console-only change needs no local firmware build
 or test: CI runs them, because the image embeds the console.
 
 A change also updates any documentation it makes stale, in the same change. If
@@ -197,11 +201,12 @@ gitignored `.env`. Never put them in code, tests, docs, commits, issues, or
 pull requests — use documentation addresses (`192.0.2.x`) and neutral
 hostnames in examples. Check the artifact before publishing, not after.
 
-## Run in Docker, do not pollute the host
+## Keep tools out of the host
 
-Run builds and checks in containers — the Makefiles already do. The only
-host-side tools are `espflash` and the serial port, which containers cannot
-reach on macOS.
+Tools come from the flake or from a component's container image, never from the
+host. `nix develop` has the ones that run outside a container, such as cargo for
+the core and `espflash` for the serial port, which containers cannot reach on
+macOS.
 
 ## Use branches and pull requests
 

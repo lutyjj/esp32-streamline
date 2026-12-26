@@ -19,7 +19,7 @@ pub enum InstallRecord {
 
 /// How the last install ended, as `/api/status` reports it.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum InstallResult {
     /// No install has written a slot since the last factory reset.

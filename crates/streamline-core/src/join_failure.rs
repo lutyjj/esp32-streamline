@@ -16,7 +16,7 @@ const REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD: u16 = 211;
 
 /// The class of the station's latest join failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum JoinFailure {
     /// No scan found the saved network: it is off, out of reach, or renamed.

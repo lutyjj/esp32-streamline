@@ -32,7 +32,7 @@ pub const MAX_BUTTONS: usize = 8;
 
 /// Codec hardware mounted on the board.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct CodecSpec {
     pub driver: String,
@@ -42,7 +42,7 @@ pub struct CodecSpec {
 
 /// ESP32 GPIO wiring used by the board's audio hardware.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct PinMap {
     pub i2c: I2cPins,
@@ -50,7 +50,7 @@ pub struct PinMap {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct I2cPins {
     pub sda: u8,
@@ -58,7 +58,7 @@ pub struct I2cPins {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct I2sPins {
     pub mclk: u8,
@@ -70,7 +70,7 @@ pub struct I2sPins {
 /// One board LED wired to an ESP32 output GPIO, with the role it takes until
 /// the user assigns another.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Led {
     /// Stable id, unique within the board, used to address the LED in settings.
@@ -90,7 +90,7 @@ pub struct Led {
 /// One board button wired to an ESP32 input GPIO, with the action it fires
 /// until the user assigns another.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Button {
     /// Stable id, unique within the board, used to address the button in
@@ -112,7 +112,7 @@ pub struct Button {
 
 /// One selectable input, with the label the console shows for it.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct InputOption {
     pub line: u8,
@@ -122,7 +122,7 @@ pub struct InputOption {
 /// One board-wired local analog output that the selected codec can route from
 /// every advertised input.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct AnalogPassthroughCapability {
     pub output_line: u8,
@@ -132,7 +132,7 @@ pub struct AnalogPassthroughCapability {
 /// What a board offers the user. The status API advertises this and the
 /// settings API validates against it, so the two cannot diverge.
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Board {
     /// Stable descriptor id. Official presets and custom boards share this

@@ -1,0 +1,34 @@
+name: Check
+
+# Every push to mainline and every pull request runs the flake's checks: the
+# Rust core's build, clippy and tests, the contract it generates into docs/, and
+# the formatters.
+on:
+  push:
+    branches: [mainline]
+  pull_request:
+    branches: [mainline]
+  # The release PR's run, which release-please.yml starts.
+  workflow_dispatch:
+
+permissions: {}
+
+# A pull request's newer push replaces its older run. Every push to mainline is
+# checked on its own.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # checks out the repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - run: nix flake check
+      # The development shell and formatter of the systems no runner here has.
+      - run: nix flake check --all-systems --no-build

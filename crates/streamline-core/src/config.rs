@@ -105,7 +105,7 @@ impl AutoUpdateSchedule {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[cfg_attr(feature = "api-spec", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct AudioSettings {
     /// Selected input, one of the resolved board's advertised lines.

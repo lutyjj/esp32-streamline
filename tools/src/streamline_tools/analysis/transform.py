@@ -37,22 +37,22 @@ def transforms(capture: FloatArray) -> dict[str, FloatArray]:
     left = capture[:, 0]
     right = capture[:, 1]
     return {
-        "normal": cast(FloatArray, np.column_stack([left, right])),
-        "swap_lr": cast(FloatArray, np.column_stack([right, left])),
-        "invert_left": cast(FloatArray, np.column_stack([-left, right])),
-        "invert_right": cast(FloatArray, np.column_stack([left, -right])),
-        "invert_both": cast(FloatArray, np.column_stack([-left, -right])),
-        "swap_invert_left": cast(FloatArray, np.column_stack([-right, left])),
-        "swap_invert_right": cast(FloatArray, np.column_stack([right, -left])),
-        "mono_sum": cast(FloatArray, np.column_stack([(left + right) * 0.5, (left + right) * 0.5])),
-        "mono_difference": cast(FloatArray, np.column_stack([(left - right) * 0.5, (left - right) * 0.5])),
+        "normal": cast("FloatArray", np.column_stack([left, right])),
+        "swap_lr": cast("FloatArray", np.column_stack([right, left])),
+        "invert_left": cast("FloatArray", np.column_stack([-left, right])),
+        "invert_right": cast("FloatArray", np.column_stack([left, -right])),
+        "invert_both": cast("FloatArray", np.column_stack([-left, -right])),
+        "swap_invert_left": cast("FloatArray", np.column_stack([-right, left])),
+        "swap_invert_right": cast("FloatArray", np.column_stack([right, -left])),
+        "mono_sum": cast("FloatArray", np.column_stack([(left + right) * 0.5, (left + right) * 0.5])),
+        "mono_difference": cast("FloatArray", np.column_stack([(left - right) * 0.5, (left - right) * 0.5])),
     }
 
 
 def score_transform(reference: FloatArray, candidate: FloatArray) -> tuple[float, float, FloatArray]:
     ref = center(reference)
     cand = center(candidate)
-    gains = cast(FloatArray, np.zeros(CHANNELS, dtype=np.float64))
+    gains = cast("FloatArray", np.zeros(CHANNELS, dtype=np.float64))
     corrected = np.zeros_like(cand)
     for channel in range(CHANNELS):
         denom = float(np.dot(cand[:, channel], cand[:, channel]))

@@ -444,11 +444,12 @@ the production image can boot under emulation only until Wi-Fi bring-up. The
 emulated OpenCores Ethernet MAC (`-nic user,model=open_eth`) and skips audio
 bring-up. It shares the hardware image's bootloader, partition table, NVS,
 board resolution, HTTP API, and embedded console.
-`make tools-smoke-qemu` builds it and runs the emulated-device test suite against it.
+The [firmware tests](../CONTRIBUTING.md#firmware-tests) run it.
 
 Two limits bound what emulation can prove. Radio, capture, and codec behavior
-exist only on hardware, so the device smoke stays the release gate. And a
+exist only on hardware, so a change to them needs the hardware proof in
+[AGENTS.md](../AGENTS.md#prove-firmware-where-it-can-fail). And a
 software restart is out of contract under QEMU: the emulated NIC survives a
 warm CPU reset that real hardware would clear, and its stale interrupt
-crashes the next boot. The test suite runs QEMU with `-no-reboot` and
-treats each boot as one process over the persistent flash file.
+crashes the next boot. The tests run QEMU with `-no-reboot` and
+treat each boot as one process over the persistent flash file.

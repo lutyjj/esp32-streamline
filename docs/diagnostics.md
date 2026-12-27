@@ -143,10 +143,11 @@ timeout 90 tcpdump -i eth0 -s 128 -w stream.pcap \
 Copy the capture to the development machine and run:
 
 ```sh
-make tools-pcap CAP=/path/to/stream.pcap
+nix shell nixpkgs#wireshark-cli --command tshark -n -r stream.pcap -q -z conv,tcp \
+  -z 'io,stat,1,tcp.len>0,tcp.analysis.retransmission,tcp.analysis.duplicate_ack,tcp.analysis.zero_window'
 ```
 
-The container runs TShark, Wireshark's command-line analyzer, and reports TCP
+TShark, Wireshark's command-line analyzer, reports TCP
 conversations and one-second counts of data segments, retransmissions,
 duplicate acknowledgments, and zero-window announcements. TCP headers remain
 visible with encrypted PCM; decryption keys are unnecessary.

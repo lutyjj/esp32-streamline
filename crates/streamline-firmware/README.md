@@ -11,4 +11,4 @@ and [security notes](../../docs/security.md) own their runtime contracts.
 
 Build, test, flash, and monitor commands live in the
 [contributing guide](../../CONTRIBUTING.md#development). Follow [AGENTS.md](../../AGENTS.md)
-for contribution and device-smoke requirements.
+for contribution and hardware-proof requirements.

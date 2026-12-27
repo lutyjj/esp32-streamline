@@ -1,0 +1,8 @@
+[tool.mypy]
+strict = true
+warn_unreachable = true
+
+[tool.pytest]
+addopts = ["--numprocesses=auto", "--dist=worksteal", "--tb=short", "-p", "no:cacheprovider"]
+# Each boot has a flash file of 4 MB.
+tmp_path_retention_policy = "failed"

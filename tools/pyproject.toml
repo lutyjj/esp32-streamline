@@ -1,53 +1,29 @@
 [build-system]
-requires = ["hatchling==1.33.0"]
+requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
 name = "streamline-tools"
-# Internal developer tooling: never released.
+# Only developers of this repository use it, so it has no releases.
 version = "0.1.0"
 description = "ESP32 StreamLine developer tools"
-requires-python = ">=3.15"
+requires-python = ">=3.14"
 license = { text = "GPL-3.0-or-later" }
-dependencies = [
-  "numpy>=2.5.2,<3",
-  "pexpect>=4.9,<5",
-  "pytest>=9.1.1,<10",
-  "pytest-xdist>=3.6,<4",
-  "pytest-embedded>=2.8,<3",
-  "pytest-embedded-qemu>=2.8,<3",
-  "qemu.qmp>=0.0.3,<0.1",
-  "requests>=2.32,<3",
-]
+dependencies = ["numpy>=2.5.2,<3"]
 
 [project.scripts]
 streamline-analyze = "streamline_tools.analysis.report:main"
 streamline-pcm-source = "streamline_tools.pcm_source:main"
-streamline-smoke = "streamline_tools.smoke:main"
-
-[dependency-groups]
-dev = [
-  "mypy",
-  "types-pexpect",
-  "types-requests",
-]
 
 [tool.ruff]
-line-length = 120
-target-version = "py315"
+extend = "../ruff.toml"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM"]
+# These programs print their results.
+ignore = ["T20"]
 
 [tool.mypy]
-python_version = "3.15"
 strict = true
 warn_unreachable = true
-files = ["src/streamline_tools", "tests", "smoke"]
+files = ["src/streamline_tools", "tests"]
 mypy_path = ["src", "tests"]
-
-# pytest-embedded ships no py.typed marker; its DUT objects stay dynamically
-# typed at the fixture boundary while our own check logic remains strictly typed.
-[[tool.mypy.overrides]]
-module = ["pytest_embedded.*", "pytest_embedded_qemu.*"]
-ignore_missing_imports = true

@@ -56,7 +56,7 @@ let
     fileset = fs.unions [
       ../Cargo.toml
       ../Cargo.lock
-      ../crates
+      (fs.difference ../crates (crate + "/tests"))
       # The contract, which the program serves.
       ../docs/openapi.json
     ];

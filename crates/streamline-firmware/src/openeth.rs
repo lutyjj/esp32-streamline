@@ -9,8 +9,8 @@
 //! interrupt state survives a warm CPU reset (unlike real hardware, where
 //! `esp_restart` resets peripherals), and the stale interrupt crashes the
 //! next boot during early init — `esp_eth_stop` before the reset does not
-//! clear it. The smoke harness therefore runs QEMU with `-no-reboot` and
-//! treats every boot as a fresh QEMU process over the persistent flash file.
+//! clear it. The firmware's tests therefore run QEMU with `-no-reboot` and
+//! treat every boot as a fresh QEMU process over the persistent flash file.
 
 use anyhow::Result;
 use esp_idf_svc::{

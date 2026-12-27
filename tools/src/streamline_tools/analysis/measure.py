@@ -68,7 +68,7 @@ def mono_bands(audio: FloatArray, nfft: int = 8192) -> tuple[FloatArray, FloatAr
     spectra: list[FloatArray] = []
     for start in range(0, mono.size - nfft + 1, hop):
         block = mono[start : start + nfft] * window
-        spectra.append(cast(FloatArray, np.abs(np.fft.rfft(block)) ** 2))
+        spectra.append(cast("FloatArray", np.abs(np.fft.rfft(block)) ** 2))
     psd = np.mean(np.vstack(spectra), axis=0)
     freqs = np.fft.rfftfreq(nfft, 1.0 / SAMPLE_RATE)
     return freqs, psd

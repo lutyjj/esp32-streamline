@@ -4,7 +4,7 @@
 //! Rust encoder in [`crate::protocol`] and the Python bridge parser agree on the
 //! wire, byte for byte. This module builds the corpus from the live encoder and
 //! its documented mutations. `nix run .#generate` writes the file, the flake's
-//! `committed-contract` check proves that it still matches the encoder, and the
+//! `generated-files` check proves that it still matches the encoder, and the
 //! bridge's tests prove that the parser accepts every valid frame and rejects
 //! every invalid one.
 

@@ -35,7 +35,7 @@ def decode_with_ffmpeg(path: pathlib.Path) -> FloatArray:
         data = np.fromfile(tmp.name, dtype=np.float32)
     if data.size % CHANNELS:
         data = data[: data.size - (data.size % CHANNELS)]
-    return cast(FloatArray, data.reshape((-1, CHANNELS)))
+    return cast("FloatArray", data.reshape((-1, CHANNELS)))
 
 
 def read_raw_s16le(path: pathlib.Path) -> FloatArray:

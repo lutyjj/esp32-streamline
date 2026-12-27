@@ -165,8 +165,8 @@ confirmation and restart reservation share the control lock with OTA admission;
 management probes run outside that lock. A recovery probe or confirmation
 failure leaves the setup network running for the next retry.
 
-The QEMU smoke installs a signed `qemu-fail-management` image whose management
-probe receives HTTP 404. It verifies the automatic restart, return to the
+The [firmware tests](../CONTRIBUTING.md#firmware-tests) install a signed `qemu-fail-management` image whose management
+probe receives HTTP 404. They verify the automatic restart, return to the
 confirmed slot, and persisted failure note. This variant implies `qemu` and is
 excluded from hardware builds.
 
@@ -213,7 +213,7 @@ boot-time or physical-flash integrity.
 
 `nix run .#sign-firmware` makes a secure-padded image from a build and appends the signature
 with `espsecure`. Release CI gives it `FIRMWARE_SIGNING_KEY`, a secret of the repository,
-through a pipe. The private key never enters the build. The images of the QEMU tests are
+through a pipe. The private key never enters the build. The images of the firmware tests are
 signed with a key that their build makes and throws away.
 
 A development key stays on your computer. Make it once, in the

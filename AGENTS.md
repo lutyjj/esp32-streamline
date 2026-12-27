@@ -119,27 +119,23 @@ until that protocol has generation tooling.
 
 ## The flake builds and checks
 
-The flake builds, formats, lints and tests `crates/`, `web/` and `bridge/`, builds
-the container images, signs the firmware, and generates the contracts in `docs/`
-and the pages' API clients. Each package and check is one file in
-`nix/packages` or `nix/checks`, and a new component starts there.
-
-`tools/` builds in containers, through `make tools-<verb>`. Prefer its targets over
-ad-hoc docker invocations. Its Dockerfile starts `FROM` public images.
+The flake builds, formats, lints and tests every component, builds the container
+images, signs the firmware, and generates the contracts in `docs/`, the icons and the
+pages' API clients. Each package and check is one file in `nix/packages` or
+`nix/checks`, and a new component starts there.
 [`docs/architecture.md`](docs/architecture.md#components) says who updates which pin.
 
 ## No unchecked code
 
-Every language passes a strict, pinned check in `nix flake check` or `make tools-check`:
-Rust through rustfmt and `clippy -D warnings`, Python through ruff and
-`mypy --strict` (tests included), the web pages through Biome and `tsc`. Host-side
-Python lives in `tools/`, never as loose scripts. If you add a file type,
-add its check to the flake.
+Every language passes a strict, pinned check in `nix flake check`: Rust through rustfmt
+and `clippy -D warnings`, Python through ruff and `mypy --strict` (tests included), the
+web pages through Biome and `tsc`. A Python program for developers lives in `tools/`,
+never as a loose script. If you add a file type, add its check to the flake.
 
 ## A change is ready only when it is clean
 
 A change is ready to commit only when the changed components build, pass tests,
-and pass formatting and lint. Run `nix flake check`, and for the tools `make tools-check`.
+and pass formatting and lint. Run `nix flake check`.
 
 A change also updates any documentation it makes stale, in the same change. If
 the diff alters behavior a doc, comment, or example describes, correct that
@@ -150,8 +146,8 @@ names and paths the change touches before calling it ready.
 ## Prove firmware where it can fail
 
 Prove a firmware change on the target that can actually show it failing, and
-prefer the cheaper one. The QEMU smoke (`make tools-smoke-qemu`) is sufficient
-when the changed behavior runs there, which covers boot and mode selection,
+prefer the cheaper one. The [firmware tests](CONTRIBUTING.md#firmware-tests), which run in
+an emulator, are sufficient when the changed behavior runs there, which covers boot and mode selection,
 provisioning and factory reset, the HTTP API and its authentication, NVS
 persistence across reboots, and OTA install, rollback, and signature
 rejection. A change that one of those exercises does not need hardware.
@@ -179,8 +175,7 @@ hostnames in examples. Check the artifact before publishing, not after.
 
 ## Keep tools out of the host
 
-Tools come from the flake or from the tools' container image, never from the
-host. `nix develop` has cargo for the core, and `nix develop .#firmware` has
+Tools come from the flake, never from the host. `nix develop` has cargo for the core, and `nix develop .#firmware` has
 Espressif's toolchain and `espflash`.
 
 ## Use branches and pull requests

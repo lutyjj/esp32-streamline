@@ -25,10 +25,10 @@ jobs:
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
 
-  # GitHub holds the pull request's own CI run for approval, because GITHUB_TOKEN
-  # opened or updated it. A dispatch is exempt, so this starts a run on its branch.
+  # GitHub holds the pull request's own checks for approval, because GITHUB_TOKEN
+  # opened or updated it. A dispatch is exempt, so this starts them on its branch.
   check-release-pr:
-    name: Start CI on the release PR
+    name: Start the checks of the release PR
     needs: release-please
     if: ${{ needs.release-please.outputs.pr != '' }}
     runs-on: ubuntu-latest
@@ -39,9 +39,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BRANCH: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
-        run: |
-          gh workflow run ci.yml --ref "$BRANCH"
-          gh workflow run check.yml --ref "$BRANCH"
+        run: gh workflow run check.yml --ref "$BRANCH"
 
   publish:
     name: Publish

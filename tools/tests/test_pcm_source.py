@@ -6,7 +6,7 @@ from pathlib import Path
 
 from streamline_tools.pcm_source import Frames
 
-VECTORS = json.loads(Path("/repo/docs/pcm-frame-vectors.json").read_text(encoding="utf-8"))
+VECTORS = json.loads((Path(__file__).parents[2] / "docs/pcm-frame-vectors.json").read_text(encoding="utf-8"))
 
 
 class FramesTests(unittest.TestCase):

@@ -33,7 +33,7 @@ def rms_envelope(audio: FloatArray, block: int = BLOCK) -> FloatArray:
     std = np.std(env)
     if std > 0:
         env /= std
-    return cast(FloatArray, env)
+    return cast("FloatArray", env)
 
 
 def find_lag(reference: FloatArray, capture: FloatArray) -> int:
@@ -48,7 +48,7 @@ def fft_valid_correlation(search: FloatArray, pattern: FloatArray) -> FloatArray
     n = search.size + pattern.size - 1
     nfft = 1 << (n - 1).bit_length()
     conv = np.fft.irfft(np.fft.rfft(search, nfft) * np.fft.rfft(pattern[::-1], nfft), nfft)
-    return cast(FloatArray, conv[pattern.size - 1 : search.size])
+    return cast("FloatArray", conv[pattern.size - 1 : search.size])
 
 
 def fine_tune_lag(reference: FloatArray, capture: FloatArray, coarse_lag: int) -> int:

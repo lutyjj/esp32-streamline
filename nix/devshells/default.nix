@@ -5,9 +5,6 @@
   nodejs,
   pnpm,
   browsers,
-  gnumake,
-  espflash,
-  python3,
   formatter,
 }:
 
@@ -27,11 +24,6 @@ mkShell {
     nodejs
     pnpm
     formatter
-    # What the Makefiles run outside containers.
-    gnumake
-    espflash
-    # Serial capture and the device smoke run tools modules on the host.
-    (python3.withPackages (python: [ python.requests ]))
   ];
 
   env = {

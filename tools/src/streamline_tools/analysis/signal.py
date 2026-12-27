@@ -14,4 +14,4 @@ type FloatArray = npt.NDArray[np.floating[Any]]
 
 def center(audio: FloatArray) -> FloatArray:
     """Remove each channel's DC offset so correlations are zero-mean."""
-    return cast(FloatArray, audio - np.mean(audio, axis=0, keepdims=True))
+    return cast("FloatArray", audio - np.mean(audio, axis=0, keepdims=True))

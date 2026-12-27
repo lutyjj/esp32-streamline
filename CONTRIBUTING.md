@@ -6,16 +6,17 @@ and [architecture](docs/architecture.md#document-ownership) maps the docs.
 
 ## Development
 
-You need [Nix](https://nixos.org/download/) with flakes, and Docker or Podman.
-`nix develop` opens a shell with every other tool.
+You need [Nix](https://nixos.org/download/) with flakes. `nix develop` opens a shell with
+every other tool.
 
 The flake builds the Rust core, which holds the device's logic and runs on any computer,
-the firmware around it, the bridge with its container images, and the web pages:
+the firmware around it, the bridge with its container images, the web pages and the
+[tools](tools/README.md):
 
 ```sh
 nix flake check                        # every test, types, clippy, formatting, the contracts
 nix fmt                                # format and lint
-nix run .#generate                     # rewrite the contracts in docs/ and the pages' API clients
+nix run .#generate                     # rewrite the contracts in docs/, the icons and the pages' API clients
 nix run .#bridge                       # run the bridge from source
 cargo nextest run                      # only the core's tests
 pnpm --dir web test                    # only the pages' unit tests
@@ -23,9 +24,6 @@ pnpm --dir web test                    # only the pages' unit tests
 
 A check also runs alone, such as `nix build .#checks.x86_64-linux.bridge-tests`. The one
 that runs the container images, `containers`, starts virtual machines and needs KVM.
-
-The developer tools run in containers: `make tools-check` checks them, and the
-[tools guide](tools/README.md) lists their commands.
 
 ### Firmware
 
@@ -48,10 +46,28 @@ air, or to flash a board that keeps updating, [sign it](docs/ota.md#custom-image
 To see where the flash goes, `nix run nixpkgs#bloaty -- -d sections,symbols
 target/xtensa-esp32-espidf/release/streamline-firmware` lists the largest symbols.
 
+### Firmware tests
+
+`crates/streamline-firmware/tests` tests a whole device through its API. `nix flake check`
+runs the tests in Espressif's emulator, with a new device for each one. While you work on one:
+
+```sh
+nix run .#test-firmware -- -k update   # the tests whose names have "update"
+nix run .#test-firmware -- --device    # test the device that .env names
+```
+
+With `--device`, only the tests of the API run. They change nothing that lasts, so the
+device can stay in use. Those that erase or restart a device skip.
+
+A failed test shows the last output of the serial port, and names the directory with the
+whole serial log. The flash of the device is in the directory of its first boot. After a
+crash, its `coredump` partition holds a dump that decodes as
+[one of a real device](docs/diagnostics.md#crash-dumps). `nix build .#test-images` has the
+ELF file of each image.
+
 ### Serial port
 
-Your user needs the serial device's group, usually `dialout`. The device smoke
-(`make tools-smoke-device`) reads the port too, from the default development shell.
+Your user needs the serial device's group, usually `dialout`.
 
 espflash selects the port. When exactly one USB serial adapter is
 attached and espflash recognizes it (CP210x, CH340) or remembers it, espflash
@@ -67,8 +83,7 @@ A device on the network needs no serial port to be read: it serves its log at
 
 `flake.lock` pins the shell. To load it on entering the checkout with direnv,
 run `echo 'use flake' > .envrc && direnv allow` once; git ignores `.envrc` and
-`.direnv/`. The container runtime is the system's: on NixOS, enable
-`virtualisation.docker.enable` or `virtualisation.podman.enable`.
+`.direnv/`.
 
 ### Web pages
 
@@ -97,23 +112,12 @@ After changing `pnpm-lock.yaml`, for example with `pnpm update`, set the hash in
 `nix/pnpm-workspace.nix` as the comment there says. `@playwright/test` stays at the
 version of the flake's `playwright-driver`, whose browser it drives.
 
-### CI image cache
-
-GitHub-hosted build jobs use Google's `mirror.gcr.io` cache for Docker Hub
-images through the [runner setup action](.github/actions/docker-mirror/action.yml).
-The action clears the runner's default Docker Hub login so the public cache
-accepts anonymous pulls. Other registry credentials are unaffected.
-Docker keeps the image references and digest checks and falls back to Docker Hub
-on cache misses. The cache reduces shared-runner pull-limit failures; it does
-not guarantee availability for every image. Local Docker configuration is unchanged.
-
 ## Pull requests
 
 - Branch from `mainline`; do not push to it directly.
 - Use [Conventional Commits](https://www.conventionalcommits.org)
   (`feat:`, `fix:`, `ci:`, `docs:`, `refactor:`, …).
-- `nix flake check` must pass, and `make tools-check` after a change to the tools. CI
-  runs both.
+- `nix flake check` must pass. The Check workflow runs it too.
 - Follow the component contract in [AGENTS.md](AGENTS.md). It binds humans
   and AI agents alike.
 

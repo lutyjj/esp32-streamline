@@ -25,10 +25,10 @@ dependencies = [
 streamline-bridge = "streamline_bridge.server:main"
 
 [tool.ruff]
-line-length = 120
+extend = "../ruff.toml"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM", "T20", "T10", "G", "LOG", "RUF", "C4", "PIE", "RET", "ISC", "TC"]
+extend-select = ["TC"]
 
 # FastAPI reads the annotations of a route when it registers it, and Pydantic those of a
 # model when it defines it.

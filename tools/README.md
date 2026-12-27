@@ -1,87 +1,19 @@
 # Tools
 
-Host-side developer utilities, packaged as one project (`streamline-tools`).
-Nothing here ships to users or runs on the device. One `pyproject.toml`, one
-`Dockerfile`, and one `Makefile` with the standard verbs (`lint`, `test`, `image`)
-plus run targets. `nix fmt` formats it.
+Programs for developers of this repository. Nothing here ships to users or runs on the
+device.
 
-## Layout
+```sh
+nix shell .#tools --command streamline-analyze --reference song.flac --capture capture.wav
+```
 
-- `src/streamline_tools/device/`: the library for driving one StreamLine
-  device, real or emulated. One module per concern: `flash_image` prepares
-  merged images for QEMU, `capture` reads serial output to a boot marker,
-  `boot_log` judges a captured transcript, `api` talks to the device HTTP
-  surface, `emulator` ends a wait on an emulated device once QEMU exits,
-  `qemu_relay` feeds QEMU's output to pytest-embedded, `checks` is the
-  shared result model.
-- `src/streamline_tools/smoke.py`: the `streamline-smoke` CLI over that
-  library.
-- `smoke/`: the device test suite (pytest + pytest-embedded) over the same
-  library.
-- `src/streamline_tools/analysis/`: the capture-versus-reference analyzer.
-  One module per concern: `signal` is the shared stereo-frame type, `decode`
-  reads files into frames, `align` recovers the lag, `transform` scores channel
-  mappings, `measure` reports level and spectral stats, and `report` renders
-  those typed results behind the `streamline-analyze` CLI.
+- `streamline-analyze` compares a [recording of the stream](../docs/recordings.md) with the
+  original audio. It finds the offset between them, then reports levels, the balance and
+  mapping of the channels, and the difference in frequency response. A reference is any
+  file that FFmpeg reads.
+- `streamline-pcm-source` streams the firmware's conformance frames
+  (`docs/pcm-frame-vectors.json`) to a bridge in real time and connects again when the
+  bridge drops it. The demo bridge and the test of the container images run it as their
+  source.
 
-## Commands
-
-- `streamline-analyze` (`make tools-analyze REF=ref.flac CAP=capture.wav`)
-  compares a captured stream against its reference audio and reports offset,
-  drift, and quality metrics.
-- `make tools-pcap CAP=capture.pcap` runs Wireshark's TCP analysis in the
-  tools container. See [network captures](../docs/diagnostics.md#network-captures)
-  for capture placement and interpretation.
-- `make tools-icons` renders the Home Assistant app's PNG icons from the
-  [icon's one drawing](../docs/icon.md).
-- `streamline-pcm-source`: streams the firmware's conformance frames
-  (`docs/pcm-frame-vectors.json`) to a bridge in real time and reconnects
-  when the bridge drops it. Stdlib-only, so the flake's demo bridge and image
-  tests run it with the system `python3` as their source.
-- `streamline-smoke`: serial boot sanity for the USB-connected board:
-  `make tools-smoke-device` resets it and verifies the boot transcript
-  through Wi-Fi mode resolution on the host `python3`, then runs the device
-  suite below against the board. Pass `--json` for a machine-readable report.
-
-## Device test suite
-
-The tests in `smoke/` see the device through its API, so the same tests run
-on both targets: `make tools-smoke-qemu` boots the QEMU image variant
-per test; `make tools-smoke-device` runs
-the suite against the real board's URL after the serial check. Tests that
-need a fresh flash image, serial boot expectations, or destructive lifecycle
-transitions (commissioning persistence, key gating, factory reset, the OTA
-slot switch) carry the `emulated` marker and skip on hardware with a reason.
-With `STREAMLINE_SMOKE_BRIDGE` set in `.env` to a bridge's `host:port`, the
-discovery test also requires the board to find that bridge on its network.
-
-QEMU emulates no Wi-Fi PHY or audio, and a warm restart is out of contract
-(the emulated NIC survives a soft reset), so each emulated boot is one QEMU
-process over the persistent flash file; Wi-Fi, I2S capture, and the codec
-remain hardware-only surfaces.
-
-Add a tool as a module in `src/streamline_tools/` with a console entry point in
-`pyproject.toml` and, if it needs one, a run target in the Makefile.
-
-### Debug a failed emulated run
-
-Boots and OTA assertions run once; a failed boot fails the test. When QEMU
-exits, as it does after a guest panic, a test that waits on its serial output
-or API fails within seconds and quotes QEMU's last output. A wait for an
-expected restart fails the same way when the guest panicked instead. The
-runner retains flash and eFuse files in `tools/.smoke-qemu/pytest/` and serial
-logs in `tools/.smoke-qemu/serial/`. The next run replaces the pytest
-directory, so copy a failed run before running again.
-
-CI uploads this state as `qemu-failure-<commit>-<attempt>` when the smoke job
-fails, with the images of the run and their ELF files in `images/`. The artifact
-expires after three days. `nix build .#test-images` builds the images of a local run.
-
-For a guest panic, extract the core dump from the flash image's `coredump`
-partition, defined in `crates/streamline-firmware/partitions.csv`, and decode it as
-[a dump of a device](../docs/diagnostics.md#crash-dumps). Match the ELF file to the crashed
-image, including its variant: the panic's ELF digest identifies it.
-
-These artifacts contain synthetic emulated-device state. Hardware credentials
-and captures remain local; `make tools-smoke-device` does not use this output
-directory.
+A new tool is a module in `src/streamline_tools` with an entry point in `pyproject.toml`.

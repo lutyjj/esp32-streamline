@@ -1,22 +1,7 @@
 # Updates grouped by the proof each needs; docs/architecture.md#components owns
-# the grouping and its tradeoffs. Version updates for uv and Cargo also refresh
-# transitive dependencies, so routine updates carry most advisory fixes. Pins
-# stay immutable: actions by commit SHA and images by digest.
+# the grouping and its tradeoffs. A routine Cargo update also refreshes transitive
+# dependencies, so it carries most advisory fixes. Actions are pinned by commit SHA.
 version: 2
-
-multi-ecosystem-groups:
-  host:
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: build
-      include: scope
-  firmware:
-    schedule:
-      interval: monthly
-    commit-message:
-      prefix: build
-      include: scope
 
 updates:
   - package-ecosystem: github-actions
@@ -33,29 +18,23 @@ updates:
 
   - package-ecosystem: cargo
     directory: /
-    patterns:
-      - "*"
+    schedule:
+      interval: monthly
     allow:
       - dependency-type: all
-    multi-ecosystem-group: firmware
-
-  - package-ecosystem: uv
-    directory: /tools
-    patterns:
-      - "*"
-    allow:
-      - dependency-type: all
-    multi-ecosystem-group: host
+    groups:
+      cargo:
+        applies-to: version-updates
+        patterns:
+          - "*"
 
   # The flake's inputs in flake.lock.
   - package-ecosystem: nix
     directory: /
-    patterns:
-      - "*"
-    multi-ecosystem-group: host
-
-  - package-ecosystem: docker
-    directory: /tools
-    patterns:
-      - "*"
-    multi-ecosystem-group: host
+    schedule:
+      interval: weekly
+    groups:
+      nix:
+        applies-to: version-updates
+        patterns:
+          - "*"

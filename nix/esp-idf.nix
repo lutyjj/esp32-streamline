@@ -6,10 +6,14 @@
   fetchurl,
   fetchzip,
   autoPatchelfHook,
+  SDL2,
   cmake,
   esptool,
+  libgcrypt,
+  libslirp,
   libxml2_13,
   ninja,
+  pixman,
   python3,
   zlib,
 }:
@@ -51,7 +55,11 @@ let
       };
       nativeBuildInputs = [ autoPatchelfHook ];
       buildInputs = [
+        SDL2
+        libgcrypt
+        libslirp
         libxml2_13
+        pixman
         stdenv.cc.cc.lib
         zlib
       ];
@@ -126,6 +134,8 @@ stdenv.mkDerivation {
   passthru = rec {
     # Reads the headers for the Rust bindings.
     libclang = espressifTool "esp-clang-libs";
+    # Emulates the device.
+    qemu = espressifTool "qemu-xtensa";
     # Runs ESP-IDF's scripts, and has esptool and espsecure.
     python = python3.withPackages (packages: [
       (packages.toPythonModule esptool)

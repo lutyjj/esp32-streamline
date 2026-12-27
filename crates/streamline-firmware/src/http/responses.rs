@@ -7,7 +7,8 @@ use esp_idf_svc::http::server::EspHttpConnection;
 use serde::Serialize;
 use streamline_core::{api, buffered_writer::BufferedWriter, mutation::MutationError};
 
-use super::{ApiState, Request};
+use super::Request;
+use crate::device::Device;
 
 /// What a write that succeeded answers.
 pub(crate) enum Answer {
@@ -38,19 +39,19 @@ impl Answer {
 #[inline(never)]
 pub(super) fn write_response(
     request: Request<'_, '_>,
-    state: &ApiState,
+    device: &Device,
     outcome: Result<Answer, MutationError>,
 ) -> Result<()> {
     let restarts = match &outcome {
         Ok(Answer::Restarting) => true,
         // A staged value waits for commissioning.
-        Ok(Answer::AppliesAtBoot) => state.mode.config_write().restart_applies(),
+        Ok(Answer::AppliesAtBoot) => device.mode.config_write().restart_applies(),
         _ => false,
     };
     if restarts {
         // Before the response, so a disconnected client cannot cancel a
         // committed configuration change.
-        state.restart.request();
+        device.restart.request();
         return json_response(request, 200, &api::Ack::rebooting());
     }
     match outcome {

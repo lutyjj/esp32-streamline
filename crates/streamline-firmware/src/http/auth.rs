@@ -1,11 +1,13 @@
-//! Digest authorization for mutating HTTP requests.
+//! Digest authorization of HTTP requests.
+
+use std::sync::Mutex;
 
 use streamline_core::{
     api::{Endpoint, HttpMethod},
-    auth::Verdict,
+    auth::{DigestAuthenticator, Verdict},
 };
 
-use super::{ApiState, Request};
+use super::Request;
 use crate::random::EspRandom;
 
 /// Authorize a request against the configured admin key, RFC 7616 digest.
@@ -17,44 +19,27 @@ use crate::random::EspRandom;
 /// header is set by script, not by ambient browser credentials, so the API
 /// stays CSRF-safe: a cross-origin request triggers a CORS preflight this
 /// server never approves.
-pub(super) fn authorized_for(
+pub(super) fn authorize(
     request: &Request<'_, '_>,
-    state: &ApiState,
     endpoint: Endpoint,
+    admin_key: &str,
+    authenticator: &Mutex<DigestAuthenticator>,
 ) -> Result<(), String> {
-    if !endpoint.auth {
-        return Ok(());
-    }
-    let secret = match state.config.lock() {
-        Ok(config) => config.admin_key.clone(),
-        Err(_) => return Err(challenge(state, false)),
-    };
     let method = match endpoint.method {
         HttpMethod::Get => "GET",
         HttpMethod::Post => "POST",
     };
-    let verdict = match state.auth.lock() {
-        Ok(mut auth) => auth.authorize(
-            &secret,
-            method,
-            request.uri(),
-            request.header("Authorization"),
-            now_ms(),
-        ),
-        Err(_) => Verdict::Denied { stale: false },
-    };
+    let mut authenticator = authenticator.lock().expect("authenticator lock poisoned");
+    let verdict = authenticator.authorize(
+        admin_key,
+        method,
+        request.uri(),
+        request.header("Authorization"),
+        now_ms(),
+    );
     match verdict {
         Verdict::Authorized => Ok(()),
-        Verdict::Denied { stale } => Err(challenge(state, stale)),
-    }
-}
-
-fn challenge(state: &ApiState, stale: bool) -> String {
-    match state.auth.lock() {
-        Ok(mut auth) => auth.challenge(&mut EspRandom, now_ms(), stale),
-        // A poisoned authenticator cannot mint a verifiable nonce; keep the
-        // 401 well-formed so clients still see a digest surface.
-        Err(_) => format!("Digest realm=\"{}\"", streamline_core::auth::REALM),
+        Verdict::Denied { stale } => Err(authenticator.challenge(&mut EspRandom, now_ms(), stale)),
     }
 }
 

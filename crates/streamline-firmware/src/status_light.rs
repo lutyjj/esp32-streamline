@@ -6,7 +6,7 @@ use anyhow::Result;
 use esp_idf_svc::hal::gpio::{Output, PinDriver};
 use streamline_core::board::{Board, Led};
 
-use crate::{http::ApiState, pins};
+use crate::{device::Device, pins};
 
 /// The LEDs of a board, each bound to its GPIO for the process lifetime, so no
 /// runtime path shares a pin.
@@ -25,9 +25,9 @@ impl StatusLight {
 
     /// Set every LED to what its role shows at `now`. The role comes from the live
     /// configuration, so a change through the API applies without a reboot.
-    pub fn render(&mut self, state: &ApiState, now: Duration) {
-        let status = state.indicator();
-        let config = state.lock_config();
+    pub fn render(&mut self, device: &Device, now: Duration) {
+        let status = device.indicator();
+        let config = device.lock_config();
         for (led, output) in &mut self.0 {
             let lit = config
                 .led_role(led)

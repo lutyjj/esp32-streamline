@@ -17,6 +17,7 @@ mod download;
 mod http;
 mod i2s;
 mod logs;
+mod main_loop;
 mod mdns;
 mod nvs;
 #[cfg(feature = "qemu")]
@@ -46,7 +47,6 @@ use esp_idf_svc::{
     nvs::EspDefaultNvsPartition,
 };
 use streamline_core::{
-    auth::DigestAuthenticator,
     board::{self, Board},
     boot_health, identity,
     mode::Mode,
@@ -57,8 +57,9 @@ use streamline_core::{
 };
 
 use crate::{
-    buttons::Buttons, captive_portal::DnsResponder, device::Device, http::ApiState, mdns::Mdns,
-    nvs::ConfigStore, random::EspRandom, status_light::StatusLight, supervisor::Supervisor,
+    buttons::Buttons, captive_portal::DnsResponder, device::Device, main_loop::MainLoop,
+    mdns::Mdns, nvs::ConfigStore, random::EspRandom, status_light::StatusLight,
+    supervisor::Supervisor,
 };
 
 fn main() {
@@ -66,7 +67,7 @@ fn main() {
     // with the server still running instead of tearing it down.
     let mut listener = None;
     match boot(&mut listener) {
-        Ok(device) => device.run(),
+        Ok(main_loop) => main_loop.run(),
         Err(error) => {
             log::error!("firmware startup failed: {error:#}");
             reset::restart()
@@ -77,7 +78,7 @@ fn main() {
 /// Never inlined: its variables would stay on the main task's stack, which the
 /// button actions need after the boot.
 #[inline(never)]
-fn boot(listener: &mut Option<http::Listener>) -> Result<Device> {
+fn boot(listener: &mut Option<http::Listener>) -> Result<MainLoop> {
     // Required by esp-idf-sys to link runtime patches on an ESP-IDF target.
     esp_idf_svc::sys::link_patches();
     // Before anything else logs: this both starts the capture and rescues the
@@ -97,21 +98,21 @@ fn boot(listener: &mut Option<http::Listener>) -> Result<Device> {
         &*listener.insert(http::bind().map_err(|error| management_startup_error(&store, error))?);
     log::info!("management listener initialized");
 
-    let device = start_device(store, board_catalog, stored)?;
-    let state = &device.state;
+    let main_loop = start_device(store, board_catalog, stored)?;
+    let device = &main_loop.device;
     boot_health::start(
-        state.mode,
-        || http::start(listener, Arc::clone(state)),
+        device.mode,
+        || http::start(listener, Arc::clone(device)),
         http::probe,
         ota::mark_current_valid,
     )
-    .map_err(|error| management_startup_error(&state.lock_store(), error))?;
+    .map_err(|error| management_startup_error(&device.lock_store(), error))?;
     log::info!(
         "main task stack minimum free: {} bytes",
         task::lowest_free_stack()
     );
     log::info!("console ready");
-    Ok(device)
+    Ok(main_loop)
 }
 
 /// Never inlined: its variables take a third of the main task's stack, which
@@ -121,7 +122,7 @@ fn start_device(
     store: ConfigStore,
     board_catalog: Vec<Board>,
     stored: ResolvedState,
-) -> Result<Device> {
+) -> Result<MainLoop> {
     let ResolvedState {
         board,
         config,
@@ -167,29 +168,28 @@ fn start_device(
         Buttons::default()
     });
 
-    let state = Arc::new(ApiState {
+    let device = Arc::new(Device {
         control: Mutex::new(()),
         restart: Restart::default(),
         mode,
         hostname: identity::local_hostname(&mdns_hostname),
-        config: Arc::new(Mutex::new(started.config)),
-        audio_profiles: Arc::new(Mutex::new(audio_profiles)),
-        board_catalog: Arc::new(board_catalog),
-        board: Arc::new(board),
+        config: Mutex::new(started.config),
+        audio_profiles: Mutex::new(audio_profiles),
+        board_catalog,
+        board,
         ota: Arc::new(OtaProgress::new(ota::last_install_result(&store))),
         store: Arc::new(Mutex::new(store)),
         stream: started.audio.stream,
         key_verifier: started.key_verifier,
         codec: started.audio.codec,
-        analog_passthrough: Arc::new(Mutex::new(started.audio.analog_passthrough)),
+        analog_passthrough: Mutex::new(started.audio.analog_passthrough),
         mdns,
         health: started.health,
         setup_network,
         setup_address: started.setup_address,
-        auth: Mutex::new(DigestAuthenticator::default()),
     });
-    Ok(Device {
-        state,
+    Ok(MainLoop {
+        device,
         buttons,
         status_light,
         supervisor: Supervisor::new(started.link),
@@ -199,14 +199,14 @@ fn start_device(
 }
 
 /// What only a device on its home network needs: the time, and its name there.
-fn start_network_services(hostname: &str, device_name: &str) -> Option<Arc<Mutex<Mdns>>> {
+fn start_network_services(hostname: &str, device_name: &str) -> Option<Mutex<Mdns>> {
     if let Err(error) = time::start() {
         log::warn!("SNTP initialization failed: {error:#}");
     }
     Mdns::start(hostname, device_name)
         .inspect_err(|error| log::warn!("mDNS start failed: {error:#}"))
         .ok()
-        .map(|mdns| Arc::new(Mutex::new(mdns)))
+        .map(Mutex::new)
 }
 
 fn start_captive_portal(address: Ipv4Addr) -> Option<DnsResponder> {

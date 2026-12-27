@@ -6,14 +6,14 @@ use streamline_core::{
 };
 
 use super::super::{
-    ApiState, Request,
+    Request,
     requests::form,
     responses::{Answer, json_response},
-    writes::{persist_configuration, update_configuration, validate_configuration},
 };
+use crate::device::Device;
 
-pub(super) fn get_settings(request: Request<'_, '_>, state: &ApiState) -> Result<()> {
-    let config = state.lock_config();
+pub(super) fn get_settings(request: Request<'_, '_>, device: &Device) -> Result<()> {
+    let config = device.lock_config().clone();
     json_response(
         request,
         200,
@@ -42,7 +42,7 @@ pub(super) fn get_settings(request: Request<'_, '_>, state: &ApiState) -> Result
             input_gain: config.audio.input_gain,
             adc_attenuation_db: config.audio.adc_attenuation_db,
             analog_passthrough_enabled: config.analog_passthrough_enabled,
-            led_roles: state
+            led_roles: device
                 .board
                 .leds
                 .iter()
@@ -51,7 +51,7 @@ pub(super) fn get_settings(request: Request<'_, '_>, state: &ApiState) -> Result
                     role: config.led_role(led),
                 })
                 .collect(),
-            button_actions: state
+            button_actions: device
                 .board
                 .buttons
                 .iter()
@@ -71,10 +71,10 @@ pub(super) fn get_settings(request: Request<'_, '_>, state: &ApiState) -> Result
 /// save and a Wi-Fi save cannot smuggle in half-typed target edits.
 pub(super) fn set_wifi(
     request: &mut Request<'_, '_>,
-    state: &ApiState,
+    device: &Device,
 ) -> Result<Answer, MutationError> {
     let form: api::WifiSettingsRequest = form(request)?;
-    let current = state.lock_config().clone();
+    let current = device.lock_config().clone();
     // Commissioning may set the initial stream target in the same write,
     // because the device reboots onto the home network right after and the two
     // cannot be posted separately. Absent target fields are preserved, so a
@@ -88,11 +88,12 @@ pub(super) fn set_wifi(
         form.target_port,
     )?;
     // Validate and confirm before saving, so a rejected write changes nothing.
-    validate_configuration(state, &next)?;
-    boot_health::confirm_before_commissioning(state.mode, crate::ota::mark_current_valid).map_err(
-        |error| MutationError::Persistence(format!("firmware confirmation failed: {error:#}")),
-    )?;
-    persist_configuration(state, next)?;
+    device.validate_configuration(&next)?;
+    boot_health::confirm_before_commissioning(device.mode, crate::ota::mark_current_valid)
+        .map_err(|error| {
+            MutationError::Persistence(format!("firmware confirmation failed: {error:#}"))
+        })?;
+    device.persist_configuration(next)?;
     Ok(Answer::Restarting)
 }
 
@@ -102,10 +103,10 @@ pub(super) fn set_wifi(
 /// its target when it spawns.
 pub(super) fn set_target(
     request: &mut Request<'_, '_>,
-    state: &ApiState,
+    device: &Device,
 ) -> Result<Answer, MutationError> {
     let form: api::TargetSettingsRequest = form(request)?;
-    update_configuration(state, |next| {
+    device.update_configuration(|next| {
         next.update_target(Some(form.target_host), form.target_port);
         Ok(Answer::AppliesAtBoot)
     })
@@ -115,15 +116,10 @@ pub(super) fn set_target(
 /// applies immediately; no reboot is needed. Blank clears the name.
 pub(super) fn set_name(
     request: &mut Request<'_, '_>,
-    state: &ApiState,
+    device: &Device,
 ) -> Result<Answer, MutationError> {
     let form: api::NameSettingsRequest = form(request)?;
-    let name = form.name.trim();
-    update_configuration(state, |next| {
-        name.clone_into(&mut next.device_name);
-        Ok(())
-    })?;
-    refresh_mdns_name(state, name);
+    device.set_name(form.name.trim())?;
     Ok(Answer::Applied)
 }
 
@@ -133,11 +129,13 @@ pub(super) fn set_name(
 /// uncommissioned device refuses instead.
 pub(super) fn set_admin_key(
     request: &mut Request<'_, '_>,
-    state: &ApiState,
+    device: &Device,
 ) -> Result<Answer, MutationError> {
     let form: api::AdminKeySettingsRequest = form(request)?;
-    state.mode.require_commissioned("replacing the admin key")?;
-    update_configuration(state, |next| {
+    device
+        .mode
+        .require_commissioned("replacing the admin key")?;
+    device.update_configuration(|next| {
         next.admin_key = form.admin_key;
         Ok(Answer::Applied)
     })
@@ -145,7 +143,7 @@ pub(super) fn set_admin_key(
 
 pub(super) fn set_firmware(
     request: &mut Request<'_, '_>,
-    state: &ApiState,
+    device: &Device,
 ) -> Result<Answer, MutationError> {
     let form: api::FirmwareSettingsRequest = form(request)?;
     let auto_update_schedule = match form.auto_update_schedule {
@@ -153,21 +151,8 @@ pub(super) fn set_firmware(
         api::AutoUpdateScheduleRequest::Daily => AutoUpdateSchedule::Daily,
         api::AutoUpdateScheduleRequest::Weekly => AutoUpdateSchedule::Weekly,
     };
-    update_configuration(state, |next| {
+    device.update_configuration(|next| {
         next.auto_update_schedule = auto_update_schedule;
         Ok(Answer::Applied)
     })
-}
-
-fn refresh_mdns_name(state: &ApiState, display_name: &str) {
-    let Some(mdns) = &state.mdns else {
-        return;
-    };
-    if let Err(error) = mdns
-        .lock()
-        .expect("mDNS lock poisoned")
-        .set_instance_name(display_name)
-    {
-        log::warn!("could not refresh mDNS instance name: {error:#}");
-    }
 }

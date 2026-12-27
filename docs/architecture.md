@@ -81,7 +81,7 @@ these pins together with `nix flake check`; network, TLS, and audio changes also
 Two crates separate portable application logic from ESP-IDF:
 
 - `streamline-core` defines validated models and policies. It compiles and tests on the host.
-- `streamline-firmware` is the device program. Its modules are thin adapters that own ESP-IDF, hardware, sockets, flash, NVS, and device HTTP bindings. `runtime.rs` wires the capture and network tasks. `startup.rs` selects setup, recovery, or provisioned mode once at boot. `main.rs` is the composition root: it starts the modules in order and gives each its dependencies, and `device.rs` runs the main loop.
+- `streamline-firmware` is the device program. Its modules are thin adapters that own ESP-IDF, hardware, sockets, flash, NVS, and device HTTP bindings. `runtime.rs` wires the capture and network tasks. `startup.rs` selects setup, recovery, or provisioned mode once at boot. `main.rs` is the composition root: it starts the modules in order and gives each its dependencies. `device.rs` holds the state that the API, the buttons, the status light, and the supervisor share, with the operations that change it. `main_loop.rs` runs the work that repeats after the boot.
 
 The core may define narrow traits that adapters implement, and it does not depend on ESP-IDF. Hardware observations enter the core as data, and core decisions return as typed values.
 

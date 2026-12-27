@@ -4,16 +4,16 @@ use anyhow::Result;
 use streamline_core::api;
 
 use super::super::{
-    ApiState, Request,
+    Request,
     responses::{json_response, unavailable},
 };
-use crate::logs;
+use crate::{device::Device, logs};
 
 /// Behind the admin key: log lines name the joined network, the bridge, and the
 /// addresses the device talks to. Reads that stay open elsewhere in this API
 /// return facts chosen for publication; this one returns whatever the firmware
 /// said.
-pub(super) fn get_logs(request: Request<'_, '_>, _: &ApiState) -> Result<()> {
+pub(super) fn get_logs(request: Request<'_, '_>, _: &Device) -> Result<()> {
     // Copy under the capture lock, serialize after it: the response goes out
     // over a socket, and holding the lock for that would block every task that
     // logs.

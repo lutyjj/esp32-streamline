@@ -3,7 +3,7 @@
 //! Each function has the name of its operation in the contract.
 
 mod analog_passthrough;
-pub(crate) mod audio;
+mod audio;
 mod board;
 mod bridges;
 mod buttons;
@@ -14,7 +14,7 @@ mod ota;
 mod settings;
 mod status;
 mod stream;
-pub(crate) mod system;
+mod system;
 mod transport;
 
 use anyhow::Result;
@@ -23,14 +23,15 @@ use streamline_core::{
     mutation::MutationError,
 };
 
-use super::{ApiState, Request, responses::Answer};
+use super::{Request, responses::Answer};
+use crate::device::Device;
 
 #[derive(Clone, Copy)]
 pub(super) enum Handler {
     /// Sends its own response.
-    Read(fn(Request<'_, '_>, &ApiState) -> Result<()>),
+    Read(fn(Request<'_, '_>, &Device) -> Result<()>),
     /// Changes the device. The router sends the answer or the refusal.
-    Write(fn(&mut Request<'_, '_>, &ApiState) -> Result<Answer, MutationError>),
+    Write(fn(&mut Request<'_, '_>, &Device) -> Result<Answer, MutationError>),
 }
 
 use Handler::{Read, Write};

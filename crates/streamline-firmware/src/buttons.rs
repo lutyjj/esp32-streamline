@@ -17,10 +17,7 @@ use streamline_core::{
     config::AudioSettings,
 };
 
-use crate::{
-    http::{self, ApiState},
-    pins,
-};
+use crate::{device::Device, pins};
 
 /// The buttons of a board, each bound to its GPIO for the process lifetime, so
 /// no runtime path shares a pin.
@@ -52,20 +49,20 @@ impl Buttons {
 
     /// Run the action of every pressed button. While an API request holds the
     /// control lock, the press waits for a later poll.
-    pub fn poll(&mut self, state: &ApiState) {
+    pub fn poll(&mut self, device: &Device) {
         for polled in &mut self.0 {
             let pressed = polled.input.is_low() == polled.button.active_low;
             if !polled.detector.update(pressed) {
                 continue;
             }
-            let Some(_control) = state.try_lock_control() else {
+            let Some(_control) = device.try_lock_control() else {
                 continue;
             };
             polled.detector.handled();
-            let action = state.lock_config().button_action(&polled.button);
+            let action = device.lock_config().button_action(&polled.button);
             log::info!("button '{}' pressed: {}", polled.button.id, action.as_str());
-            if !state.restart.is_pending() {
-                execute(state, action);
+            if !device.restart.is_pending() {
+                execute(device, action);
             }
         }
     }
@@ -108,16 +105,16 @@ fn button_pull(gpio: u8, active_low: bool) -> Pull {
     }
 }
 
-fn execute(state: &ApiState, action: ButtonAction) {
+fn execute(device: &Device, action: ButtonAction) {
     if matches!(action, ButtonAction::Restart | ButtonAction::FactoryReset)
-        && let Err(error) = state.ota.require_idle()
+        && let Err(error) = device.ota.require_idle()
     {
         log::warn!("{} ignored: {error}", action.as_str());
         return;
     }
     match action {
         ButtonAction::None => {}
-        ButtonAction::ToggleStream => match &state.stream {
+        ButtonAction::ToggleStream => match &device.stream {
             Some(stream) => {
                 let enabled = !stream.streaming_enabled();
                 stream.set_streaming_enabled(enabled);
@@ -125,24 +122,24 @@ fn execute(state: &ApiState, action: ButtonAction) {
             }
             None => log::warn!("toggle_stream ignored: audio capture is not running"),
         },
-        ButtonAction::CycleInput => change_audio(state, action, |board, audio| AudioSettings {
+        ButtonAction::CycleInput => change_audio(device, action, |board, audio| AudioSettings {
             input_line: button::next_input_line(board, audio.input_line),
             ..audio
         }),
-        ButtonAction::GainUp => change_audio(state, action, |board, audio| AudioSettings {
+        ButtonAction::GainUp => change_audio(device, action, |board, audio| AudioSettings {
             input_gain: button::stepped_gain(board, audio.input_gain, true),
             ..audio
         }),
-        ButtonAction::GainDown => change_audio(state, action, |board, audio| AudioSettings {
+        ButtonAction::GainDown => change_audio(device, action, |board, audio| AudioSettings {
             input_gain: button::stepped_gain(board, audio.input_gain, false),
             ..audio
         }),
-        ButtonAction::AttenuationUp => change_audio(state, action, |board, audio| AudioSettings {
+        ButtonAction::AttenuationUp => change_audio(device, action, |board, audio| AudioSettings {
             adc_attenuation_db: button::stepped_attenuation(board, audio.adc_attenuation_db, true),
             ..audio
         }),
         ButtonAction::AttenuationDown => {
-            change_audio(state, action, |board, audio| AudioSettings {
+            change_audio(device, action, |board, audio| AudioSettings {
                 adc_attenuation_db: button::stepped_attenuation(
                     board,
                     audio.adc_attenuation_db,
@@ -153,15 +150,15 @@ fn execute(state: &ApiState, action: ButtonAction) {
         }
         ButtonAction::Restart => {
             log::info!("restarting on button press");
-            state.restart.request();
+            device.restart.request();
         }
         ButtonAction::FactoryReset => {
-            if let Err(error) = http::erase_settings(state) {
+            if let Err(error) = device.erase_settings() {
                 log::error!("factory reset failed: {}", error.message());
                 return;
             }
             log::info!("settings erased on button press; rebooting into setup");
-            state.restart.request();
+            device.restart.request();
         }
     }
 }
@@ -171,18 +168,18 @@ fn execute(state: &ApiState, action: ButtonAction) {
 /// — a step already at its limit — writes nothing, so a held button at the
 /// end of a range cannot wear flash.
 fn change_audio(
-    state: &ApiState,
+    device: &Device,
     action: ButtonAction,
     next: impl FnOnce(&Board, AudioSettings) -> AudioSettings,
 ) {
-    let current = state.lock_config().audio;
-    let audio = next(state.board.as_ref(), current);
+    let current = device.lock_config().audio;
+    let audio = next(&device.board, current);
     if audio == current {
         log::info!("{}: already at the limit", action.as_str());
         return;
     }
-    match http::apply_audio(state, audio) {
-        Ok(_) => log::info!(
+    match device.apply_custom_audio(audio) {
+        Ok(()) => log::info!(
             "{}: audio now line {} gain {} attenuation {} dB",
             action.as_str(),
             audio.input_line,

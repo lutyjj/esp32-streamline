@@ -23,7 +23,7 @@ use crate::{
 #[derive(Default)]
 pub struct Audio {
     pub stream: Option<Arc<StreamStatus>>,
-    pub codec: Option<Arc<Mutex<DeviceCodec<'static>>>>,
+    pub codec: Option<Mutex<DeviceCodec<'static>>>,
     pub analog_passthrough: AnalogPassthroughState,
 }
 
@@ -74,7 +74,7 @@ pub fn start(
     };
     let audio = Audio {
         stream,
-        codec: Some(Arc::new(Mutex::new(codec))),
+        codec: Some(Mutex::new(codec)),
         analog_passthrough,
     };
     (audio, result)
@@ -89,7 +89,7 @@ pub fn start_local_output(i2c0: I2C0<'static>, board: &Board, config: &RuntimeCo
     match start_codec(i2c0, AudioPins::new(board.pins).i2c, board, config) {
         Ok((codec, analog_passthrough)) => Audio {
             stream: None,
-            codec: Some(Arc::new(Mutex::new(codec))),
+            codec: Some(Mutex::new(codec)),
             analog_passthrough,
         },
         Err(error) => {

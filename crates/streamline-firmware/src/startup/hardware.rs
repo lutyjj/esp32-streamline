@@ -1,8 +1,6 @@
 //! The board: joins the home network with the audio running, or opens the setup
 //! network.
 
-use std::sync::Arc;
-
 use anyhow::Result;
 use esp_idf_svc::{eventloop::EspSystemEventLoop, hal::peripherals::Peripherals};
 use streamline_core::{
@@ -98,9 +96,9 @@ pub fn start(
         mode,
         config,
         audio,
-        health: Arc::new(health),
+        health,
         setup_address,
-        key_verifier: Some(Arc::new(TlsKeyVerifier)),
+        key_verifier: Some(Box::new(TlsKeyVerifier)),
         station_events,
     })
 }

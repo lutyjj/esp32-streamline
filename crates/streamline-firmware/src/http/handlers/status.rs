@@ -13,10 +13,10 @@ use streamline_core::{
 };
 
 use super::super::{
-    ApiState, Request,
+    Request,
     responses::{body_writer, json_response},
 };
-use crate::{system, wifi};
+use crate::{device::Device, system, wifi};
 
 const PROMETHEUS_CONTENT_TYPE: &str = "text/plain; version=0.0.4; charset=utf-8";
 const FIRMWARE_VARIANT: FirmwareVariant = if cfg!(feature = "qemu") {
@@ -27,27 +27,27 @@ const FIRMWARE_VARIANT: FirmwareVariant = if cfg!(feature = "qemu") {
     FirmwareVariant::Standard
 };
 
-pub(super) fn get_status(request: Request<'_, '_>, state: &ApiState) -> Result<()> {
-    json_response(request, 200, &status(state))
+pub(super) fn get_status(request: Request<'_, '_>, device: &Device) -> Result<()> {
+    json_response(request, 200, &status(device))
 }
 
 /// A scriptable liveness probe: 200 when the startup checks found nothing
 /// blocking, 503 when they did. The same verdict rides `/api/status` under
 /// `health` for the console; this endpoint is the status code a monitor or
 /// `curl` can read without parsing JSON.
-pub(super) fn get_health(request: Request<'_, '_>, state: &ApiState) -> Result<()> {
-    let health = &state.health;
+pub(super) fn get_health(request: Request<'_, '_>, device: &Device) -> Result<()> {
+    let health = &device.health;
     let code = if health.status == Severity::Blocking {
         503
     } else {
         200
     };
-    json_response(request, code, health.as_ref())
+    json_response(request, code, health)
 }
 
-pub(super) fn get_metrics(request: Request<'_, '_>, state: &ApiState) -> Result<()> {
+pub(super) fn get_metrics(request: Request<'_, '_>, device: &Device) -> Result<()> {
     let mut writer = body_writer(request, 200, PROMETHEUS_CONTENT_TYPE)?;
-    metrics::render_prometheus_to(&mut FmtToIo(&mut writer), &status(state))
+    metrics::render_prometheus_to(&mut FmtToIo(&mut writer), &status(device))
         .map_err(|_| anyhow::anyhow!("prometheus exposition write failed"))?;
     std::io::Write::flush(&mut writer)?;
     Ok(())
@@ -66,34 +66,30 @@ impl<W: std::io::Write> core::fmt::Write for FmtToIo<'_, W> {
 
 /// What the device is and does now. Owns what it reads from the configuration,
 /// so no lock is held while a slow client takes the answer.
-fn status(state: &ApiState) -> StatusResponse<'_> {
-    let (last_fallback, last_ota) = match state.store.lock() {
-        Ok(store) => (store.last_fallback(), store.last_ota()),
-        Err(_) => (String::new(), String::new()),
+fn status(device: &Device) -> StatusResponse<'_> {
+    let (last_fallback, last_ota) = {
+        let store = device.lock_store();
+        (store.last_fallback(), store.last_ota())
     };
-    let config = state.lock_config();
-    let passthrough = state
-        .analog_passthrough
-        .lock()
-        .expect("analog passthrough lock poisoned")
-        .clone();
-    let stream = state.stream.as_deref();
-    let ota = state.ota.snapshot();
+    let config = device.lock_config();
+    let passthrough = device.lock_analog_passthrough().clone();
+    let stream = device.stream.as_deref();
+    let ota = device.ota.snapshot();
     let rollback = crate::ota::rollback_target();
     StatusResponse {
         firmware_version: env!("CARGO_PKG_VERSION"),
         firmware_variant: FIRMWARE_VARIANT,
         device_name: config.device_name.clone(),
-        mode: state.mode,
+        mode: device.mode,
         config_source: "nvs",
         web_server: true,
         configuration_writable: true,
         auth_required: !config.admin_key.is_empty(),
-        capabilities: CapabilitiesStatus::from_board(&state.board),
+        capabilities: CapabilitiesStatus::from_board(&device.board),
         wifi: WifiStatus {
-            hostname: &state.hostname,
+            hostname: &device.hostname,
             ssid: config.ssid.clone(),
-            status: if state.mode.setup_network_active() {
+            status: if device.mode.setup_network_active() {
                 "ap"
             } else {
                 "connected"
@@ -151,10 +147,10 @@ fn status(state: &ApiState) -> StatusResponse<'_> {
             running_slot: crate::ota::running_slot(),
         },
         indicator: IndicatorStatus {
-            available: config.shows_status_indicator(&state.board),
-            state: state.indicator(),
+            available: config.shows_status_indicator(&device.board),
+            state: device.indicator(),
         },
-        health: &state.health,
+        health: &device.health,
     }
 }
 

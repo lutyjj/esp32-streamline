@@ -4,13 +4,11 @@ mod auth;
 mod handlers;
 mod requests;
 mod responses;
-mod writes;
 
 use std::{
     ffi::{CStr, CString},
     io,
-    net::Ipv4Addr,
-    sync::{Arc, Mutex, MutexGuard, OnceLock},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use anyhow::{Context, Result, bail};
@@ -21,60 +19,26 @@ use esp_idf_svc::{
     sys::{self, esp, httpd_err_code_t, httpd_req_t},
 };
 use handlers::Handler;
-/// The flows that the buttons share with the API.
-pub(crate) use handlers::{audio::apply_audio, system::erase_settings};
 use streamline_core::{
-    analog_passthrough::AnalogPassthroughState,
     api::{self, Endpoint, HttpMethod},
-    board,
-    config::RuntimeConfig,
-    health::HealthReport,
-    indicator::{self, IndicatorState},
-    mode::Mode,
+    auth::DigestAuthenticator,
     mutation::MutationError,
-    profiles::AudioProfileCatalog,
-    setup_network::SetupNetwork,
-    stream::StreamStatus,
-    transport::KeyVerifier,
-    update::progress::OtaProgress,
 };
 
-use crate::{codec::DeviceCodec, download::Download, mdns::Mdns, nvs::ConfigStore};
+use crate::{device::Device, download::Download};
 
 // Stored gzipped (build.rs compresses them into OUT_DIR) and served with
 // `Content-Encoding: gzip`.
 const INDEX_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/index.html.gz"));
 const OPENAPI_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/openapi.json.gz"));
 
-pub struct ApiState {
-    /// Serializes complete control operations across HTTP and physical buttons.
-    pub control: Mutex<()>,
-    pub restart: streamline_core::restart::Restart,
-    pub mode: Mode,
-    pub hostname: String,
-    pub board_catalog: Arc<Vec<board::Board>>,
-    pub board: Arc<board::Board>,
-    pub config: Arc<Mutex<RuntimeConfig>>,
-    pub audio_profiles: Arc<Mutex<AudioProfileCatalog>>,
-    pub store: Arc<Mutex<ConfigStore>>,
-    pub stream: Option<Arc<StreamStatus>>,
-    pub key_verifier: Option<Arc<dyn KeyVerifier>>,
-    /// Live codec control for immediate audio and local-output changes. It also
-    /// stays available in network recovery when persisted local output is on.
-    pub codec: Option<Arc<Mutex<DeviceCodec<'static>>>>,
-    pub analog_passthrough: Arc<Mutex<AnalogPassthroughState>>,
-    pub mdns: Option<Arc<Mutex<Mdns>>>,
-    pub ota: Arc<OtaProgress>,
-    /// The startup health verdict, assembled once at boot (see [`streamline_core::health`]).
-    pub health: Arc<HealthReport>,
-    /// The setup network's credentials, loaded at boot (see
-    /// [`streamline_core::setup_network`]). Stable for the device's life; the API shows
-    /// them only in the factory-reset response.
-    pub setup_network: SetupNetwork,
-    /// The device's address on its own setup network, while that runs.
-    pub setup_address: Option<Ipv4Addr>,
+/// What every route serves.
+#[derive(Default)]
+struct Api {
+    /// Published once the device has started. Requests that come before wait.
+    device: OnceLock<Arc<Device>>,
     /// Digest-authentication nonce state (see [`streamline_core::auth`]).
-    pub auth: Mutex<streamline_core::auth::DigestAuthenticator>,
+    authenticator: Mutex<DigestAuthenticator>,
 }
 
 /// Read `endpoint` through the HTTP server, as a client does.
@@ -88,62 +52,6 @@ pub fn probe(endpoint: Endpoint) -> Result<()> {
         .and_then(|mut answer| Ok(io::copy(&mut answer, &mut io::sink())?))
         .with_context(|| format!("management probe {}", endpoint.path))?;
     Ok(())
-}
-
-/// Shared-state access for every handler, read and write alike.
-///
-/// The espidf target's panic strategy is `abort`, so a panic resets the device
-/// instead of unwinding and no lock is ever observed poisoned. These accessors
-/// therefore unwrap, and no path answers a 500 that only unwinding could
-/// produce.
-impl ApiState {
-    fn lock_control(&self) -> MutexGuard<'_, ()> {
-        self.control.lock().expect("control lock poisoned")
-    }
-
-    /// The control lock when no request holds it. The main loop never waits for
-    /// a request, which can take seconds to answer a slow client.
-    pub fn try_lock_control(&self) -> Option<MutexGuard<'_, ()>> {
-        self.control.try_lock().ok()
-    }
-
-    pub fn lock_config(&self) -> MutexGuard<'_, RuntimeConfig> {
-        self.config.lock().expect("configuration lock poisoned")
-    }
-
-    pub fn lock_store(&self) -> MutexGuard<'_, ConfigStore> {
-        self.store
-            .lock()
-            .expect("configuration store lock poisoned")
-    }
-
-    /// What the status light shows, and the status answer names.
-    pub fn indicator(&self) -> IndicatorState {
-        indicator::select(
-            self.mode,
-            self.health.status,
-            self.stream.as_ref().is_some_and(|stream| stream.playing()),
-        )
-    }
-
-    /// Refuse a write that a restart or a running update would undo.
-    fn admit_write(&self, endpoint: Endpoint) -> Result<(), MutationError> {
-        if self.restart.is_pending() {
-            return Err(MutationError::Unavailable(
-                "device is restarting".to_owned(),
-            ));
-        }
-        if api::RESTARTING.contains(&endpoint) {
-            self.ota.require_idle()?;
-        }
-        Ok(())
-    }
-
-    fn lock_audio_profiles(&self) -> MutexGuard<'_, AudioProfileCatalog> {
-        self.audio_profiles
-            .lock()
-            .expect("audio profile lock poisoned")
-    }
 }
 
 fn method(endpoint: Endpoint) -> Method {
@@ -164,30 +72,45 @@ fn answer(
     mut request: Request<'_, '_>,
     endpoint: Endpoint,
     handler: Handler,
-    state: &ApiState,
+    api: &Api,
 ) -> Result<()> {
-    let _control = (!api::OUTSIDE_CONTROL.contains(&endpoint)).then(|| state.lock_control());
-    if let Err(challenge) = auth::authorized_for(&request, state, endpoint) {
-        return responses::unauthorized(request, &challenge);
+    let device = api.device.wait();
+    let _control = (!api::OUTSIDE_CONTROL.contains(&endpoint)).then(|| device.lock_control());
+    if endpoint.auth {
+        let admin_key = device.lock_config().admin_key.clone();
+        if let Err(challenge) = auth::authorize(&request, endpoint, &admin_key, &api.authenticator)
+        {
+            return responses::unauthorized(request, &challenge);
+        }
     }
     match handler {
-        Handler::Read(read) => read(request, state),
+        Handler::Read(read) => read(request, device),
         Handler::Write(write) => {
-            let outcome = state
-                .admit_write(endpoint)
-                .and_then(|()| write(&mut request, state));
-            responses::write_response(request, state, outcome)
+            let outcome = admit_write(device, endpoint).and_then(|()| write(&mut request, device));
+            responses::write_response(request, device, outcome)
         }
     }
 }
 
-/// A listener with its complete route table. Requests that reach it before
-/// [`start`] publishes the API state wait for that state. The listener lives
-/// until the device restarts: dropping it would unregister routes while the
-/// server task may still be matching requests.
+/// Refuse a write that a restart or a running update would undo.
+fn admit_write(device: &Device, endpoint: Endpoint) -> Result<(), MutationError> {
+    if device.restart.is_pending() {
+        return Err(MutationError::Unavailable(
+            "device is restarting".to_owned(),
+        ));
+    }
+    if api::RESTARTING.contains(&endpoint) {
+        device.ota.require_idle()?;
+    }
+    Ok(())
+}
+
+/// A listener with its complete route table. It lives until the device
+/// restarts: dropping it would unregister routes while the server task may
+/// still be matching requests.
 pub struct Listener {
     _server: EspHttpServer<'static>,
-    state: Arc<OnceLock<Arc<ApiState>>>,
+    api: Arc<Api>,
 }
 
 /// Initialize the listener and register every route before any network
@@ -207,15 +130,15 @@ pub fn bind() -> Result<Listener> {
         uri_match_wildcard: true,
         ..Default::default()
     })?;
-    let state = Arc::new(OnceLock::<Arc<ApiState>>::new());
+    let api = Arc::new(Api::default());
     server.fn_handler("/", Method::Get, move |request| {
         responses::respond_gzip(request, 200, "text/html; charset=utf-8", INDEX_GZ)
     })?;
 
     for &(endpoint, handler) in &handlers::ROUTES {
-        let state = Arc::clone(&state);
+        let api = Arc::clone(&api);
         server.fn_handler(endpoint.path, method(endpoint), move |request| {
-            answer(request, endpoint, handler, state.wait())
+            answer(request, endpoint, handler, &api)
         })?;
     }
     esp!(unsafe {
@@ -227,13 +150,13 @@ pub fn bind() -> Result<Listener> {
     })?;
     Ok(Listener {
         _server: server,
-        state,
+        api,
     })
 }
 
-/// Serve `state` from the listener's routes.
-pub fn start(listener: &Listener, state: Arc<ApiState>) -> Result<()> {
-    let console_url = state.setup_address.map(|address| {
+/// Serve `device` from the listener's routes.
+pub fn start(listener: &Listener, device: Arc<Device>) -> Result<()> {
+    let console_url = device.setup_address.map(|address| {
         CString::new(streamline_core::captive_portal::console_url(address))
             .expect("a URL has no NUL byte")
     });
@@ -246,8 +169,8 @@ pub fn start(listener: &Listener, state: Arc<ApiState>) -> Result<()> {
     for tag in [c"httpd_uri", c"httpd_txrx", c"httpd_parse"] {
         unsafe { sys::esp_log_level_set(tag.as_ptr(), sys::esp_log_level_t_ESP_LOG_ERROR) };
     }
-    if CAPTIVE_PORTAL.set(console_url).is_err() || listener.state.set(state).is_err() {
-        bail!("API state is already published");
+    if CAPTIVE_PORTAL.set(console_url).is_err() || listener.api.device.set(device).is_err() {
+        bail!("the API already serves a device");
     }
     Ok(())
 }

@@ -2,8 +2,6 @@
 //! never depends on this module; deleting it and the `qemu` feature leaves the
 //! hardware image untouched.
 
-use std::sync::Arc;
-
 use anyhow::Result;
 use esp_idf_svc::{eventloop::EspSystemEventLoop, hal::peripherals::Peripherals};
 use streamline_core::{
@@ -59,7 +57,7 @@ pub fn start(
         mode,
         config,
         audio,
-        health: Arc::new(health),
+        health,
         setup_address: None,
         key_verifier: None,
         station_events: None,

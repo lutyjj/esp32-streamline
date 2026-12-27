@@ -6,7 +6,7 @@ mod emulator;
 #[cfg(not(feature = "qemu"))]
 mod hardware;
 
-use std::{net::Ipv4Addr, sync::Arc};
+use std::net::Ipv4Addr;
 
 use esp_idf_svc::eventloop::{EspSubscription, System};
 use streamline_core::{
@@ -29,10 +29,10 @@ pub struct Startup {
     pub mode: Mode,
     pub config: RuntimeConfig,
     pub audio: Audio,
-    pub health: Arc<HealthReport>,
+    pub health: HealthReport,
     /// The device's address on its own setup network, while that runs.
     pub setup_address: Option<Ipv4Addr>,
-    pub key_verifier: Option<Arc<dyn KeyVerifier>>,
+    pub key_verifier: Option<Box<dyn KeyVerifier>>,
     /// Logs why the station loses its network, for as long as it lives.
     pub station_events: Option<EspSubscription<'static, System>>,
 }

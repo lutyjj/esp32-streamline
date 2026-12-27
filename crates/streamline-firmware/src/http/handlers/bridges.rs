@@ -4,14 +4,15 @@ use anyhow::Result;
 use streamline_core::{api, mode::Mode};
 
 use super::super::{
-    ApiState, Request,
+    Request,
     responses::{json_response, unavailable},
 };
+use crate::device::Device;
 
-pub(super) fn get_bridges(request: Request<'_, '_>, state: &ApiState) -> Result<()> {
-    let Some(mdns) = &state.mdns else {
+pub(super) fn get_bridges(request: Request<'_, '_>, device: &Device) -> Result<()> {
+    let Some(mdns) = &device.mdns else {
         // mDNS runs only on the home network, where it can also fail to start.
-        let reason = if state.mode == Mode::Provisioned {
+        let reason = if device.mode == Mode::Provisioned {
             "mDNS did not start; see the device log"
         } else {
             "bridge discovery needs the home network"

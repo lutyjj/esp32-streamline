@@ -5,6 +5,10 @@ CONFIG_LWIP_TCP_WND_DEFAULT=11520
 # Advance retransmission timing in 50 ms coarse ticks so established LAN
 # streams can recover packet loss within the capture queue's retention.
 CONFIG_LWIP_TCP_TMR_INTERVAL=25
+# Bind the address that the DHCP server offers at once. By default the client asks
+# the network for another owner first, which adds a second without audio to every
+# start and every reconnection. The server owns the addresses that it offers.
+CONFIG_LWIP_DHCP_DOES_NOT_CHECK_OFFERED_IP=y
 
 # Acknowledging each outgoing Wi-Fi frame avoids aggregation stalls that
 # exhaust the capture queue despite available CPU and heap.

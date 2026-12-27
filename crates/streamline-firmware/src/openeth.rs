@@ -12,24 +12,40 @@
 //! clear it. The firmware's tests therefore run QEMU with `-no-reboot` and
 //! treat every boot as a fresh QEMU process over the persistent flash file.
 
-use anyhow::Result;
+use std::{sync::mpsc, time::Duration};
+
+use anyhow::{Context, Result};
 use esp_idf_svc::{
-    eth::{BlockingEth, EspEth, EthConfiguration, EthDriver, OpenEth},
+    eth::{EspEth, EthConfiguration, EthDriver, OpenEth},
     eventloop::EspSystemEventLoop,
     hal::mac::MAC,
+    netif::IpEvent,
 };
+
+const ADDRESS_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// The live emulated connection. Dropping it tears the netif down, so the
 /// composition root must hold it for the life of the program.
-pub type Link = BlockingEth<EspEth<'static, OpenEth>>;
+pub type Link = EspEth<'static, OpenEth>;
 
-/// Start the emulated NIC and block until DHCP (answered by QEMU's user-mode
-/// network) brings the netif up, mirroring the Wi-Fi `wait_netif_up` contract.
+/// Start the emulated NIC and block until it has an address from QEMU's
+/// user-mode network.
 pub fn start(mac: MAC<'static>, sysloop: EspSystemEventLoop) -> Result<Link> {
-    let driver = EthDriver::new_openeth(mac, &EthConfiguration::new(), sysloop.clone())?;
-    let mut ethernet = BlockingEth::wrap(EspEth::wrap(driver)?, sysloop)?;
+    // QEMU answers within milliseconds. An address that arrives between a look at
+    // the interface and the wait for the event wakes no waiter of esp-idf-svc, and
+    // the channel keeps it.
+    let (assigned, address) = mpsc::channel();
+    let _subscription = sysloop.subscribe::<IpEvent, _>(move |event| {
+        if let IpEvent::DhcpIpAssigned(_) = event {
+            let _ = assigned.send(());
+        }
+    })?;
+    let driver = EthDriver::new_openeth(mac, &EthConfiguration::new(), sysloop)?;
+    let mut ethernet = EspEth::wrap(driver)?;
     ethernet.start()?;
-    ethernet.wait_netif_up()?;
+    address
+        .recv_timeout(ADDRESS_TIMEOUT)
+        .context("the emulated network assigned no address")?;
     log::info!("emulated ethernet up");
     Ok(ethernet)
 }

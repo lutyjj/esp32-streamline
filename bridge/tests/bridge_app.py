@@ -11,11 +11,10 @@ if TYPE_CHECKING:
 
     from fastapi import FastAPI
 
-    from streamline_bridge.pipeline import AudioPipeline
     from streamline_bridge.sources import SourceRegistry
 
 
-def make_test_app(data: Path, sources: SourceRegistry[AudioPipeline], **options: Any) -> FastAPI:
+def make_test_app(data: Path, sources: SourceRegistry, **options: Any) -> FastAPI:
     """Build the app as the bridge does. The options are fields of ``Services``."""
     recordings = RecordingService(sources, RecordingStore(data / "recordings"))
     transport = TransportControl(TransportStateStore(data / "transport.json"), port=DEFAULT_PORT)

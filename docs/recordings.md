@@ -46,7 +46,7 @@ audio creates no empty file.
 | Boundary | Responsibility |
 | --- | --- |
 | Firmware | Capture audio and send sequenced PCM or explicit silence records as defined by the [PCM protocol](pcm-protocol.md). |
-| Bridge source pipeline | Admit the producer and expose received `(sequence, PCM)` packets to non-blocking consumers. |
+| Bridge source pipeline | Admit the source and expose its received `(sequence, PCM)` packets to non-blocking consumers. |
 | Recording service | Validate commands, own session states, reconstruct the source timeline, and enforce resource limits. |
 | Recording store | Create, recover, list, download, and delete files inside one configured directory. |
 | Recording page | Call the recording API. It owns no recording state beyond the token held in browser session storage. |

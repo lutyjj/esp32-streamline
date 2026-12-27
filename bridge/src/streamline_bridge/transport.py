@@ -100,7 +100,7 @@ class TransportStateStore:
 
 
 class TlsPskAuthenticator:
-    """Authenticate one producer before the source registry can observe it."""
+    """Authenticate one connection before the source registry can observe it."""
 
     def __init__(self, keys: TransportStateStore) -> None:
         self._keys = keys
@@ -127,7 +127,7 @@ class TlsPskAuthenticator:
             cipher = stream.cipher()
             if key_id is None or stream.version() != TLS_VERSION or cipher is None or cipher[0] != TLS_CIPHER:
                 stream.close()
-                raise ValueError("producer did not negotiate the required TLS profile")
+                raise ValueError("the device did not negotiate the required TLS profile")
         except OSError, ssl.SSLError, ValueError:
             self._record(False)
             raise
@@ -160,7 +160,7 @@ class TransportControl:
 
     The PCM listener asks it for the authenticator matching the current mode;
     the HTTP adapter drives mode and key mutations through it. Every mutation
-    persists first, then disconnects the producers it invalidates: a mode
+    persists first, then drops the connections it invalidates: a mode
     change drops all of them so exactly one protocol is ever admitted, and a
     key replacement or deletion drops that key's live TLS sessions and every
     connection that still authenticates.
@@ -168,41 +168,41 @@ class TransportControl:
 
     def __init__(self, store: TransportStateStore, *, port: int) -> None:
         self.store = store
-        self.authenticator = TlsPskAuthenticator(store)
+        self._tls_psk = TlsPskAuthenticator(store)
         self._cleartext = CleartextAuthenticator()
         self._port = port
-        self._disconnect_producers: Callable[[str | None], None] = lambda _source_key: None
+        self._drop_connections: Callable[[str | None], None] = lambda _key_id: None
 
     @property
     def tls_enabled(self) -> bool:
         return self.store.tls_enabled
 
-    def producer_authenticator(self) -> ConnectionAuthenticator:
-        return self.authenticator if self.tls_enabled else self._cleartext
+    def current_authenticator(self) -> ConnectionAuthenticator:
+        return self._tls_psk if self.tls_enabled else self._cleartext
 
-    def bind_producer_disconnect(self, disconnect: Callable[[str | None], None]) -> None:
-        self._disconnect_producers = disconnect
+    def bind_drop_connections(self, drop_connections: Callable[[str | None], None]) -> None:
+        self._drop_connections = drop_connections
 
     def set_tls_enabled(self, enabled: bool) -> None:
         if self.store.tls_enabled == enabled:
             return
         self.store.set_tls_enabled(enabled)
-        self._disconnect_producers(None)
+        self._drop_connections(None)
 
     def put_key(self, key_id: str, psk: str) -> None:
         """Provision or replace one key; a replacement revokes its sessions."""
         replacing = self.store.get(key_id) is not None
         self.store.put(key_id, psk)
         if replacing:
-            self._disconnect_producers(key_id)
+            self._drop_connections(key_id)
 
     def delete_key(self, key_id: str) -> None:
         """Remove one key, then close every session it authenticated."""
         self.store.delete(key_id)
-        self._disconnect_producers(key_id)
+        self._drop_connections(key_id)
 
     def snapshot(self) -> TransportSnapshot:
-        successes, failures = self.authenticator.snapshot()
+        successes, failures = self._tls_psk.snapshot()
         return TransportSnapshot(
             contract_version=CONTRACT_VERSION,
             mode="tls-psk" if self.tls_enabled else "cleartext",

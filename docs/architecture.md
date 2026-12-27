@@ -35,7 +35,7 @@ The PCM path is one-way. The control path is API-first: the embedded console cal
 |---|---|---|
 | `crates` | Board selection, codec and I2S capture, signal gating, device configuration, telemetry, HTTP API, TCP sender, OTA | Jitter buffering, audio encoding, playback |
 | `web` | Device and bridge consoles, the WebFlasher page and its installer manifest, the icon, browser-held credential custody, generated API clients | Device or bridge facts, validation authority, persistent runtime state |
-| `bridge` | PCM producer admission, per-source playout, loss concealment, HTTP WAV delivery, Sendspin publishing to Music Assistant, optional lossless recordings, bridge status | Device configuration, source detection, playback, multiroom sync, media-library management |
+| `bridge` | Source admission, per-source playout, loss concealment, HTTP WAV delivery, Sendspin publishing to Music Assistant, optional lossless recordings, bridge status | Device configuration, source detection, playback, multiroom sync, media-library management |
 | `ha-app` | Home Assistant Supervisor metadata and options, the app's documentation and AppArmor profile | Bridge runtime behavior |
 | `tools` | Developer-only comparison of a recording with its original, and a source of test frames | Product runtime behavior |
 | `flake.nix`, `nix` | The builds and checks of the Rust core, the firmware, the bridge, its container images and the web pages, the tools, firmware signing, the generated contracts, icons and API clients, the checks of the whole repository, formatting, the development shells | Component behavior |
@@ -296,7 +296,7 @@ Use these terms across code, APIs, and docs:
 |---|---|
 | device | One ESP32 StreamLine appliance |
 | board | The physical ESP32 audio board described by a board descriptor |
-| source | A bridge-side PCM producer, identified by peer IPv4 in cleartext mode or authenticated device key id in TLS mode |
+| source | What feeds the bridge, a device or `streamline-pcm-source`, identified by peer IPv4 in cleartext mode or authenticated device key id in TLS mode |
 | bridge | The process that converts PCM packets to HTTP WAV |
 | stream target | The bridge host and TCP port configured on a device |
 | client | A consumer reading the bridge's HTTP WAV stream |

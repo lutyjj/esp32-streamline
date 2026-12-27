@@ -4,95 +4,21 @@ import contextlib
 import socket
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, Literal
 
 from streamline_bridge.api_models import SourceLifecycle, SourceSnapshot
 from streamline_bridge.source_identity import parse_source_identity
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Iterable
+    from collections.abc import Callable, Generator
 
-    from streamline_bridge.api_models import Admission, PipelineSnapshot, SourceState, TransportMode
+    from streamline_bridge.api_models import SourceState, TransportMode
+    from streamline_bridge.pipeline import AudioPipeline
 
-
-class AudioPipeline(Protocol):
-    def reset_source_session(self) -> None: ...
-    def ingest(self, seq: int, payload: bytes) -> bool: ...
-    def close(self) -> None: ...
-    def snapshot(self) -> PipelineSnapshot: ...
-    def register_packet_tap(self, sink: Callable[[int, bytes], None]) -> int: ...
-    def unregister_packet_tap(self, sink_id: int) -> None: ...
-
-
-class TcpSourceGate[H: AudioPipeline]:
-    """Own the sole TCP connection allowed to feed one source pipeline."""
-
-    def __init__(self, hub: H) -> None:
-        self._hub = hub
-        self._lock = threading.Lock()
-        self._connection: socket.socket | None = None
-        self._generation = 0
-
-    def replace(self, conn: socket.socket) -> int:
-        with self._lock:
-            previous = self._connection
-            self._generation += 1
-            generation = self._generation
-            self._connection = conn
-            self._hub.reset_source_session()
-        if previous is not None:
-            with contextlib.suppress(OSError):
-                previous.shutdown(socket.SHUT_RDWR)
-            with contextlib.suppress(OSError):
-                previous.close()
-        return generation
-
-    def ingest(self, generation: int, seq: int, payload: bytes) -> bool:
-        with self._lock:
-            if generation != self._generation:
-                return False
-            return self._hub.ingest(seq, payload)
-
-    def is_active(self, generation: int) -> bool:
-        with self._lock:
-            return generation == self._generation
-
-    def release(self, generation: int, conn: socket.socket) -> bool:
-        """Release the current connection and report whether it was current."""
-        with self._lock:
-            if generation != self._generation or conn is not self._connection:
-                return False
-            self._connection = None
-            return True
-
-
-@dataclass
-class Source[H: AudioPipeline]:
-    key: str
-    hub: H
-    gate: TcpSourceGate[H]
-    permanent: bool
-    created_at: float
-    disconnected_at: float
-    connected: bool = False
-    http_clients: int = 0
-    pinned_http_clients: int = 0
-    recording_sessions: int = 0
-    sendspin_streams: int = 0
-    peer_ip: str = ""
-    transport: TransportMode = "cleartext"
-    admission: Admission = "open"
-    # A producer has connected under this key, so the key is a device identity, not a placeholder.
-    identified: bool = False
-    # The allowlisted address whose permanent slot this source took over; eviction hands it back.
-    adopted_address: str | None = None
-
-    @property
-    def held_by_session(self) -> bool:
-        """Whether a recording or Sendspin stream session holds this source."""
-        return bool(self.recording_sessions or self.sendspin_streams)
+PENDING_KEY = "pending"
+ConsumerKind = Literal["http", "recording", "sendspin"]
 
 
 class SourceSelectionError(Exception):
@@ -103,76 +29,99 @@ class SourceSelectionError(Exception):
 
 
 class SourceAdmissionError(Exception):
-    """A TCP producer the registry refuses to admit."""
+    """A connection that the registry refuses."""
 
 
-PENDING_KEY = "pending"
-ConsumerKind = Literal["http", "recording", "sendspin"]
+@dataclass(eq=False)
+class Source:
+    key: str
+    pipeline: AudioPipeline
+    permanent: bool
+    # Counts only while the source is not in use.
+    idle_since: float
+    peer_ip: str = ""
+    transport: TransportMode = "cleartext"
+    # A device has connected under this key, so the key is a device identity, not a placeholder.
+    identified: bool = False
+    # The allowlisted address whose permanent slot this source took over; eviction hands it back.
+    adopted_address: str | None = None
+    connection: SourceConnection | None = None
+    consumers: set[SourceLease] = field(default_factory=set)
+    # Held while the pipeline takes a packet, so that an older connection cannot feed a new session.
+    feeding: threading.Lock = field(default_factory=threading.Lock)
+
+    @property
+    def in_use(self) -> bool:
+        return self.connection is not None or bool(self.consumers)
+
+    @property
+    def held_by_session(self) -> bool:
+        """Whether a recording or Sendspin stream session holds this source."""
+        return any(lease.kind != "http" for lease in self.consumers)
+
+    def count(self, kind: ConsumerKind) -> int:
+        return sum(lease.kind == kind for lease in self.consumers)
 
 
-class SourceLease[H: AudioPipeline]:
-    """Own one producer or consumer claim on a registry source."""
+class SourceConnection:
+    """The connection of a device, which feeds its source until it ends or a newer one replaces it."""
 
-    def __init__(
-        self,
-        registry: SourceRegistry[H],
-        source: Source[H],
-        kind: ConsumerKind | Literal["producer"],
-        conn: socket.socket | None = None,
-        generation: int | None = None,
-        *,
-        identity_pinned: bool = False,
-    ) -> None:
+    def __init__(self, registry: SourceRegistry, source: Source, conn: socket.socket) -> None:
         self._registry = registry
         self.source = source
-        self.kind = kind
-        self._conn = conn
-        self._generation = generation
-        self._closed = False
-        self._identity_pinned = identity_pinned
+        self.socket = conn
+
+    def ingest(self, seq: int, payload: bytes) -> bool:
+        """Admit one packet; ``False`` demands the end of this connection."""
+        with self.source.feeding:
+            return self.is_current() and self.source.pipeline.ingest(seq, payload)
+
+    def is_current(self) -> bool:
+        return self.source.connection is self
+
+    def close(self) -> None:
+        self._registry._disconnect(self)
+
+
+@dataclass(frozen=True, eq=False)
+class SourceLease:
+    """The claim of one consumer on a source, which stays until the claim is closed."""
+
+    registry: SourceRegistry
+    source: Source
+    kind: ConsumerKind
+    # The consumer named its source, so the source must keep its identity.
+    pinned: bool
 
     @property
     def key(self) -> str:
         return self.source.key
 
     @property
-    def hub(self) -> H:
-        return self.source.hub
-
-    def ingest(self, seq: int, payload: bytes) -> bool:
-        if self.kind != "producer" or self._generation is None or self._closed:
-            return False
-        return self.source.gate.ingest(self._generation, seq, payload)
-
-    def is_active(self) -> bool:
-        return (
-            self.kind == "producer"
-            and self._generation is not None
-            and not self._closed
-            and self.source.gate.is_active(self._generation)
-        )
+    def pipeline(self) -> AudioPipeline:
+        return self.source.pipeline
 
     def close(self) -> None:
-        self._registry._release(self)
+        self.registry._release(self)
 
-    def __enter__(self) -> SourceLease[H]:
+    def __enter__(self) -> SourceLease:
         return self
 
     def __exit__(self, *_args: object) -> None:
         self.close()
 
 
-class SourceRegistry[H: AudioPipeline]:
+class SourceRegistry:
     """Own bounded source pipelines and their lifecycle state.
 
     Dynamic sources remain reusable for ``eviction_idle_seconds`` after a TCP
     disconnect. Allowlisted sources are permanent addressable slots. Pending
-    bare-WAV requests use a dynamic slot until a producer adopts it.
+    bare-WAV requests use a dynamic slot until a device adopts it.
     """
 
     def __init__(
         self,
-        hub_factory: Callable[[], H],
+        make_pipeline: Callable[[], AudioPipeline],
         max_sources: int,
         allowed: frozenset[str] = frozenset(),
         eviction_idle_seconds: float = 300.0,
@@ -184,110 +133,77 @@ class SourceRegistry[H: AudioPipeline]:
             raise ValueError("max_sources is smaller than the source allowlist")
         if eviction_idle_seconds <= 0:
             raise ValueError("eviction_idle_seconds must be greater than 0")
-        self._hub_factory = hub_factory
+        self._make_pipeline = make_pipeline
         self._max_sources = max_sources
         self._allowed = allowed
         self._eviction_idle_seconds = eviction_idle_seconds
         self._now = now
         self._lock = threading.Lock()
-        self._sources = {ip: self._create(ip, True, ip, "cleartext") for ip in sorted(allowed)}
+        self._sources: dict[str, Source] = {}
+        for address in sorted(allowed):
+            self._add_locked(address, permanent=True).peer_ip = address
 
-    def _create(
-        self, key: str, permanent: bool, peer_ip: str = "", transport: TransportMode = "cleartext"
-    ) -> Source[H]:
-        created_at = self._now()
-        hub = self._hub_factory()
-        return Source(
-            key,
-            hub,
-            TcpSourceGate(hub),
-            permanent,
-            created_at,
-            created_at,
-            peer_ip=peer_ip,
-            transport=transport,
-            admission="allowlisted" if self._allowed else "open",
-        )
-
-    def lease_producer(
+    def connect(
         self,
         key: str,
         conn: socket.socket,
         *,
         peer_ip: str | None = None,
         transport: TransportMode = "cleartext",
-    ) -> SourceLease[H]:
-        """Atomically admit an identity and connect its producer socket."""
-        peer = peer_ip or key
+    ) -> SourceConnection:
+        """Admit an identity, and let this connection feed its source in place of an older one."""
         with self._unexpired_sources():
-            source = self._acquire_locked(key, peer, transport)
-            generation = source.gate.replace(conn)
-            source.connected = True
+            source = self._admit_locked(key, peer_ip or key)
+            source.peer_ip = peer_ip or key
+            source.transport = transport
             source.identified = True
-            return SourceLease(self, source, "producer", conn, generation)
+            connection = SourceConnection(self, source, conn)
+            with source.feeding:
+                previous, source.connection = source.connection, connection
+                source.pipeline.reset_source_session()
+        if previous is not None:
+            with contextlib.suppress(OSError):
+                previous.socket.shutdown(socket.SHUT_RDWR)
+            with contextlib.suppress(OSError):
+                previous.socket.close()
+        return connection
 
-    def lease_http(self, requested: str | None) -> SourceLease[H]:
-        return self._lease_consumer(requested, "http")
-
-    def lease_recording(self, requested: str | None) -> SourceLease[H]:
-        return self._lease_consumer(requested, "recording")
-
-    def lease_sendspin(self, requested: str) -> SourceLease[H]:
-        return self._lease_consumer(requested, "sendspin")
+    def lease(self, requested: str | None, kind: ConsumerKind) -> SourceLease:
+        """Claim the source that a consumer names, or the only one there is."""
+        with self._unexpired_sources():
+            source = self._select_locked(requested)
+            lease = SourceLease(self, source, kind, pinned=requested is not None)
+            source.consumers.add(lease)
+            return lease
 
     def close(self) -> None:
         """Retire every source and stop its pipeline for process shutdown."""
         with self._lock:
             retired = tuple(self._sources.values())
             self._sources.clear()
-        self._close_hubs(retired)
+        for source in retired:
+            source.pipeline.close()
 
-    def _lease_consumer(self, requested: str | None, kind: ConsumerKind) -> SourceLease[H]:
-        with self._unexpired_sources():
-            source = self._select_locked(requested)
-            if kind == "http":
-                source.http_clients += 1
-                if requested is not None:
-                    source.pinned_http_clients += 1
-            elif kind == "recording":
-                source.recording_sessions += 1
-            else:
-                source.sendspin_streams += 1
-            return SourceLease(self, source, kind, identity_pinned=requested is not None)
-
-    def _release(self, lease: SourceLease[H]) -> None:
+    def _disconnect(self, connection: SourceConnection) -> None:
         with self._lock:
-            if lease._closed:
-                return
-            lease._closed = True
-            source = lease.source
-            if lease.kind == "producer":
-                if (
-                    lease._generation is not None
-                    and lease._conn is not None
-                    and source.gate.release(lease._generation, lease._conn)
-                ):
-                    source.connected = False
-                    source.disconnected_at = self._now()
-            elif lease.kind == "http":
-                source.http_clients -= 1
-                if lease._identity_pinned:
-                    source.pinned_http_clients -= 1
-            elif lease.kind == "recording":
-                source.recording_sessions -= 1
-            else:
-                source.sendspin_streams -= 1
-            if not source.connected and not source.http_clients and not source.held_by_session:
-                source.disconnected_at = self._now()
+            if connection.is_current():
+                connection.source.connection = None
+                connection.source.idle_since = self._now()
+
+    def _release(self, lease: SourceLease) -> None:
+        with self._lock:
+            if lease in lease.source.consumers:
+                lease.source.consumers.remove(lease)
+                lease.source.idle_since = self._now()
 
     def snapshot(self) -> dict[str, SourceSnapshot]:
         return self._snapshot(identified_only=False)
 
     def identified_snapshot(self) -> dict[str, SourceSnapshot]:
-        """Snapshot only the sources a producer has connected under.
+        """Snapshot only the sources a device has connected under.
 
-        A pending slot or an allowlisted address no producer has used yet is a
-        placeholder: its identity is unknown until a producer connects and may
+        A pending slot or an allowlisted address no device has used yet is a
+        placeholder: its identity is unknown until a device connects and may
         rename it, so it is left out.
         """
         return self._snapshot(identified_only=True)
@@ -301,79 +217,64 @@ class SourceRegistry[H: AudioPipeline]:
                 if source.identified or not identified_only
             }
 
-    def _acquire_locked(self, key: str, peer: str, transport: TransportMode) -> Source[H]:
+    def _is_full_locked(self) -> bool:
+        return len(self._sources) >= self._max_sources
+
+    def _add_locked(self, key: str, *, permanent: bool) -> Source:
+        source = self._sources[key] = Source(key, self._make_pipeline(), permanent, idle_since=self._now())
+        return source
+
+    def _admit_locked(self, key: str, peer: str) -> Source:
         if self._allowed and peer not in self._allowed:
             raise SourceAdmissionError(f"{peer} is not in source_allow")
         try:
-            canonical_key = parse_source_identity(key)
+            key = parse_source_identity(key)
         except ValueError as exc:
             raise SourceAdmissionError(str(exc)) from exc
-        existing = self._sources.get(canonical_key)
-        if existing is not None:
-            existing.peer_ip = peer
-            existing.transport = transport
-            existing.admission = "allowlisted" if self._allowed else "open"
-            return existing
-        becomes_permanent = canonical_key == peer and peer in self._allowed
-        reusable = self._reusable_locked(
-            peer, at_capacity=len(self._sources) >= self._max_sources, becomes_permanent=becomes_permanent
-        )
-        if reusable is not None:
-            old_key, source = reusable
-            del self._sources[old_key]
-            if source.permanent and old_key != canonical_key:
-                source.adopted_address = old_key
-            source.key = canonical_key
-            source.permanent = becomes_permanent
-            if canonical_key == source.adopted_address:
-                source.adopted_address = None
-            source.peer_ip = peer
-            source.transport = transport
-            source.admission = "allowlisted" if self._allowed else "open"
-            self._sources[canonical_key] = source
+        source = self._sources.get(key)
+        if source is not None:
             return source
-        if len(self._sources) >= self._max_sources:
-            raise SourceAdmissionError(f"source limit reached (max_sources={self._max_sources})")
-        source = self._create(canonical_key, becomes_permanent, peer, transport)
-        self._sources[canonical_key] = source
+        permanent = key == peer and peer in self._allowed
+        source = self._replaceable_locked(peer, permanent=permanent)
+        if source is None:
+            if self._is_full_locked():
+                raise SourceAdmissionError(f"source limit reached (max_sources={self._max_sources})")
+            return self._add_locked(key, permanent=permanent)
+        del self._sources[source.key]
+        if source.permanent:
+            source.adopted_address = source.key
+        if source.adopted_address == key:
+            source.adopted_address = None
+        source.key = key
+        source.permanent = permanent
+        self._sources[key] = source
         return source
 
-    def _reusable_locked(
-        self, peer: str, *, at_capacity: bool, becomes_permanent: bool
-    ) -> tuple[str, Source[H]] | None:
-        candidates = (
-            peer,
-            PENDING_KEY,
-            *(candidate for candidate in self._sources if candidate not in {peer, PENDING_KEY}),
-        )
-        for candidate in candidates:
-            source = self._sources.get(candidate)
-            if source is None or source.connected or source.held_by_session:
+    def _replaceable_locked(self, peer: str, *, permanent: bool) -> Source | None:
+        """Find the source that a new one from this address takes over, with its pipeline and consumers."""
+        for key in (peer, PENDING_KEY, *self._sources):
+            source = self._sources.get(key)
+            if source is None or source.connection is not None or source.held_by_session:
                 continue
-            if candidate == PENDING_KEY:
-                return candidate, source
-            if candidate == peer and source.permanent:
-                if source.pinned_http_clients:
+            if key == PENDING_KEY:
+                return source
+            if key == peer and source.permanent:
+                if any(lease.pinned for lease in source.consumers):
                     continue
-                return candidate, source
-            if not at_capacity:
-                continue
-            if source.http_clients:
+                return source
+            if source.permanent or source.peer_ip != peer or source.consumers or not self._is_full_locked():
                 continue
             # A source that owes another address keeps the claim only while it stays dynamic.
-            if becomes_permanent and source.adopted_address not in (None, peer):
+            if permanent and source.adopted_address not in (None, peer):
                 continue
-            if candidate == peer or (not source.permanent and source.peer_ip == peer):
-                return candidate, source
+            return source
         return None
 
-    def _select_locked(self, requested: str | None) -> Source[H]:
+    def _select_locked(self, requested: str | None) -> Source:
         if requested is not None:
             return self._select_explicit_locked(requested)
         if not self._sources:
-            pending = self._create(PENDING_KEY, False)
-            self._sources[PENDING_KEY] = pending
-            return pending
+            return self._add_locked(PENDING_KEY, permanent=False)
         if len(self._sources) == 1:
             return next(iter(self._sources.values()))
         available = ", ".join(sorted(self._sources))
@@ -382,7 +283,7 @@ class SourceRegistry[H: AudioPipeline]:
             f"multiple sources; request /streamline.wav?source=<source> (available: {available})",
         )
 
-    def _select_explicit_locked(self, requested: str) -> Source[H]:
+    def _select_explicit_locked(self, requested: str) -> Source:
         try:
             key = parse_source_identity(requested)
         except ValueError as exc:
@@ -397,44 +298,41 @@ class SourceRegistry[H: AudioPipeline]:
     @contextlib.contextmanager
     def _unexpired_sources(self) -> Generator[None]:
         """Hold the lock on the sources, and close those that have expired after it."""
-        evicted: list[Source[H]] = []
+        evicted: list[Source] = []
         try:
             with self._lock:
                 evicted = self._evict_expired_locked()
                 yield
         finally:
-            self._close_hubs(evicted)
+            for source in evicted:
+                source.pipeline.close()
 
-    def _evict_expired_locked(self) -> list[Source[H]]:
+    def _evict_expired_locked(self) -> list[Source]:
         """Drop expired sources.
 
         A source that adopted an allowlisted address hands its slot back.
         """
         now = self._now()
-        evicted: list[Source[H]] = []
-        for key, source in tuple(self._sources.items()):
-            if source.permanent or source.connected or source.http_clients or source.held_by_session:
-                continue
-            if now - source.disconnected_at >= self._eviction_idle_seconds:
-                del self._sources[key]
-                evicted.append(source)
-                address = source.adopted_address
-                if address is not None and address not in self._sources:
-                    self._sources[address] = self._create(address, True, address)
+        evicted = [
+            source
+            for source in self._sources.values()
+            if not source.permanent and not source.in_use and now - source.idle_since >= self._eviction_idle_seconds
+        ]
+        for source in evicted:
+            del self._sources[source.key]
+            address = source.adopted_address
+            if address is not None and address not in self._sources:
+                self._add_locked(address, permanent=True).peer_ip = address
         return evicted
 
-    @staticmethod
-    def _close_hubs(sources: Iterable[Source[H]]) -> None:
-        for source in sources:
-            source.hub.close()
-
-    def _snapshot_source(self, source: Source[H], now: float) -> SourceSnapshot:
+    def _snapshot_source(self, source: Source, now: float) -> SourceSnapshot:
+        http_clients = source.count("http")
         state: SourceState
         if source.key == PENDING_KEY:
             state = "pending"
-        elif source.connected:
+        elif source.connection is not None:
             state = "connected"
-        elif source.http_clients:
+        elif http_clients:
             state = "http-selected"
         elif source.permanent:
             state = "allowlisted"
@@ -443,15 +341,13 @@ class SourceRegistry[H: AudioPipeline]:
         lifecycle = SourceLifecycle(
             state=state,
             dynamic=not source.permanent,
-            admission=source.admission,
-            http_clients=source.http_clients,
-            recording_sessions=source.recording_sessions,
-            sendspin_streams=source.sendspin_streams,
-            idle_seconds=0.0
-            if source.connected or source.http_clients or source.held_by_session
-            else now - source.disconnected_at,
+            admission="allowlisted" if self._allowed else "open",
+            http_clients=http_clients,
+            recording_sessions=source.count("recording"),
+            sendspin_streams=source.count("sendspin"),
+            idle_seconds=0.0 if source.in_use else now - source.idle_since,
             eviction_idle_seconds=self._eviction_idle_seconds if not source.permanent else None,
             peer_ip=source.peer_ip,
             transport=source.transport,
         )
-        return SourceSnapshot(**dict(source.hub.snapshot()), lifecycle=lifecycle)
+        return SourceSnapshot(**dict(source.pipeline.snapshot()), lifecycle=lifecycle)

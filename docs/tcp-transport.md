@@ -126,7 +126,7 @@ each failure from ESP-TLS's error record, with the raw codes when it cannot
 classify one. Update checks and installs pause the sender before they connect,
 so their TLS errors still log. `network_errors_total` counts every failed send.
 
-An established producer keeps its TCP connection during detected silence.
+An established source keeps its TCP connection during detected silence.
 The bridge's source idle timeout bounds the first packet and incomplete
 frames. Between complete packets, native TCP keepalive checks the connection
 alongside the regular silence records. Its probe interval rounds the configured timeout up to
@@ -158,7 +158,7 @@ API lists only key ids. Mode and key mutations require the bridge API token
 ([bridge reference](bridge.md)), and key enrollment works in either mode, so a
 credential can be in place before the switch. A mutation persists first and
 then closes the sessions it invalidates: replacing or deleting a key drops
-that key's live TLS producers while unrelated sessions stay connected, so a
+that key's live TLS sessions while unrelated ones stay connected, so a
 deleted credential cannot keep source control by holding its connection open. A
 connection that still authenticates is dropped with them, and its device
 connects again.

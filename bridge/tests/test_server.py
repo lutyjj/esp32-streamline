@@ -62,7 +62,7 @@ class ShutdownOrderTests(ServerTestCase):
 
         self.assertEqual(calls, ["recordings", "sendspin"])
 
-    def test_the_listener_is_advertised_only_while_it_accepts_producers(self) -> None:
+    def test_the_listener_is_advertised_only_while_it_accepts_connections(self) -> None:
         calls: list[str] = []
         pcm = MagicMock()
         pcm.start.side_effect = lambda: calls.append("listen")

@@ -11,14 +11,13 @@ from streamline_bridge.sources import SourceSelectionError
 
 if TYPE_CHECKING:
     from streamline_bridge.api_models import RecordingLimits, RecordingSnapshot
-    from streamline_bridge.pipeline import AudioPipeline
     from streamline_bridge.recording.store import OpenedRecording, RecordingStore
     from streamline_bridge.sources import SourceLease, SourceRegistry
 
 
 @dataclass
 class ActiveRecording:
-    lease: SourceLease[AudioPipeline]
+    lease: SourceLease
     tap_id: int
     session: RecordingSession
 
@@ -28,7 +27,7 @@ class RecordingService:
 
     def __init__(
         self,
-        sources: SourceRegistry[AudioPipeline],
+        sources: SourceRegistry,
         store: RecordingStore,
         limits: RecordingLimits = DEFAULT_RECORDING_LIMITS,
     ) -> None:
@@ -54,7 +53,7 @@ class RecordingService:
         if self._store.free_bytes() < self._limits.min_free_bytes:
             raise RecordingError("storage-full", "Recording needs at least 256 MiB free. Delete files and retry.")
         try:
-            lease = self._sources.lease_recording(source_key)
+            lease = self._sources.lease(source_key, "recording")
         except SourceSelectionError as exc:
             raise RecordingError("invalid-source", exc.message) from exc
         source = lease.source
@@ -83,7 +82,7 @@ class RecordingService:
                 lease.close()
                 raise
             try:
-                tap_id = source.hub.register_packet_tap(session.offer)
+                tap_id = source.pipeline.register_packet_tap(session.offer)
             except Exception:
                 session.discard_unstarted()
                 lease.close()
@@ -93,7 +92,7 @@ class RecordingService:
                 session.start()
             except Exception:
                 self._active.pop(session.id)
-                source.hub.unregister_packet_tap(tap_id)
+                source.pipeline.unregister_packet_tap(tap_id)
                 lease.close()
                 session.discard_unstarted()
                 raise
@@ -132,6 +131,6 @@ class RecordingService:
         with self._lock:
             binding = self._active.pop(recording_id, None)
         if binding is not None:
-            binding.lease.hub.unregister_packet_tap(binding.tap_id)
+            binding.lease.pipeline.unregister_packet_tap(binding.tap_id)
             binding.lease.close()
         return binding

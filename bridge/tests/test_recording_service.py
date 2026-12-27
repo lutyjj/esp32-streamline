@@ -12,19 +12,19 @@ class RecordingServiceTests(RecordingServiceHarness):
         first = self.service.start("192.0.2.10", "First")
         with self.assertRaisesRegex(Exception, "already recording"):
             self.service.start("192.0.2.10", "Duplicate")
-        other = self.connect_source("192.0.2.11")
+        other = self.connect(self.sources, "192.0.2.11").source
         second = self.service.start("192.0.2.11", "Second")
-        self.source.hub.ingest(1, payload(1))
-        other.hub.ingest(1, payload(2))
+        self.source.pipeline.ingest(1, payload(1))
+        other.pipeline.ingest(1, payload(2))
 
         self.assertEqual(self.service.stop(first.id).state, "complete")
         self.assertEqual(self.service.stop(second.id).state, "complete")
 
     def test_tls_key_identity_is_persisted_and_valid_after_store_reopen(self) -> None:
         key_id = "eli1-00112233445566778899aabbccddeeff"
-        source = self.connect_source(key_id, peer_ip="192.0.2.20", transport="tls-psk")
+        source = self.connect(self.sources, key_id, peer_ip="192.0.2.20", transport="tls-psk").source
         started = self.service.start(key_id, "Encrypted source")
-        source.hub.ingest(1, payload(123))
+        source.pipeline.ingest(1, payload(123))
 
         stopped = self.service.stop(started.id)
         reopened = RecordingStore(Path(self.temp.name), now=FixedTime())

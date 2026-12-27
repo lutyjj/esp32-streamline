@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 
 from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.protocol import DEFAULT_FORMAT, HEADER, MAGIC, VERSION
-from streamline_bridge.sources import SourceLease, SourceRegistry
+from streamline_bridge.sources import SourceConnection, SourceRegistry
 from streamline_bridge.tcp import (
     ACCEPT_RETRY_SECONDS,
     AuthenticatedConnection,
@@ -74,106 +74,84 @@ class SlowAuthenticator:
 
 class TcpAdapterTests(unittest.TestCase):
     def test_silence_between_pcm_packets_does_not_consume_the_next_header(self) -> None:
-        _registry, lease, server, peer = self.prepare()
-        try:
-            silence = bytearray(packet(10)[: HEADER.size])
-            silence[20:24] = bytes(4)
-            peer.sendall(packet(9) + silence + packet(11))
-            peer.shutdown(socket.SHUT_WR)
-            receive_source(lease, server, ("192.0.2.10", 39000))
-            self.assertEqual(lease.hub.snapshot().packets, 3)
-            self.assertEqual(lease.hub.snapshot().tcp_errors, 0)
-            for _ in range(3):
-                self.assertEqual(lease.hub.playout.next_chunk(), bytes(DEFAULT_FORMAT.payload_bytes))
-            self.assertEqual(lease.hub.snapshot().silence_packets, 1)
-            self.assertEqual(lease.hub.snapshot().missing_packets, 0)
+        _registry, connection, peer = self.prepare()
+        silence = bytearray(packet(10)[: HEADER.size])
+        silence[20:24] = bytes(4)
+        peer.sendall(packet(9) + silence + packet(11))
+        peer.shutdown(socket.SHUT_WR)
+        receive_source(connection, ("192.0.2.10", 39000))
+        self.assertEqual(connection.source.pipeline.snapshot().packets, 3)
+        self.assertEqual(connection.source.pipeline.snapshot().tcp_errors, 0)
+        for _ in range(3):
+            self.assertEqual(connection.source.pipeline.playout.next_chunk(), bytes(DEFAULT_FORMAT.payload_bytes))
+        self.assertEqual(connection.source.pipeline.snapshot().silence_packets, 1)
+        self.assertEqual(connection.source.pipeline.snapshot().missing_packets, 0)
 
-        finally:
-            peer.close()
-
-    def prepare(self) -> tuple[SourceRegistry[AudioPipeline], SourceLease[AudioPipeline], socket.socket, socket.socket]:
+    def prepare(self) -> tuple[SourceRegistry, SourceConnection, socket.socket]:
         registry = SourceRegistry(make_pipeline, max_sources=1)
         server, peer = socket.socketpair()
-        lease = registry.lease_producer("192.0.2.10", server)
-        return registry, lease, server, peer
+        self.addCleanup(server.close)
+        self.addCleanup(peer.close)
+        return registry, registry.connect("192.0.2.10", server), peer
 
     def test_fragmented_input_is_reassembled(self) -> None:
-        _registry, lease, server, peer = self.prepare()
-        try:
-            encoded = packet(9)
-            for offset in range(0, len(encoded), 17):
-                peer.sendall(encoded[offset : offset + 17])
-            peer.shutdown(socket.SHUT_WR)
+        _registry, connection, peer = self.prepare()
+        encoded = packet(9)
+        for offset in range(0, len(encoded), 17):
+            peer.sendall(encoded[offset : offset + 17])
+        peer.shutdown(socket.SHUT_WR)
 
-            receive_source(lease, server, ("192.0.2.10", 39000))
+        receive_source(connection, ("192.0.2.10", 39000))
 
-            self.assertEqual(lease.hub.snapshot().packets, 1)
-            self.assertEqual(lease.hub.snapshot().tcp_errors, 0)
-        finally:
-            peer.close()
+        self.assertEqual(connection.source.pipeline.snapshot().packets, 1)
+        self.assertEqual(connection.source.pipeline.snapshot().tcp_errors, 0)
 
     def test_clean_eof_before_a_header_is_not_an_error(self) -> None:
-        _registry, lease, server, peer = self.prepare()
-        try:
-            peer.shutdown(socket.SHUT_WR)
+        _registry, connection, peer = self.prepare()
+        peer.shutdown(socket.SHUT_WR)
 
-            receive_source(lease, server, ("192.0.2.10", 39000))
+        receive_source(connection, ("192.0.2.10", 39000))
 
-            self.assertEqual(lease.hub.snapshot().tcp_errors, 0)
-        finally:
-            peer.close()
+        self.assertEqual(connection.source.pipeline.snapshot().tcp_errors, 0)
 
     def test_partial_header_increments_tcp_error_once(self) -> None:
-        _registry, lease, server, peer = self.prepare()
-        try:
-            peer.sendall(packet(9)[: HEADER.size - 1])
-            peer.shutdown(socket.SHUT_WR)
+        _registry, connection, peer = self.prepare()
+        peer.sendall(packet(9)[: HEADER.size - 1])
+        peer.shutdown(socket.SHUT_WR)
 
-            receive_source(lease, server, ("192.0.2.10", 39000))
+        receive_source(connection, ("192.0.2.10", 39000))
 
-            self.assertEqual(lease.hub.snapshot().tcp_errors, 1)
-        finally:
-            peer.close()
+        self.assertEqual(connection.source.pipeline.snapshot().tcp_errors, 1)
 
     def test_incomplete_payload_increments_tcp_error_once(self) -> None:
-        _registry, lease, server, peer = self.prepare()
-        try:
-            peer.sendall(packet(9)[: HEADER.size + 8])
-            peer.shutdown(socket.SHUT_WR)
+        _registry, connection, peer = self.prepare()
+        peer.sendall(packet(9)[: HEADER.size + 8])
+        peer.shutdown(socket.SHUT_WR)
 
-            receive_source(lease, server, ("192.0.2.10", 39000))
+        receive_source(connection, ("192.0.2.10", 39000))
 
-            self.assertEqual(lease.hub.snapshot().tcp_errors, 1)
-        finally:
-            peer.close()
+        self.assertEqual(connection.source.pipeline.snapshot().tcp_errors, 1)
 
     def test_malformed_input_increments_tcp_error(self) -> None:
-        _registry, lease, server, peer = self.prepare()
-        try:
-            peer.sendall(packet(9, magic=b"nope"))
+        _registry, connection, peer = self.prepare()
+        peer.sendall(packet(9, magic=b"nope"))
 
-            receive_source(lease, server, ("192.0.2.10", 39000))
+        receive_source(connection, ("192.0.2.10", 39000))
 
-            self.assertEqual(lease.hub.snapshot().tcp_errors, 1)
-        finally:
-            peer.close()
+        self.assertEqual(connection.source.pipeline.snapshot().tcp_errors, 1)
 
     def test_first_packet_timeout_increments_tcp_error_and_disconnects_source(self) -> None:
-        registry, lease, server, peer = self.prepare()
-        server.settimeout(0.001)
-        try:
-            receive_source(lease, server, ("192.0.2.10", 39000))
+        registry, connection, _peer = self.prepare()
+        connection.socket.settimeout(0.001)
+        receive_source(connection, ("192.0.2.10", 39000))
 
-            snapshot = registry.snapshot()["192.0.2.10"]
-            self.assertEqual(lease.hub.snapshot().tcp_errors, 1)
-            self.assertEqual(snapshot.lifecycle.state, "disconnected")
-        finally:
-            peer.close()
+        snapshot = registry.snapshot()["192.0.2.10"]
+        self.assertEqual(connection.source.pipeline.snapshot().tcp_errors, 1)
+        self.assertEqual(snapshot.lifecycle.state, "disconnected")
 
     def test_established_source_resumes_after_read_deadlines(self) -> None:
         registry = SourceRegistry(make_pipeline, max_sources=1)
         server = MagicMock(spec=socket.socket)
-        server.__enter__.return_value = server
         encoded = packet(9)
         resumed = packet(10)
         server.recv.side_effect = [
@@ -185,13 +163,13 @@ class TcpAdapterTests(unittest.TestCase):
             resumed[HEADER.size :],
             b"",
         ]
-        lease = registry.lease_producer("192.0.2.10", server)
+        connection = registry.connect("192.0.2.10", server)
 
-        receive_source(lease, server, ("192.0.2.10", 39000))
+        receive_source(connection, ("192.0.2.10", 39000))
 
-        self.assertEqual(lease.hub.snapshot().packets, 2)
-        self.assertEqual(lease.hub.snapshot().tcp_errors, 0)
-        self.assertEqual(lease.hub.snapshot().last_seq, 10)
+        self.assertEqual(connection.source.pipeline.snapshot().packets, 2)
+        self.assertEqual(connection.source.pipeline.snapshot().tcp_errors, 0)
+        self.assertEqual(connection.source.pipeline.snapshot().last_seq, 10)
 
     def test_established_source_rejects_stalled_frames_and_dead_peers(self) -> None:
         encoded = packet(9)
@@ -204,31 +182,13 @@ class TcpAdapterTests(unittest.TestCase):
             with self.subTest(name=name):
                 registry = SourceRegistry(make_pipeline, max_sources=1)
                 server = MagicMock(spec=socket.socket)
-                server.__enter__.return_value = server
                 server.recv.side_effect = [encoded[: HEADER.size], encoded[HEADER.size :], *ending]
-                lease = registry.lease_producer("192.0.2.10", server)
+                connection = registry.connect("192.0.2.10", server)
 
-                receive_source(lease, server, ("192.0.2.10", 39000))
+                receive_source(connection, ("192.0.2.10", 39000))
 
-                self.assertEqual(lease.hub.snapshot().packets, 1)
-                self.assertEqual(lease.hub.snapshot().tcp_errors, 1)
-
-    def test_new_connection_replaces_old_connection_atomically(self) -> None:
-        registry, first, server, peer = self.prepare()
-        replacement, replacement_peer = socket.socketpair()
-        try:
-            second = registry.lease_producer("192.0.2.10", replacement)
-
-            self.assertFalse(first.ingest(1, bytes(DEFAULT_FORMAT.payload_bytes)))
-            self.assertTrue(second.ingest(0, bytes(DEFAULT_FORMAT.payload_bytes)))
-            self.assertEqual(second.hub.snapshot().last_seq, 0)
-        finally:
-            first.close()
-            second.close()
-            peer.close()
-            replacement_peer.close()
-            replacement.close()
-            server.close()
+                self.assertEqual(connection.source.pipeline.snapshot().packets, 1)
+                self.assertEqual(connection.source.pipeline.snapshot().tcp_errors, 1)
 
 
 class TcpIngestServerTests(unittest.TestCase):
@@ -384,7 +344,7 @@ class TcpIngestServerTests(unittest.TestCase):
         self.assertEqual(self.registry.snapshot()["127.0.0.1"].lifecycle.state, "disconnected")
         self.assertEqual(device.recv(1), b"")
 
-    def test_close_producers_drops_every_connection_or_the_sessions_of_one_key(self) -> None:
+    def test_drop_connections_drops_every_connection_or_the_sessions_of_one_key(self) -> None:
         # Composed ids keep the secret scanner quiet: no long hex literal.
         revoked = "eli1-" + "0123456789abcdef" * 2
         retained = "eli1-" + "fedcba9876543210" * 2
@@ -402,14 +362,14 @@ class TcpIngestServerTests(unittest.TestCase):
         retained_device = self.connect(ingest)
         self.wait_for_state(retained, "connected")
 
-        ingest.close_producers(revoked)
+        ingest.drop_connections(revoked)
 
         self.wait_for_state(revoked, "disconnected")
         self.assertEqual(revoked_device.recv(1), b"")
         retained_device.sendall(packet(1))
         self.wait_until(lambda: self.registry.snapshot()[retained].packets == 1, "the other session goes on")
 
-        ingest.close_producers()
+        ingest.drop_connections()
 
         self.wait_for_state(retained, "disconnected")
 
@@ -424,7 +384,7 @@ class TcpIngestServerTests(unittest.TestCase):
         device = self.connect(ingest)
         self.assertTrue(slow.started.wait(2))
 
-        ingest.close_producers(drop)
+        ingest.drop_connections(drop)
         slow.finish.set()
 
         self.assertEqual(device.recv(1), b"")

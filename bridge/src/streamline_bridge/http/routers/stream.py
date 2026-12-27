@@ -23,8 +23,8 @@ async def connect_client(
     """Hold a source and a place in its client fan-out until the response ends."""
     remote = request.client.host if request.client is not None else "unknown"
     with (
-        services.sources.lease_http(source) as lease,
-        lease.hub.clients.connect(remote, request.url.path) as stream,
+        services.sources.lease(source, "http") as lease,
+        lease.pipeline.clients.connect(remote, request.url.path) as stream,
     ):
         yield stream
 

@@ -11,7 +11,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from streamline_bridge.api_models import SendspinPairingToken, SendspinSnapshot
-    from streamline_bridge.pipeline import AudioPipeline
     from streamline_bridge.recording import RecordingService
     from streamline_bridge.sources import SourceRegistry
     from streamline_bridge.transport import TransportControl
@@ -25,7 +24,7 @@ class SendspinControl(Protocol):
 @dataclass(frozen=True, kw_only=True)
 class Services:
     version: str
-    sources: SourceRegistry[AudioPipeline]
+    sources: SourceRegistry
     recordings: RecordingService
     transport: TransportControl
     sendspin: SendspinControl | None = None

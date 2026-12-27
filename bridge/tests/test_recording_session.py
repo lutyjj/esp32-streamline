@@ -13,10 +13,10 @@ class RecordingTimelineTests(RecordingServiceHarness):
 
     def test_explicit_silence_waits_for_audio_then_preserves_time_without_counting_loss(self) -> None:
         started = self.service.start("192.0.2.10", "Quiet intervals")
-        self.source.hub.ingest(8, b"")
-        self.source.hub.ingest(9, payload(100))
-        self.source.hub.ingest(10, b"")
-        self.source.hub.ingest(11, payload(200))
+        self.source.pipeline.ingest(8, b"")
+        self.source.pipeline.ingest(9, payload(100))
+        self.source.pipeline.ingest(10, b"")
+        self.source.pipeline.ingest(11, payload(200))
         stopped = self.service.stop(started.id)
         self.assertEqual(stopped.frames, 3 * DEFAULT_FORMAT.frames_per_packet)
         self.assertEqual(stopped.gap_packets, 0)
@@ -29,9 +29,9 @@ class RecordingTimelineTests(RecordingServiceHarness):
 
     def test_sequence_gaps_become_silence_and_duplicates_do_not_repeat_audio(self) -> None:
         started = self.service.start("192.0.2.10", "Rare album")
-        self.source.hub.ingest(10, payload(100))
-        self.source.hub.ingest(12, payload(200))
-        self.source.hub.ingest(12, payload(200))
+        self.source.pipeline.ingest(10, payload(100))
+        self.source.pipeline.ingest(12, payload(200))
+        self.source.pipeline.ingest(12, payload(200))
 
         stopped = self.service.stop(started.id)
 
@@ -52,8 +52,8 @@ class RecordingTimelineTests(RecordingServiceHarness):
 
     def test_backwards_timeline_keeps_an_interrupted_partial_recording(self) -> None:
         started = self.service.start("192.0.2.10", "Restarted source")
-        self.source.hub.ingest(10, payload(100))
-        self.source.hub.ingest(9, payload(200))
+        self.source.pipeline.ingest(10, payload(100))
+        self.source.pipeline.ingest(9, payload(200))
 
         saved = self.wait_for_saved()
 
@@ -70,9 +70,9 @@ class RecordingTimelineTests(RecordingServiceHarness):
 
     def test_gap_larger_than_one_write_batch_preserves_the_full_timeline(self) -> None:
         started = self.service.start("192.0.2.10", "Long gap")
-        self.source.hub.ingest(10, payload(100))
+        self.source.pipeline.ingest(10, payload(100))
         second_sequence = 10 + SILENCE_BATCH_PACKETS + 2
-        self.source.hub.ingest(second_sequence, payload(200))
+        self.source.pipeline.ingest(second_sequence, payload(200))
 
         stopped = self.service.stop(started.id)
 
@@ -85,7 +85,7 @@ class RecordingTimelineTests(RecordingServiceHarness):
 
     def test_stop_before_audio_discards_the_empty_part(self) -> None:
         started = self.service.start("192.0.2.10", "Nothing played")
-        self.source.hub.ingest(1, b"")
+        self.source.pipeline.ingest(1, b"")
 
         stopped = self.service.stop(started.id)
 

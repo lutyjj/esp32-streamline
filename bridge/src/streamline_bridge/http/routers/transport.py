@@ -25,7 +25,7 @@ def get_transport(services: ServicesDep) -> TransportSnapshot:
 
 @control.put(
     "/api/transport/mode",
-    summary="Select the PCM listener mode, dropping live producers on a change",
+    summary="Select the PCM listener mode, dropping live connections on a change",
     responses=BODY_TOO_LARGE,
 )
 def set_transport_mode(body: TransportModeRequest, services: ServicesDep) -> TransportSnapshot:

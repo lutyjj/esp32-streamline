@@ -57,7 +57,7 @@ class AudioPipeline:
         self._latest = None
 
     def ingest(self, seq: int, payload: bytes) -> bool:
-        """Admit one packet; ``False`` demands the producer's disconnect."""
+        """Admit one packet; ``False`` demands the end of its connection."""
         if not self.playout.ingest(seq, payload):
             return False
         self._latest = payload

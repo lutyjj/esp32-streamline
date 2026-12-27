@@ -1,4 +1,4 @@
-"""TCP framing and producer connection adapter."""
+"""The TCP listener for sources, and the framing of their packets."""
 
 import contextlib
 import logging
@@ -11,13 +11,12 @@ from socketserver import BaseRequestHandler, ThreadingTCPServer
 from typing import TYPE_CHECKING, Any, Protocol
 
 from streamline_bridge.protocol import HEADER, parse_header
-from streamline_bridge.sources import SourceAdmissionError, SourceLease, SourceRegistry
+from streamline_bridge.sources import SourceAdmissionError, SourceConnection, SourceRegistry
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from streamline_bridge.api_models import TransportMode
-    from streamline_bridge.pipeline import AudioPipeline
 
 logger = logging.getLogger(__name__)
 
@@ -65,37 +64,32 @@ def recv_exact(conn: socket.socket, size: int, *, allow_eof: bool = False, allow
     return b"".join(chunks)
 
 
-def receive_source(
-    lease: SourceLease[AudioPipeline],
-    conn: socket.socket,
-    addr: tuple[str, int],
-) -> None:
-    """Receive framed packets, allowing established producers to gate silence."""
-    source = lease.source
-    with conn:
-        source.hub.note_tcp_connect()
-        established = False
-        try:
-            while True:
-                header = recv_exact(conn, HEADER.size, allow_eof=True, allow_idle=established)
-                if header is None:
-                    return
-                try:
-                    seq, _, _, payload_bytes = parse_header(header)
-                except ValueError as exc:
-                    raise ValueError(f"bad header from {addr[0]}:{addr[1]}: {exc}") from exc
-                payload = recv_exact(conn, payload_bytes)
-                if payload is None or not lease.ingest(seq, payload):
-                    return
-                established = True
-        except (OSError, ValueError) as exc:
-            if lease.is_active():
-                source.hub.note_tcp_error()
-                logger.warning("tcp drop from %s:%s: %s", addr[0], addr[1], exc)
-        finally:
-            lease.close()
-            source.hub.note_tcp_disconnect()
-            logger.info("source %s:%s disconnected", addr[0], addr[1])
+def receive_source(connection: SourceConnection, addr: tuple[str, int]) -> None:
+    """Receive framed packets, allowing an established source to gate silence."""
+    pipeline = connection.source.pipeline
+    pipeline.note_tcp_connect()
+    established = False
+    try:
+        while True:
+            header = recv_exact(connection.socket, HEADER.size, allow_eof=True, allow_idle=established)
+            if header is None:
+                return
+            try:
+                seq, _, _, payload_bytes = parse_header(header)
+            except ValueError as exc:
+                raise ValueError(f"bad header from {addr[0]}:{addr[1]}: {exc}") from exc
+            payload = recv_exact(connection.socket, payload_bytes)
+            if payload is None or not connection.ingest(seq, payload):
+                return
+            established = True
+    except (OSError, ValueError) as exc:
+        if connection.is_current():
+            pipeline.note_tcp_error()
+            logger.warning("tcp drop from %s:%s: %s", addr[0], addr[1], exc)
+    finally:
+        connection.close()
+        pipeline.note_tcp_disconnect()
+        logger.info("source %s:%s disconnected", addr[0], addr[1])
 
 
 @dataclass
@@ -109,7 +103,7 @@ class LiveConnection:
     dropped: bool = False
 
 
-class ProducerHandler(BaseRequestHandler):
+class SourceHandler(BaseRequestHandler):
     """Authenticate the connection of a device, then receive its packets until it ends."""
 
     server: TcpIngestServer
@@ -117,16 +111,16 @@ class ProducerHandler(BaseRequestHandler):
     def handle(self) -> None:
         self.request.settimeout(self.server.idle_timeout_seconds)
         try:
-            connection = self.server.authenticator().authenticate(self.request, self.client_address)
-            with connection.socket as stream:
-                self.server.note_authenticated(self.request, connection)
-                lease = self.server.sources.lease_producer(
-                    connection.source_key, stream, peer_ip=self.client_address[0], transport=connection.transport
+            authenticated = self.server.authenticator().authenticate(self.request, self.client_address)
+            with authenticated.socket as conn:
+                self.server.note_authenticated(self.request, authenticated)
+                connection = self.server.sources.connect(
+                    authenticated.source_key, conn, peer_ip=self.client_address[0], transport=authenticated.transport
                 )
-                logger.info("source %s connected over %s", lease.key, connection.transport)
-                receive_source(lease, stream, self.client_address)
+                logger.info("source %s connected over %s", connection.source.key, authenticated.transport)
+                receive_source(connection, self.client_address)
         except (OSError, ValueError, SourceAdmissionError) as exc:
-            logger.warning("rejected producer connection from %s: %s", self.client_address[0], exc)
+            logger.warning("rejected connection from %s:%s: %s", *self.client_address, exc)
 
 
 class TcpIngestServer(ThreadingTCPServer):
@@ -142,14 +136,14 @@ class TcpIngestServer(ThreadingTCPServer):
 
     def __init__(
         self,
-        sources: SourceRegistry[AudioPipeline],
+        sources: SourceRegistry,
         bind: str,
         port: int,
         idle_timeout_seconds: float,
         max_connections: int,
         authenticator: Callable[[], ConnectionAuthenticator],
     ) -> None:
-        super().__init__((bind, port), ProducerHandler, bind_and_activate=False)
+        super().__init__((bind, port), SourceHandler, bind_and_activate=False)
         self.sources = sources
         self.idle_timeout_seconds = idle_timeout_seconds
         self.authenticator = authenticator
@@ -174,19 +168,19 @@ class TcpIngestServer(ThreadingTCPServer):
         if self._accepting.is_alive():
             self.shutdown()
             self._accepting.join()
-        self.close_producers()
+        self.drop_connections()
         with self._changed:
             self._changed.wait_for(lambda: not self._connections)
         self.server_close()
 
-    def close_producers(self, source_key: str | None = None) -> None:
+    def drop_connections(self, key_id: str | None = None) -> None:
         """Drop the live connections: all of them, or only the TLS sessions of one key.
 
         A connection that still authenticates may use that key, so it goes too.
         """
         with self._changed:
             for connection in self._connections.values():
-                if source_key is None or connection.authenticating or connection.key_id == source_key:
+                if key_id is None or connection.authenticating or connection.key_id == key_id:
                     connection.dropped = True
                     with contextlib.suppress(OSError):
                         connection.socket.shutdown(socket.SHUT_RDWR)
@@ -224,7 +218,7 @@ class TcpIngestServer(ThreadingTCPServer):
             if len(self._connections) < self._max_connections:
                 self._connections[request] = LiveConnection(request)
                 return True
-        logger.warning("rejected TCP source %s:%s: connection limit reached", *client_address)
+        logger.warning("rejected connection from %s:%s: connection limit reached", *client_address)
         return False
 
     def close_request(self, request: Any) -> None:

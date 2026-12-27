@@ -11,10 +11,10 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from bridge_app import make_test_app
+from source_fixtures import make_pipeline
 
 from streamline_bridge.http import server
 from streamline_bridge.http.errors import MAX_BODY_BYTES
-from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.sources import SourceRegistry
 
 if TYPE_CHECKING:
@@ -29,9 +29,7 @@ class HttpServerTests(unittest.TestCase):
     def setUp(self) -> None:
         self.enterContext(patch.object(server, "CLIENT_TIMEOUT_SECONDS", self.TIMEOUT_SECONDS))
         self.enterContext(patch.object(server, "GRACEFUL_SHUTDOWN_SECONDS", self.TIMEOUT_SECONDS))
-        self.registry: SourceRegistry[AudioPipeline] = SourceRegistry(
-            lambda: AudioPipeline(4, 0.001, 1, 1.0, start_worker=False), max_sources=2
-        )
+        self.registry = SourceRegistry(make_pipeline, max_sources=2)
         app = make_test_app(Path(self.enterContext(TemporaryDirectory())), self.registry)
         self.server = server.make_server(app, "127.0.0.1", 0, max_connections=1)
         self.thread = threading.Thread(target=server.serve, args=(self.server,), daemon=True)
@@ -101,9 +99,9 @@ class HttpServerTests(unittest.TestCase):
     def test_a_player_that_stops_reading_releases_its_source(self) -> None:
         self.open_player()
         overfills_socket_buffers = bytes(16 * 1024 * 1024)
-        with self.registry.lease_recording(None) as source:
+        with self.registry.lease(None, "recording") as source:
             for _ in range(8):  # More than one blocked write and a full queue hold.
-                source.hub.clients.publish(overfills_socket_buffers)
+                source.pipeline.clients.publish(overfills_socket_buffers)
                 time.sleep(0.01)
 
         self.assert_source_released()

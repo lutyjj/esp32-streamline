@@ -188,7 +188,7 @@ check: the image needs a signature of the key that the device trusts.
 - An authenticated recording request can mint a one-use download ticket that
   expires after 60 seconds. Keep recordings on trusted storage and terminate
   TLS at a reverse proxy before crossing a trust boundary.
-- HTTP bodies, connection workers, inactivity of a PCM connection, producer workers,
+- HTTP bodies, connection workers, inactivity of a PCM connection, source connections,
   retained sources, client queues, recording queues, recording duration,
   sequence gaps, download tickets, manifest sizes, directory scans, and list
   results all have finite limits. A client that exceeds a connection or socket

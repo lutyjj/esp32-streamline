@@ -13,10 +13,10 @@ from unittest.mock import patch
 
 from bridge_app import make_test_app
 from fastapi.testclient import TestClient
+from source_fixtures import make_pipeline
 
 from streamline_bridge import transport
 from streamline_bridge.api_models import TransportKeyRequest, TransportMode
-from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.private_file import write_private_file
 from streamline_bridge.source_identity import TRANSPORT_KEY_ID_PATTERN_TEXT
 from streamline_bridge.sources import SourceRegistry
@@ -38,10 +38,6 @@ from streamline_bridge.transport import (
 TLS_CHANGE_CIPHER_SPEC = 20
 TLS_HANDSHAKE = 22
 TLS_APPLICATION_DATA = 23
-
-
-def make_pipeline() -> AudioPipeline:
-    return AudioPipeline(4, 0.001, 1, 1.0, start_worker=False)
 
 
 def tls_attempt(
@@ -227,28 +223,28 @@ class TransportStateStoreTests(unittest.TestCase):
 
 
 class TransportControlTests(unittest.TestCase):
-    def test_mode_switch_persists_selects_the_authenticator_and_drops_producers(self) -> None:
+    def test_mode_switch_persists_selects_the_authenticator_and_drops_connections(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "state.json"
             store = TransportStateStore(path)
             control = TransportControl(store, port=39000)
             drops: list[str | None] = []
-            control.bind_producer_disconnect(drops.append)
+            control.bind_drop_connections(drops.append)
 
-            self.assertIsInstance(control.producer_authenticator(), CleartextAuthenticator)
+            self.assertIsInstance(control.current_authenticator(), CleartextAuthenticator)
             self.assertEqual(control.snapshot().mode, "cleartext")
 
             control.set_tls_enabled(True)
-            self.assertIs(control.producer_authenticator(), control.authenticator)
+            self.assertIsInstance(control.current_authenticator(), TlsPskAuthenticator)
             self.assertEqual(control.snapshot().mode, "tls-psk")
-            self.assertEqual(drops, [None], "a mode switch drops every producer")
+            self.assertEqual(drops, [None], "a mode switch drops every connection")
             self.assertTrue(TransportStateStore(path).tls_enabled)
 
             control.set_tls_enabled(True)
             self.assertEqual(drops, [None])
 
             control.set_tls_enabled(False)
-            self.assertIsInstance(control.producer_authenticator(), CleartextAuthenticator)
+            self.assertIsInstance(control.current_authenticator(), CleartextAuthenticator)
             self.assertEqual(drops, [None, None])
 
     def test_key_mutations_persist_first_and_revoke_only_that_key(self) -> None:
@@ -258,7 +254,7 @@ class TransportControlTests(unittest.TestCase):
             store = TransportStateStore(path)
             control = TransportControl(store, port=39000)
             drops: list[str | None] = []
-            control.bind_producer_disconnect(drops.append)
+            control.bind_drop_connections(drops.append)
 
             control.put_key(key_id, "ab" * 32)
             self.assertEqual(drops, [], "a first provisioning has no session to revoke")
@@ -283,7 +279,7 @@ class TransportControlTests(unittest.TestCase):
             store.put(key_id, "ab" * 32)
             control = TransportControl(store, port=39000)
             drops: list[str | None] = []
-            control.bind_producer_disconnect(drops.append)
+            control.bind_drop_connections(drops.append)
 
             with (
                 patch.object(transport, "write_private_file", side_effect=OSError("disk full")),

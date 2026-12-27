@@ -153,7 +153,7 @@ the window; source eviction or a bridge restart clears it.
 | `missing_packets` | Absent intervals replaced by concealment |
 | `late_packets` | Records received after their playout position |
 | `underruns` | Outages that exhaust concealment and require rebuffering |
-| `disconnects` | Producer connection endings, including deliberate maintenance |
+| `disconnects` | Endings of source connections, including deliberate maintenance |
 
 The console target is at most one missing interval, zero underruns, and zero
 connection interruptions in the window. It requires 60 seconds of observations,

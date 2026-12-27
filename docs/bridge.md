@@ -2,7 +2,7 @@
 
 The bridge accepts StreamLine PCM on TCP `39000` in one selected mode at a
 time: cleartext or authenticated TLS 1.3. It serves live WAV on HTTP `8088`.
-It owns producer authentication, packet playout, source lifecycle, HTTP client
+It owns source authentication, packet playout, source lifecycle, HTTP client
 fan-out, and an optional lossless recording store. It does not retain source
 pipelines across a restart or identify a device by hostname.
 
@@ -15,7 +15,7 @@ locks all of those controls together.
 
 | Endpoint | Contract |
 | --- | --- |
-| `/streamline.wav` | Live WAV from the sole source, or a pending pipeline before a producer connects. |
+| `/streamline.wav` | Live WAV from the sole source, or a pending pipeline before a source connects. |
 | `/streamline.wav?source=<source>` | Live WAV from an IPv4 cleartext source or authenticated TLS key id. |
 | `/status` | Bridge version, per-source playout/client statistics, latest PCM levels, and lifecycle state. |
 | `/health` | `200 OK` with `ok` while the required PCM listener is ready; `503` after a listener failure. |
@@ -25,7 +25,7 @@ locks all of those controls together.
 | `/api/transport` | Listener state, enrolled key ids, and authentication counters; never PSKs. |
 | `/api/sendspin` | Music Assistant publishing state of every source; never pairing secrets. |
 | `/api/sendspin/sources/<source>/pairing-token` | Authenticated `POST` that replaces the source's pairing secret and returns its pairing token, shown only in this response. |
-| `/api/transport/mode` | Authenticated `PUT` selecting `cleartext` or `tls-psk`; a change drops live producers. |
+| `/api/transport/mode` | Authenticated `PUT` selecting `cleartext` or `tls-psk`; a change drops live source connections. |
 | `/api/transport/keys/<key-id>` | Authenticated `PUT` and `DELETE` key mutations, available in either mode. |
 | `/api/unlock` | Authenticated no-op the console uses to check the bridge API token. |
 
@@ -82,12 +82,12 @@ peer IPv4 address and `tls-psk` transport. `source_allow` always checks the peer
 address. An allowlisted address remains addressable before a cleartext source
 connects. The lifecycle reports peer admission as `open` or `allowlisted`
 independently from identity retention. A TLS key identity is dynamic even when
-its peer is allowlisted. A dynamic source is `connected` while its TCP producer is active,
+its peer is allowlisted. A dynamic source is `connected` while its TCP connection is active,
 `http-selected` while an HTTP client holds it open, and `disconnected` after
-both end. A bare WAV request waits for the first producer when no source exists.
+both end. A bare WAV request waits for the first device when no source exists.
 With one allowlisted address, it uses that address's pipeline, which the peer's
-authenticated producer can adopt; once that identity is evicted, the address is
-addressable again. A cleartext producer never takes over a source that owes
+TLS key identity can adopt; once that identity is evicted, the address is
+addressable again. A cleartext source never takes over a source that owes
 another allowlisted address, so at capacity it waits for that source's
 eviction. Explicit `?source=` listeners, recordings,
 and Sendspin streams pin their selected identity and prevent adoption under a
@@ -95,14 +95,14 @@ different identity.
 
 The bridge retains an inactive dynamic source for
 `source_eviction_idle_seconds` (300 seconds by default). A reconnect during
-that interval reuses its playout pipeline. An active TCP producer, HTTP
+that interval reuses its playout pipeline. An active TCP connection, HTTP
 client, recording session, or Sendspin stream prevents eviction. Eviction and bridge shutdown
 stop and join the source's playout worker, so churned sources never accumulate
 threads. The `/status` lifecycle block reports the state, admission policy,
 consumer counts, current idle duration, and eviction interval.
 
 Each playout buffer admits at most one second of audio beyond
-`max_playout_buffer_seconds`. A producer that sends faster than real time past
+`max_playout_buffer_seconds`. A source that sends faster than real time past
 that ceiling is disconnected, and the source's `overflows` counter records it;
 the buffer also drops its stored packets whenever an outage forces a
 re-buffer, so a stalled stream cannot strand memory.
@@ -135,7 +135,7 @@ ignores an environment variable whose name is not in this table.
 | `bridge_name` | `StreamLine Bridge` | 1 to 60 bytes of UTF-8, no dots or control characters | Name devices list for this bridge when they [discover it](#discovery). |
 | `public_url` | empty | `http://` or `https://` URL | [Address that players reach](#player-address). |
 | `sendspin_server_url` | empty | `ws://` or `wss://` URL | Music Assistant Sendspin server that receives every source as a [Live Input](#music-assistant-live-inputs). Publishing is off when empty. |
-| `source_allow` | empty | IPv4 addresses, separated by commas | The only producer addresses the bridge accepts. |
+| `source_allow` | empty | IPv4 addresses, separated by commas | The only source addresses the bridge accepts. |
 | `max_sources` | 8 | integer 1..32 | Maximum retained source pipelines. |
 | `max_http_connections` | 32 | integer 1..128 | Maximum simultaneous HTTP connections. While more are open, new requests get `503`. |
 | `client_buffer_chunks` | 2048 | integer 1..4096 | Per-client output queue depth in 1 KiB chunks. Full queues evict the client. |
@@ -143,7 +143,7 @@ ignores an environment variable whose name is not in this table.
 | `max_playout_buffer_seconds` | 3.0 | number 0.001..60, at least the minimum | Maximum adaptive playout target; equal bounds select fixed buffering. |
 | `max_repeat_conceal_packets` | 3 | integer 0..256 | Loss packets that repeat attenuated PCM before silence. |
 | `max_outage_silence_seconds` | 5.0 | number 0.001..300 | Concealed outage before playout re-buffers. |
-| `source_idle_timeout_seconds` | 5.0 | number 0.001..3600 | Producer read deadline and TCP keepalive interval; established streams may gate silence. |
+| `source_idle_timeout_seconds` | 5.0 | number 0.001..3600 | Source read deadline and TCP keepalive interval; established streams may gate silence. |
 | `source_eviction_idle_seconds` | 300.0 | number 0.001..86400 | Inactive dynamic source retention interval. |
 
 These are environment variables only, because the app's ports and storage are fixed:

@@ -1,30 +1,21 @@
 import json
-import socket
-import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from bridge_app import make_test_app
 from fastapi.testclient import TestClient
+from source_fixtures import SourceTestCase, make_pipeline
 
 from streamline_bridge import api_models
 from streamline_bridge.api_models import SendspinPairingToken, SendspinSnapshot, SendspinSourceSnapshot
-from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.protocol import DEFAULT_FORMAT
 from streamline_bridge.recording import RecordingService, RecordingStore
-from streamline_bridge.sources import Source, SourceRegistry
+from streamline_bridge.sources import SourceRegistry
 from streamline_bridge.transport import TransportStateStore
 
-if TYPE_CHECKING:
-    from streamline_bridge.api_models import TransportMode
 
-
-def make_pipeline() -> AudioPipeline:
-    return AudioPipeline(4, 0.001, 1, 1.0, start_worker=False)
-
-
-class AppTestCase(unittest.TestCase):
+class AppTestCase(SourceTestCase):
     """An app on an empty data directory, with sources that tests connect."""
 
     def setUp(self) -> None:
@@ -33,20 +24,6 @@ class AppTestCase(unittest.TestCase):
 
     def make_client(self, **options: Any) -> TestClient:
         return TestClient(make_test_app(self.data, self.sources, **options))
-
-    def connect_source(
-        self,
-        key: str,
-        *,
-        peer_ip: str | None = None,
-        transport: TransportMode = "cleartext",
-    ) -> Source[AudioPipeline]:
-        server, peer = socket.socketpair()
-        lease = self.sources.lease_producer(key, server, peer_ip=peer_ip, transport=transport)
-        self.addCleanup(peer.close)
-        self.addCleanup(server.close)
-        self.addCleanup(lease.close)
-        return lease.source
 
 
 class HttpContractTests(AppTestCase):
@@ -88,8 +65,8 @@ class HttpContractTests(AppTestCase):
         self.assertEqual((response.status_code, response.text), (503, "unhealthy\n"))
 
     def test_status_exposes_validated_per_source_audio_levels(self) -> None:
-        source = self.connect_source("192.0.2.10")
-        source.hub.ingest(1, bytes.fromhex("10270000f0d80080"))
+        source = self.connect(self.sources, "192.0.2.10").source
+        source.pipeline.ingest(1, bytes.fromhex("10270000f0d80080"))
 
         response = self.client.get("/status")
 
@@ -342,7 +319,7 @@ class RecordingApiTests(AppTestCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.source = self.connect_source("192.0.2.10")
+        self.source = self.connect(self.sources, "192.0.2.10").source
         self.recordings = RecordingService(self.sources, RecordingStore(self.data))
         self.addCleanup(self.recordings.shutdown)
         self.client = self.make_client(recordings=self.recordings, api_token=self.token)
@@ -364,7 +341,7 @@ class RecordingApiTests(AppTestCase):
             json={"source": "192.0.2.10", "title": "Rare album"},
         )
         recording_id = started.json()["recording"]["id"]
-        self.source.hub.ingest(4, bytes(DEFAULT_FORMAT.payload_bytes))
+        self.source.pipeline.ingest(4, bytes(DEFAULT_FORMAT.payload_bytes))
         stopped = self.client.post(f"/api/recordings/{recording_id}/stop", headers=self.headers)
         listed = self.client.get("/api/recordings", headers=self.headers)
         ticket = self.client.post(f"/api/recordings/{recording_id}/download-ticket", headers=self.headers)
@@ -387,7 +364,7 @@ class RecordingApiTests(AppTestCase):
             json={"source": "192.0.2.10", "title": "Download alternatives"},
         )
         recording_id = started.json()["recording"]["id"]
-        self.source.hub.ingest(4, bytes(DEFAULT_FORMAT.payload_bytes))
+        self.source.pipeline.ingest(4, bytes(DEFAULT_FORMAT.payload_bytes))
         self.client.post(f"/api/recordings/{recording_id}/stop", headers=self.headers)
         ticket = self.client.post(f"/api/recordings/{recording_id}/download-ticket", headers=self.headers).json()["url"]
 
@@ -415,14 +392,14 @@ class RecordingApiTests(AppTestCase):
 
     def test_tls_source_recording_lists_downloads_and_deletes_by_key_identity(self) -> None:
         key_id = "eli1-00112233445566778899aabbccddeeff"
-        source = self.connect_source(key_id, peer_ip="192.0.2.20", transport="tls-psk")
+        source = self.connect(self.sources, key_id, peer_ip="192.0.2.20", transport="tls-psk").source
         started = self.client.post(
             "/api/recordings",
             headers=self.headers,
             json={"source": key_id, "title": "Encrypted source"},
         )
         recording_id = started.json()["recording"]["id"]
-        source.hub.ingest(1, bytes(DEFAULT_FORMAT.payload_bytes))
+        source.pipeline.ingest(1, bytes(DEFAULT_FORMAT.payload_bytes))
         self.client.post(f"/api/recordings/{recording_id}/stop", headers=self.headers)
 
         listed = self.client.get("/api/recordings", headers=self.headers)

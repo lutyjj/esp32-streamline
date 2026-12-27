@@ -69,9 +69,9 @@ def run(settings: Settings) -> int:
         settings.tcp_port,
         settings.source_idle_timeout_seconds,
         max_connections=settings.max_sources * 2,
-        authenticator=transport.producer_authenticator,
+        authenticator=transport.current_authenticator,
     )
-    transport.bind_producer_disconnect(pcm_server.close_producers)
+    transport.bind_drop_connections(pcm_server.drop_connections)
     server = make_server(
         make_app(
             Services(

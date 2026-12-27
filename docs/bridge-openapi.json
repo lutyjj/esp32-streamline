@@ -2349,7 +2349,7 @@
             "bearer_auth": []
           }
         ],
-        "summary": "Select the PCM listener mode, dropping live producers on a change"
+        "summary": "Select the PCM listener mode, dropping live connections on a change"
       }
     },
     "/api/unlock": {

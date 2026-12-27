@@ -18,7 +18,6 @@ if TYPE_CHECKING:
     from aiosendspin.clock import Clock
 
     from streamline_bridge.api_models import SendspinSourceSnapshot, SourceSnapshot
-    from streamline_bridge.pipeline import AudioPipeline
     from streamline_bridge.sendspin.identity import SendspinIdentityStore
     from streamline_bridge.sources import SourceRegistry
 
@@ -44,7 +43,7 @@ class SendspinService:
 
     def __init__(
         self,
-        sources: SourceRegistry[AudioPipeline],
+        sources: SourceRegistry,
         server_url: str,
         identities: SendspinIdentityStore,
         software_version: str,
@@ -160,7 +159,7 @@ class SendspinService:
 
     def _open_feed(self, source: str) -> PacketFeed:
         try:
-            lease = self._sources.lease_sendspin(source)
+            lease = self._sources.lease(source, "sendspin")
         except SourceSelectionError as exc:
             raise LookupError(exc.message) from exc
         return PacketFeed(lease, self._loop, self._clock, FEED_CAPACITY_PACKETS)

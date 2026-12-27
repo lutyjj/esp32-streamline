@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 MAX_UINT32 = 0xFFFFFFFF
 UINT32_MOD = 0x100000000
-# Admission headroom above the jitter target: a producer may burst up to this
+# Admission headroom above the jitter target: a source may burst up to this
 # much audio beyond the playout buffer before the bridge disconnects it.
 BUFFER_SLACK_SECONDS = 1.0
 
@@ -121,7 +121,7 @@ class PlayoutBuffer:
             self._ready.set()
 
     def ingest(self, seq: int, payload: bytes) -> bool:
-        """Admit one packet; ``False`` demands the producer's disconnect."""
+        """Admit one packet; ``False`` demands the end of its connection."""
         with self._lock:
             if self._closed:
                 return False

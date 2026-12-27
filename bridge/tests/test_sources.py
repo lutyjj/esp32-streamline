@@ -2,10 +2,13 @@ import socket
 import threading
 import unittest
 from http import HTTPStatus
-from typing import cast
+from typing import TYPE_CHECKING
 
 from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.sources import Source, SourceAdmissionError, SourceRegistry, SourceSelectionError
+
+if TYPE_CHECKING:
+    from streamline_bridge.api_models import TransportMode
 
 
 class FakeTime:
@@ -36,7 +39,7 @@ class SourceRegistryTests(unittest.TestCase):
         key: str,
         *,
         peer_ip: str | None = None,
-        transport: str = "cleartext",
+        transport: TransportMode = "cleartext",
     ) -> Source[AudioPipeline]:
         server, peer = socket.socketpair()
         try:
@@ -46,10 +49,6 @@ class SourceRegistryTests(unittest.TestCase):
         finally:
             peer.close()
             server.close()
-
-    @staticmethod
-    def lifecycle(snapshot: dict[str, object]) -> dict[str, object]:
-        return cast("dict[str, object]", snapshot["lifecycle"])
 
     def test_bare_stream_lease_is_adopted_atomically_by_the_first_producer(self) -> None:
         registry = self.registry()
@@ -125,9 +124,9 @@ class SourceRegistryTests(unittest.TestCase):
 
             sendspin = registry.lease_sendspin("192.0.2.10")
             self.time.advance(20.0)
-            self.assertEqual(self.lifecycle(registry.snapshot()["192.0.2.10"])["sendspin_streams"], 1)
+            self.assertEqual(registry.snapshot()["192.0.2.10"].lifecycle.sendspin_streams, 1)
             sendspin.close()
-            self.assertEqual(self.lifecycle(registry.snapshot()["192.0.2.10"])["sendspin_streams"], 0)
+            self.assertEqual(registry.snapshot()["192.0.2.10"].lifecycle.sendspin_streams, 0)
             self.time.advance(20.0)
             self.assertNotIn("192.0.2.10", registry.snapshot())
         finally:
@@ -138,10 +137,10 @@ class SourceRegistryTests(unittest.TestCase):
     def test_allowlisted_source_remains_addressable_before_connection(self) -> None:
         registry = self.registry(1, frozenset({"192.0.2.10"}))
         self.time.advance(100.0)
-        lifecycle = self.lifecycle(registry.snapshot()["192.0.2.10"])
-        self.assertEqual(lifecycle["state"], "allowlisted")
-        self.assertEqual(lifecycle["admission"], "allowlisted")
-        self.assertFalse(lifecycle["dynamic"])
+        lifecycle = registry.snapshot()["192.0.2.10"].lifecycle
+        self.assertEqual(lifecycle.state, "allowlisted")
+        self.assertEqual(lifecycle.admission, "allowlisted")
+        self.assertFalse(lifecycle.dynamic)
 
         lease = registry.lease_http("192.0.2.10")
 
@@ -165,7 +164,7 @@ class SourceRegistryTests(unittest.TestCase):
         registry = self.registry(1, frozenset({"192.0.2.10"}))
         self.disconnect(registry, "192.0.2.10")
         self.time.advance(100.0)
-        self.assertEqual(self.lifecycle(registry.identified_snapshot()["192.0.2.10"])["state"], "allowlisted")
+        self.assertEqual(registry.identified_snapshot()["192.0.2.10"].lifecycle.state, "allowlisted")
 
         key_id = "eli1-00112233445566778899aabbccddeeff"
         self.disconnect(registry, key_id, peer_ip="192.0.2.10", transport="tls-psk")
@@ -221,12 +220,12 @@ class SourceRegistryTests(unittest.TestCase):
     def test_status_exposes_pending_and_disconnected_lifecycle_states(self) -> None:
         registry = self.registry()
         pending = registry.lease_http(None)
-        self.assertEqual(self.lifecycle(registry.snapshot()["pending"])["state"], "pending")
+        self.assertEqual(registry.snapshot()["pending"].lifecycle.state, "pending")
         pending.close()
 
         source = self.disconnect(registry, "192.0.2.10")
 
-        self.assertEqual(self.lifecycle(registry.snapshot()[source.key])["state"], "disconnected")
+        self.assertEqual(registry.snapshot()[source.key].lifecycle.state, "disconnected")
 
     def test_source_selection_errors_remain_compatible(self) -> None:
         registry = self.registry()
@@ -244,11 +243,11 @@ class SourceRegistryTests(unittest.TestCase):
         try:
             lease = registry.lease_producer(key_id, server, peer_ip="192.0.2.10", transport="tls-psk")
 
-            lifecycle = self.lifecycle(registry.snapshot()[key_id])
-            self.assertEqual(lifecycle["peer_ip"], "192.0.2.10")
-            self.assertEqual(lifecycle["transport"], "tls-psk")
-            self.assertEqual(lifecycle["admission"], "allowlisted")
-            self.assertTrue(lifecycle["dynamic"])
+            lifecycle = registry.snapshot()[key_id].lifecycle
+            self.assertEqual(lifecycle.peer_ip, "192.0.2.10")
+            self.assertEqual(lifecycle.transport, "tls-psk")
+            self.assertEqual(lifecycle.admission, "allowlisted")
+            self.assertTrue(lifecycle.dynamic)
         finally:
             lease.close()
             peer.close()
@@ -351,7 +350,7 @@ class SourceRegistryTests(unittest.TestCase):
                     with registry.lease_producer(key_id, server, peer_ip="192.0.2.10", transport="tls-psk") as producer:
                         self.assertIs(listener.hub, producer.hub)
                         self.assertTrue(producer.ingest(0, bytes(1024)))
-                        self.assertEqual(listener.hub.snapshot()["packets"], 1)
+                        self.assertEqual(listener.hub.snapshot().packets, 1)
                         self.assertEqual(set(registry.snapshot()), {key_id})
 
     def test_active_allowlisted_http_source_gets_a_distinct_tls_slot_when_available(self) -> None:

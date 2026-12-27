@@ -8,17 +8,20 @@ from dataclasses import dataclass
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Literal, Protocol
 
+from streamline_bridge.api_models import SourceLifecycle, SourceSnapshot
 from streamline_bridge.source_identity import parse_source_identity
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
+
+    from streamline_bridge.api_models import Admission, PipelineSnapshot, SourceState, TransportMode
 
 
 class AudioPipeline(Protocol):
     def reset_source_session(self) -> None: ...
     def ingest(self, seq: int, payload: bytes) -> bool: ...
     def close(self) -> None: ...
-    def snapshot(self) -> dict[str, object]: ...
+    def snapshot(self) -> PipelineSnapshot: ...
     def register_packet_tap(self, sink: Callable[[int, bytes], None]) -> int: ...
     def unregister_packet_tap(self, sink_id: int) -> None: ...
 
@@ -79,8 +82,8 @@ class Source[H: AudioPipeline]:
     recording_sessions: int = 0
     sendspin_streams: int = 0
     peer_ip: str = ""
-    transport: str = "cleartext"
-    admission: Literal["open", "allowlisted"] = "open"
+    transport: TransportMode = "cleartext"
+    admission: Admission = "open"
     # A producer has connected under this key, so the key is a device identity, not a placeholder.
     identified: bool = False
     # The allowlisted address whose permanent slot this source took over; eviction hands it back.
@@ -189,7 +192,9 @@ class SourceRegistry[H: AudioPipeline]:
         self._lock = threading.Lock()
         self._sources = {ip: self._create(ip, True, ip, "cleartext") for ip in sorted(allowed)}
 
-    def _create(self, key: str, permanent: bool, peer_ip: str = "", transport: str = "cleartext") -> Source[H]:
+    def _create(
+        self, key: str, permanent: bool, peer_ip: str = "", transport: TransportMode = "cleartext"
+    ) -> Source[H]:
         created_at = self._now()
         hub = self._hub_factory()
         return Source(
@@ -210,7 +215,7 @@ class SourceRegistry[H: AudioPipeline]:
         conn: socket.socket,
         *,
         peer_ip: str | None = None,
-        transport: str = "cleartext",
+        transport: TransportMode = "cleartext",
     ) -> SourceLease[H]:
         """Atomically admit an identity and connect its producer socket."""
         peer = peer_ip or key
@@ -281,10 +286,10 @@ class SourceRegistry[H: AudioPipeline]:
             if not source.connected and not source.http_clients and not source.held_by_session:
                 source.disconnected_at = self._now()
 
-    def snapshot(self) -> dict[str, dict[str, object]]:
+    def snapshot(self) -> dict[str, SourceSnapshot]:
         return self._snapshot(identified_only=False)
 
-    def identified_snapshot(self) -> dict[str, dict[str, object]]:
+    def identified_snapshot(self) -> dict[str, SourceSnapshot]:
         """Snapshot only the sources a producer has connected under.
 
         A pending slot or an allowlisted address no producer has used yet is a
@@ -293,7 +298,7 @@ class SourceRegistry[H: AudioPipeline]:
         """
         return self._snapshot(identified_only=True)
 
-    def _snapshot(self, *, identified_only: bool) -> dict[str, dict[str, object]]:
+    def _snapshot(self, *, identified_only: bool) -> dict[str, SourceSnapshot]:
         with self._lock:
             evicted = self._evict_expired_locked()
             sources = tuple(
@@ -306,7 +311,7 @@ class SourceRegistry[H: AudioPipeline]:
         self._close_hubs(evicted)
         return data
 
-    def _acquire_locked(self, key: str, peer: str, transport: str) -> Source[H]:
+    def _acquire_locked(self, key: str, peer: str, transport: TransportMode) -> Source[H]:
         if self._allowed and peer not in self._allowed:
             raise SourceAdmissionError(f"{peer} is not in source_allow")
         try:
@@ -422,30 +427,30 @@ class SourceRegistry[H: AudioPipeline]:
         for source in sources:
             source.hub.close()
 
-    def _snapshot_source(self, source: Source[H], now: float) -> dict[str, object]:
-        data = source.hub.snapshot()
+    def _snapshot_source(self, source: Source[H], now: float) -> SourceSnapshot:
+        state: SourceState
         if source.key == PENDING_KEY:
-            lifecycle = "pending"
+            state = "pending"
         elif source.connected:
-            lifecycle = "connected"
+            state = "connected"
         elif source.http_clients:
-            lifecycle = "http-selected"
+            state = "http-selected"
         elif source.permanent:
-            lifecycle = "allowlisted"
+            state = "allowlisted"
         else:
-            lifecycle = "disconnected"
-        data["lifecycle"] = {
-            "state": lifecycle,
-            "dynamic": not source.permanent,
-            "admission": source.admission,
-            "http_clients": source.http_clients,
-            "recording_sessions": source.recording_sessions,
-            "sendspin_streams": source.sendspin_streams,
-            "idle_seconds": 0.0
+            state = "disconnected"
+        lifecycle = SourceLifecycle(
+            state=state,
+            dynamic=not source.permanent,
+            admission=source.admission,
+            http_clients=source.http_clients,
+            recording_sessions=source.recording_sessions,
+            sendspin_streams=source.sendspin_streams,
+            idle_seconds=0.0
             if source.connected or source.http_clients or source.held_by_session
             else now - source.disconnected_at,
-            "eviction_idle_seconds": self._eviction_idle_seconds if not source.permanent else None,
-            "peer_ip": source.peer_ip,
-            "transport": source.transport,
-        }
-        return data
+            eviction_idle_seconds=self._eviction_idle_seconds if not source.permanent else None,
+            peer_ip=source.peer_ip,
+            transport=source.transport,
+        )
+        return SourceSnapshot(**dict(source.hub.snapshot()), lifecycle=lifecycle)

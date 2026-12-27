@@ -14,6 +14,7 @@ from streamline_bridge.sources import SourceAdmissionError, SourceLease, SourceR
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from streamline_bridge.api_models import TransportMode
     from streamline_bridge.pipeline import AudioPipeline
 
 logger = logging.getLogger(__name__)
@@ -23,7 +24,7 @@ logger = logging.getLogger(__name__)
 class AuthenticatedConnection:
     socket: socket.socket
     source_key: str
-    transport: str
+    transport: TransportMode
 
 
 class ConnectionAuthenticator(Protocol):

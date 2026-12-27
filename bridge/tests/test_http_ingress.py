@@ -303,7 +303,7 @@ class LiveServerTests(unittest.TestCase):
         deadline = time.monotonic() + self.DEADLINE_SECONDS * 4
         while True:
             source = self.registry.snapshot()["pending"]
-            players = (source["clients"], cast("dict[str, object]", source["lifecycle"])["http_clients"])
+            players = (source.clients, source.lifecycle.http_clients)
             if players == (0, 0):
                 return
             self.assertLess(time.monotonic(), deadline, f"players still hold the source: {players}")

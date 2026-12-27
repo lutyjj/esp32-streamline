@@ -92,7 +92,7 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
     async def _pair(self) -> None:
         """Pair the live connection the way Music Assistant's token setup does."""
         self.publisher.start()
-        await eventually(lambda: self.publisher.snapshot()["connection"] == "connected")
+        await eventually(lambda: self.publisher.snapshot().connection == "connected")
         await self._pair_again()
 
     async def _pair_again(self) -> None:
@@ -102,7 +102,7 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
             token.client_id,
             PairingAttempt(PairMethod.PAIRING_PSK, client_id=token.client_id, pairing_psk=token.pairing_psk),
         )
-        await eventually(lambda: self.publisher.snapshot()["paired"])
+        await eventually(lambda: self.publisher.snapshot().paired)
 
     def _source_role(self) -> tuple[Any, SourceV1Role]:
         client = self.server.get_client(self.publisher.client_id)
@@ -144,27 +144,27 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unpaired_source_connects_without_an_enabled_input(self) -> None:
         self.publisher.start()
-        await eventually(lambda: self.publisher.snapshot()["connection"] == "connected")
+        await eventually(lambda: self.publisher.snapshot().connection == "connected")
 
         await self.publisher.report_signal(SignalState.PRESENT)
 
         snapshot = self.publisher.snapshot()
-        self.assertFalse(snapshot["paired"])
-        self.assertFalse(snapshot["input_enabled"])
-        self.assertIsNone(snapshot["signal"])
+        self.assertFalse(snapshot.paired)
+        self.assertFalse(snapshot.input_enabled)
+        self.assertIsNone(snapshot.signal)
 
     async def test_keeps_dialing_until_the_server_comes_up(self) -> None:
         await self.http.close()
         self.publisher.start()
         await asyncio.sleep(0.2)
-        self.assertEqual(self.publisher.snapshot()["connection"], "connecting")
+        self.assertEqual(self.publisher.snapshot().connection, "connecting")
 
         app = web.Application()
         app.router.add_get(SendspinServer.API_PATH, self.server.on_client_connect)
         self.http = TestServer(app, port=self.port)
         await self.http.start_server()
 
-        await eventually(lambda: self.publisher.snapshot()["connection"] == "connected", timeout=10)
+        await eventually(lambda: self.publisher.snapshot().connection == "connected", timeout=10)
 
     async def test_pairing_token_enables_the_input_and_reports_the_line_signal(self) -> None:
         await self._pair()
@@ -176,8 +176,8 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
         await eventually(lambda: signals[-1:] == [SignalState.ABSENT])
 
         snapshot = self.publisher.snapshot()
-        self.assertTrue(snapshot["input_enabled"])
-        self.assertEqual(snapshot["signal"], "absent")
+        self.assertTrue(snapshot.input_enabled)
+        self.assertEqual(snapshot.signal, "absent")
 
     async def test_server_start_streams_device_packets_and_silence_records(self) -> None:
         await self._pair()
@@ -196,11 +196,11 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
         expected = b"".join(payload or bytes(PAYLOAD_BYTES) for payload in sent)[: 2 * 1_200 * 4]
 
         self.assertEqual(await self._receive(handles, len(expected)), expected)
-        self.assertTrue(self.publisher.snapshot()["streaming"])
+        self.assertTrue(self.publisher.snapshot().streaming)
 
         role.request_stop()
         await eventually(lambda: feed.closed)
-        await eventually(lambda: not self.publisher.snapshot()["streaming"])
+        await eventually(lambda: not self.publisher.snapshot().streaming)
 
     async def test_a_start_right_after_a_stop_opens_a_new_stream(self) -> None:
         await self._pair()
@@ -232,7 +232,7 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
         await self._pair_again()
 
         await eventually(lambda: signals == [SignalState.PRESENT])
-        self.assertTrue(self.publisher.snapshot()["input_enabled"])
+        self.assertTrue(self.publisher.snapshot().input_enabled)
 
     async def test_capture_older_than_the_backlog_bound_is_dropped_and_streaming_resumes(self) -> None:
         await self._pair()

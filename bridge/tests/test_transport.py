@@ -228,11 +228,11 @@ class TransportControlTests(unittest.TestCase):
             control.bind_producer_disconnect(drops.append)
 
             self.assertIsInstance(control.producer_authenticator(), CleartextAuthenticator)
-            self.assertEqual(control.snapshot()["mode"], "cleartext")
+            self.assertEqual(control.snapshot().mode, "cleartext")
 
             control.set_tls_enabled(True)
             self.assertIs(control.producer_authenticator(), control.authenticator)
-            self.assertEqual(control.snapshot()["mode"], "tls-psk")
+            self.assertEqual(control.snapshot().mode, "tls-psk")
             self.assertEqual(drops, [None], "a mode switch drops every producer")
             self.assertTrue(TransportStateStore(path).tls_enabled)
 

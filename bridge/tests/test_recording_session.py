@@ -1,7 +1,6 @@
 import time
 import wave
 from pathlib import Path
-from typing import cast
 
 from recording_fixtures import RecordingServiceHarness, payload
 
@@ -63,11 +62,11 @@ class RecordingTimelineTests(RecordingServiceHarness):
         self.store.ensure_file(started["id"])
         deadline = time.monotonic() + 1
         while True:
-            lifecycle = cast("dict[str, object]", self.sources.snapshot()["192.0.2.10"]["lifecycle"])
-            if lifecycle["recording_sessions"] == 0 or time.monotonic() >= deadline:
+            lifecycle = self.sources.snapshot()["192.0.2.10"].lifecycle
+            if lifecycle.recording_sessions == 0 or time.monotonic() >= deadline:
                 break
             time.sleep(0.01)
-        self.assertEqual(lifecycle["recording_sessions"], 0)
+        self.assertEqual(lifecycle.recording_sessions, 0)
 
     def test_gap_larger_than_one_write_batch_preserves_the_full_timeline(self) -> None:
         started = self.service.start("192.0.2.10", "Long gap")

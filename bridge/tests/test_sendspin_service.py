@@ -18,6 +18,7 @@ from aiosendspin.server.roles.source import SourceStreamStartedEvent
 from aiosendspin.server.roles.source.v1 import SourceV1Role
 from aiosendspin.server.server import SendspinServer
 
+from streamline_bridge.api_models import SourceLifecycle, SourceSnapshot
 from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.sendspin.identity import SendspinIdentityStore
 from streamline_bridge.sendspin.packet_feed import PacketFeed
@@ -27,6 +28,8 @@ from streamline_bridge.sources import SourceLease, SourceRegistry
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from streamline_bridge.api_models import SendspinSourceSnapshot, Signal, SourceState
 
 SOURCE = "192.0.2.10"
 AUDIO = b"\x01\x00\x02\x00" * 256
@@ -52,8 +55,8 @@ async def eventually(predicate: Callable[[], object], timeout: float = 10.0) -> 
 
 class LineSignalTests(unittest.TestCase):
     def test_only_a_connected_source_with_audio_reports_a_signal(self) -> None:
-        def source(state: str, signal: str | None) -> dict[str, object]:
-            return {"signal": signal, "lifecycle": {"state": state}}
+        def source(state: SourceState, signal: Signal | None) -> SourceSnapshot:
+            return SourceSnapshot.model_construct(signal=signal, lifecycle=SourceLifecycle.model_construct(state=state))
 
         self.assertEqual(line_signal(source("connected", "present")), SignalState.PRESENT)
         self.assertEqual(line_signal(source("connected", "absent")), SignalState.ABSENT)
@@ -74,11 +77,11 @@ class PacketFeedTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual([(packet.sequence, packet.arrival_us) for packet in packets], [(1, 7), (2, 7)])
         self.assertEqual(feed.dropped, 1)
-        self.assertEqual(registry.snapshot()[SOURCE]["lifecycle"]["sendspin_streams"], 1)  # type: ignore[index]
+        self.assertEqual(registry.snapshot()[SOURCE].lifecycle.sendspin_streams, 1)
         feed.close()
         lease.ingest(3, AUDIO)
         await asyncio.sleep(0)
-        self.assertEqual(registry.snapshot()[SOURCE]["lifecycle"]["sendspin_streams"], 0)  # type: ignore[index]
+        self.assertEqual(registry.snapshot()[SOURCE].lifecycle.sendspin_streams, 0)
         lease.close()
         producer.close()
         _peer.close()
@@ -125,15 +128,15 @@ class SendspinServiceTests(unittest.IsolatedAsyncioTestCase):
     def connect_device(self) -> SourceLease[AudioPipeline]:
         return self.registry.lease_producer(SOURCE, self.sockets[0])
 
-    def published(self, service: SendspinService) -> list[dict[str, Any]]:
-        return service.snapshot()["sources"]  # type: ignore[return-value]
+    def published(self, service: SendspinService) -> list[SendspinSourceSnapshot]:
+        return service.snapshot().sources
 
     async def test_publishes_a_connected_source_and_retires_it_on_eviction(self) -> None:
         producer = self.connect_device()
         service = self.start_service()
 
-        await eventually(lambda: [s["connection"] for s in self.published(service)] == ["connected"])
-        client_id = self.published(service)[0]["client_id"]
+        await eventually(lambda: [s.connection for s in self.published(service)] == ["connected"])
+        client_id = self.published(service)[0].client_id
         await eventually(lambda: self.server.get_client(client_id) is not None)
 
         producer.close()
@@ -149,11 +152,11 @@ class SendspinServiceTests(unittest.IsolatedAsyncioTestCase):
         self.registry.lease_producer("192.0.2.11", other)
         service = self.start_service()
 
-        await eventually(lambda: [s["source"] for s in self.published(service)] == ["192.0.2.11"])
+        await eventually(lambda: [s.source for s in self.published(service)] == ["192.0.2.11"])
         key_id = "eli1-00112233445566778899aabbccddeeff"
         self.registry.lease_producer(key_id, self.sockets[0], peer_ip=SOURCE, transport="tls-psk")
 
-        await eventually(lambda: [s["source"] for s in self.published(service)] == ["192.0.2.11", key_id])
+        await eventually(lambda: [s.source for s in self.published(service)] == ["192.0.2.11", key_id])
         self.assertFalse((Path(self._directory.name) / SOURCE).exists())
 
     async def test_a_failing_publisher_does_not_stop_publishing_other_sources(self) -> None:
@@ -166,19 +169,19 @@ class SendspinServiceTests(unittest.IsolatedAsyncioTestCase):
             self.addCleanup(_peer.close)
             self.registry.lease_producer("192.0.2.11", other)
 
-            await eventually(lambda: [s["source"] for s in self.published(service)] == [SOURCE, "192.0.2.11"])
+            await eventually(lambda: [s.source for s in self.published(service)] == [SOURCE, "192.0.2.11"])
 
     async def test_a_source_keeps_its_client_id_across_restarts(self) -> None:
         self.connect_device()
         first = self.start_service()
         await eventually(lambda: self.published(first))
-        client_id = self.published(first)[0]["client_id"]
+        client_id = self.published(first)[0].client_id
         await asyncio.to_thread(first.close)
 
         second = self.start_service()
 
         await eventually(lambda: self.published(second))
-        self.assertEqual(self.published(second)[0]["client_id"], client_id)
+        self.assertEqual(self.published(second)[0].client_id, client_id)
 
     async def test_pairing_token_requires_a_published_source(self) -> None:
         service = self.start_service()
@@ -190,16 +193,16 @@ class SendspinServiceTests(unittest.IsolatedAsyncioTestCase):
         producer = self.connect_device()
         service = self.start_service()
         await eventually(lambda: self.published(service))
-        await eventually(lambda: self.published(service)[0]["connection"] == "connected")
+        await eventually(lambda: self.published(service)[0].connection == "connected")
         # Music Assistant's token setup: pair the live connection with the pasted token.
-        token = decode_psk_token((await asyncio.to_thread(service.create_pairing_token, SOURCE))["token"])
+        token = decode_psk_token((await asyncio.to_thread(service.create_pairing_token, SOURCE)).token)
         await self.server.initiate_pairing(
             token.client_id,
             PairingAttempt(PairMethod.PAIRING_PSK, client_id=token.client_id, pairing_psk=token.pairing_psk),
         )
-        await eventually(lambda: self.published(service)[0]["paired"])
+        await eventually(lambda: self.published(service)[0].paired)
         producer.ingest(1, AUDIO)
-        await eventually(lambda: self.published(service)[0]["signal"] == "present")
+        await eventually(lambda: self.published(service)[0].signal == "present")
         client = self.server.get_client(token.client_id)
         assert client is not None
         role = client.role("source@v1")
@@ -214,7 +217,7 @@ class SendspinServiceTests(unittest.IsolatedAsyncioTestCase):
         )
 
         role.request_start()
-        await eventually(lambda: self.registry.snapshot()[SOURCE]["lifecycle"]["sendspin_streams"] == 1)  # type: ignore[index]
+        await eventually(lambda: self.registry.snapshot()[SOURCE].lifecycle.sendspin_streams == 1)
         for sequence in range(2, 12):
             producer.ingest(sequence, AUDIO)
         handle = (await asyncio.wait_for(started, 5)).handle
@@ -223,31 +226,31 @@ class SendspinServiceTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(chunk[: len(AUDIO)], AUDIO)
         role.request_stop()
-        await eventually(lambda: self.registry.snapshot()[SOURCE]["lifecycle"]["sendspin_streams"] == 0)  # type: ignore[index]
+        await eventually(lambda: self.registry.snapshot()[SOURCE].lifecycle.sendspin_streams == 0)
 
     async def test_losing_music_assistant_mid_stream_releases_the_source(self) -> None:
         producer = self.connect_device()
         service = self.start_service()
-        await eventually(lambda: self.published(service) and self.published(service)[0]["connection"] == "connected")
-        token = decode_psk_token((await asyncio.to_thread(service.create_pairing_token, SOURCE))["token"])
+        await eventually(lambda: self.published(service) and self.published(service)[0].connection == "connected")
+        token = decode_psk_token((await asyncio.to_thread(service.create_pairing_token, SOURCE)).token)
         await self.server.initiate_pairing(
             token.client_id,
             PairingAttempt(PairMethod.PAIRING_PSK, client_id=token.client_id, pairing_psk=token.pairing_psk),
         )
         producer.ingest(1, AUDIO)
-        await eventually(lambda: self.published(service)[0]["signal"] == "present")
+        await eventually(lambda: self.published(service)[0].signal == "present")
         client = self.server.get_client(token.client_id)
         assert client is not None
         role = client.role("source@v1")
         assert isinstance(role, SourceV1Role)
         role.request_start()
-        await eventually(lambda: self.registry.snapshot()[SOURCE]["lifecycle"]["sendspin_streams"] == 1)  # type: ignore[index]
+        await eventually(lambda: self.registry.snapshot()[SOURCE].lifecycle.sendspin_streams == 1)
 
         connection = client.connection
         assert connection is not None
         await connection.disconnect(retry_connection=False)
 
-        await eventually(lambda: self.registry.snapshot()[SOURCE]["lifecycle"]["sendspin_streams"] == 0, timeout=5)  # type: ignore[index]
+        await eventually(lambda: self.registry.snapshot()[SOURCE].lifecycle.sendspin_streams == 0, timeout=5)
 
 
 if __name__ == "__main__":

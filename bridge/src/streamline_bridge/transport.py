@@ -6,6 +6,7 @@ import ssl
 import threading
 from typing import TYPE_CHECKING, Final
 
+from streamline_bridge.api_models import TransportSnapshot
 from streamline_bridge.private_file import PrivateFileError, read_private_file, write_private_file
 from streamline_bridge.source_identity import TRANSPORT_KEY_ID_PATTERN, TRANSPORT_KEY_ID_PATTERN_TEXT
 from streamline_bridge.tcp import AuthenticatedConnection, CleartextAuthenticator
@@ -235,16 +236,16 @@ class TransportControl:
         self.store.delete(key_id)
         self._disconnect_producers(key_id)
 
-    def snapshot(self) -> dict[str, object]:
+    def snapshot(self) -> TransportSnapshot:
         successes, failures = self.authenticator.snapshot()
-        return {
-            "contract_version": CONTRACT_VERSION,
-            "mode": "tls-psk" if self.tls_enabled else "cleartext",
-            "port": self._port,
-            "key_ids": list(self.store.ids()),
-            "auth_successes": successes,
-            "auth_failures": failures,
-        }
+        return TransportSnapshot(
+            contract_version=CONTRACT_VERSION,
+            mode="tls-psk" if self.tls_enabled else "cleartext",
+            port=self._port,
+            key_ids=list(self.store.ids()),
+            auth_successes=successes,
+            auth_failures=failures,
+        )
 
 
 def parse_identity(identity: str | None) -> str | None:

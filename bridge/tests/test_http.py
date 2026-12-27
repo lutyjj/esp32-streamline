@@ -3,19 +3,23 @@ import socket
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlsplit
 
 from bridge_app import make_test_app
 from fastapi.testclient import TestClient
 
 from streamline_bridge import api_models
+from streamline_bridge.api_models import SendspinPairingToken, SendspinSnapshot, SendspinSourceSnapshot
 from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.protocol import DEFAULT_FORMAT
 from streamline_bridge.recording import RecordingService, RecordingStore
 from streamline_bridge.recording_http import MAX_DOWNLOAD_TICKETS, RecordingHttpService
 from streamline_bridge.sources import Source, SourceRegistry
 from streamline_bridge.transport import TransportStateStore
+
+if TYPE_CHECKING:
+    from streamline_bridge.api_models import TransportMode
 
 
 def make_pipeline() -> AudioPipeline:
@@ -37,7 +41,7 @@ class AppTestCase(unittest.TestCase):
         key: str,
         *,
         peer_ip: str | None = None,
-        transport: str = "cleartext",
+        transport: TransportMode = "cleartext",
     ) -> Source[AudioPipeline]:
         server, peer = socket.socketpair()
         lease = self.sources.lease_producer(key, server, peer_ip=peer_ip, transport=transport)
@@ -260,31 +264,31 @@ class FakeSendspin:
     def __init__(self) -> None:
         self.tokens: list[str] = []
 
-    def snapshot(self) -> dict[str, object]:
-        return {
-            "enabled": True,
-            "server_url": "ws://192.0.2.30:8927/sendspin",
-            "sources": [
-                {
-                    "source": "192.0.2.10",
-                    "client_id": "client-a",
-                    "name": "StreamLine 192.0.2.10",
-                    "connection": "connected",
-                    "paired": True,
-                    "input_enabled": True,
-                    "streaming": False,
-                    "signal": "present",
-                }
+    def snapshot(self) -> SendspinSnapshot:
+        return SendspinSnapshot(
+            enabled=True,
+            server_url="ws://192.0.2.30:8927/sendspin",
+            sources=[
+                SendspinSourceSnapshot(
+                    source="192.0.2.10",
+                    client_id="client-a",
+                    name="StreamLine 192.0.2.10",
+                    connection="connected",
+                    paired=True,
+                    input_enabled=True,
+                    streaming=False,
+                    signal="present",
+                )
             ],
-        }
+        )
 
-    def create_pairing_token(self, source: str) -> dict[str, str]:
+    def create_pairing_token(self, source: str) -> SendspinPairingToken:
         if source == "192.0.2.12":
             raise TimeoutError
         if source != "192.0.2.10":
             raise LookupError(f"source {source} is not published to Music Assistant")
         self.tokens.append(source)
-        return {"source": source, "client_id": "client-a", "token": "SP:0TOKEN"}
+        return SendspinPairingToken(source=source, client_id="client-a", token="SP:0TOKEN")
 
 
 class SendspinApiTests(AppTestCase):

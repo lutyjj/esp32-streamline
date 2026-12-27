@@ -14,8 +14,8 @@ class ClientFanoutTests(unittest.IsolatedAsyncioTestCase):
 
             self.assertEqual(await anext(stream.batches()), b"leftright")
 
-            self.assertEqual(fanout.snapshot()["clients"], 1)
-        self.assertEqual(fanout.snapshot()["clients"], 0)
+            self.assertEqual(fanout.snapshot().clients, 1)
+        self.assertEqual(fanout.snapshot().clients, 0)
 
     async def test_overflow_evicts_a_slow_client(self) -> None:
         fanout = ClientFanout(1)
@@ -26,8 +26,8 @@ class ClientFanoutTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([batch async for batch in stream.batches()], [])
 
             snapshot = fanout.snapshot()
-            self.assertEqual(snapshot["clients"], 0)
-            self.assertEqual(snapshot["slow_clients"], 1)
+            self.assertEqual(snapshot.clients, 0)
+            self.assertEqual(snapshot.slow_clients, 1)
 
     async def test_close_ends_streams_without_counting_slow_clients(self) -> None:
         fanout = ClientFanout(2)
@@ -37,8 +37,8 @@ class ClientFanoutTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([batch async for batch in stream.batches()], [])
 
             snapshot = fanout.snapshot()
-            self.assertEqual(snapshot["clients"], 0)
-            self.assertEqual(snapshot["slow_clients"], 0)
+            self.assertEqual(snapshot.clients, 0)
+            self.assertEqual(snapshot.slow_clients, 0)
 
 
 if __name__ == "__main__":

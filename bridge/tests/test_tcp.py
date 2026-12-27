@@ -43,12 +43,12 @@ class TcpAdapterTests(unittest.TestCase):
             peer.sendall(packet(9) + silence + packet(11))
             peer.shutdown(socket.SHUT_WR)
             receive_source(lease, server, ("192.0.2.10", 39000))
-            self.assertEqual(lease.hub.snapshot()["packets"], 3)
-            self.assertEqual(lease.hub.snapshot()["tcp_errors"], 0)
+            self.assertEqual(lease.hub.snapshot().packets, 3)
+            self.assertEqual(lease.hub.snapshot().tcp_errors, 0)
             for _ in range(3):
                 self.assertEqual(lease.hub.playout.next_chunk(), bytes(DEFAULT_FORMAT.payload_bytes))
-            self.assertEqual(lease.hub.snapshot()["silence_packets"], 1)
-            self.assertEqual(lease.hub.snapshot()["missing_packets"], 0)
+            self.assertEqual(lease.hub.snapshot().silence_packets, 1)
+            self.assertEqual(lease.hub.snapshot().missing_packets, 0)
 
         finally:
             peer.close()
@@ -69,8 +69,8 @@ class TcpAdapterTests(unittest.TestCase):
 
             receive_source(lease, server, ("192.0.2.10", 39000))
 
-            self.assertEqual(lease.hub.snapshot()["packets"], 1)
-            self.assertEqual(lease.hub.snapshot()["tcp_errors"], 0)
+            self.assertEqual(lease.hub.snapshot().packets, 1)
+            self.assertEqual(lease.hub.snapshot().tcp_errors, 0)
         finally:
             peer.close()
 
@@ -81,7 +81,7 @@ class TcpAdapterTests(unittest.TestCase):
 
             receive_source(lease, server, ("192.0.2.10", 39000))
 
-            self.assertEqual(lease.hub.snapshot()["tcp_errors"], 0)
+            self.assertEqual(lease.hub.snapshot().tcp_errors, 0)
         finally:
             peer.close()
 
@@ -93,7 +93,7 @@ class TcpAdapterTests(unittest.TestCase):
 
             receive_source(lease, server, ("192.0.2.10", 39000))
 
-            self.assertEqual(lease.hub.snapshot()["tcp_errors"], 1)
+            self.assertEqual(lease.hub.snapshot().tcp_errors, 1)
         finally:
             peer.close()
 
@@ -105,7 +105,7 @@ class TcpAdapterTests(unittest.TestCase):
 
             receive_source(lease, server, ("192.0.2.10", 39000))
 
-            self.assertEqual(lease.hub.snapshot()["tcp_errors"], 1)
+            self.assertEqual(lease.hub.snapshot().tcp_errors, 1)
         finally:
             peer.close()
 
@@ -116,7 +116,7 @@ class TcpAdapterTests(unittest.TestCase):
 
             receive_source(lease, server, ("192.0.2.10", 39000))
 
-            self.assertEqual(lease.hub.snapshot()["tcp_errors"], 1)
+            self.assertEqual(lease.hub.snapshot().tcp_errors, 1)
         finally:
             peer.close()
 
@@ -127,9 +127,8 @@ class TcpAdapterTests(unittest.TestCase):
             receive_source(lease, server, ("192.0.2.10", 39000))
 
             snapshot = registry.snapshot()["192.0.2.10"]
-            self.assertEqual(lease.hub.snapshot()["tcp_errors"], 1)
-            lifecycle = cast("dict[str, object]", snapshot["lifecycle"])
-            self.assertEqual(lifecycle["state"], "disconnected")
+            self.assertEqual(lease.hub.snapshot().tcp_errors, 1)
+            self.assertEqual(snapshot.lifecycle.state, "disconnected")
         finally:
             peer.close()
 
@@ -152,9 +151,9 @@ class TcpAdapterTests(unittest.TestCase):
 
         receive_source(lease, server, ("192.0.2.10", 39000))
 
-        self.assertEqual(lease.hub.snapshot()["packets"], 2)
-        self.assertEqual(lease.hub.snapshot()["tcp_errors"], 0)
-        self.assertEqual(lease.hub.snapshot()["last_seq"], 10)
+        self.assertEqual(lease.hub.snapshot().packets, 2)
+        self.assertEqual(lease.hub.snapshot().tcp_errors, 0)
+        self.assertEqual(lease.hub.snapshot().last_seq, 10)
 
     def test_established_source_rejects_stalled_frames_and_dead_peers(self) -> None:
         encoded = packet(9)
@@ -173,8 +172,8 @@ class TcpAdapterTests(unittest.TestCase):
 
                 receive_source(lease, server, ("192.0.2.10", 39000))
 
-                self.assertEqual(lease.hub.snapshot()["packets"], 1)
-                self.assertEqual(lease.hub.snapshot()["tcp_errors"], 1)
+                self.assertEqual(lease.hub.snapshot().packets, 1)
+                self.assertEqual(lease.hub.snapshot().tcp_errors, 1)
 
     def test_new_connection_replaces_old_connection_atomically(self) -> None:
         registry, first, server, peer = self.prepare()
@@ -184,7 +183,7 @@ class TcpAdapterTests(unittest.TestCase):
 
             self.assertFalse(first.ingest(1, bytes(DEFAULT_FORMAT.payload_bytes)))
             self.assertTrue(second.ingest(0, bytes(DEFAULT_FORMAT.payload_bytes)))
-            self.assertEqual(second.hub.snapshot()["last_seq"], 0)
+            self.assertEqual(second.hub.snapshot().last_seq, 0)
         finally:
             first.close()
             second.close()
@@ -207,10 +206,10 @@ class TcpAdapterTests(unittest.TestCase):
             ingest.accept(server, address)
             deadline = time.monotonic() + 2
             while time.monotonic() < deadline:
-                if pipeline.snapshot()["packets"] == 1:
+                if pipeline.snapshot().packets == 1:
                     break
                 time.sleep(0.01)
-            self.assertEqual(pipeline.snapshot()["packets"], 1)
+            self.assertEqual(pipeline.snapshot().packets, 1)
             self.assertEqual(server.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE), 1)
             self.assertEqual(server.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE), 1)
             self.assertEqual(server.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL), 1)
@@ -220,9 +219,9 @@ class TcpAdapterTests(unittest.TestCase):
             peer.shutdown(socket.SHUT_WR)
             self.assertEqual(self.wait_for_state(registry, address[0], "disconnected"), "disconnected")
             stats = pipeline.snapshot()
-            self.assertEqual(stats["packets"], 2)
-            self.assertEqual(stats["tcp_connections"], 1)
-            self.assertEqual(stats["tcp_errors"], 0)
+            self.assertEqual(stats.packets, 2)
+            self.assertEqual(stats.tcp_connections, 1)
+            self.assertEqual(stats.tcp_errors, 0)
         finally:
             peer.close()
             listener.close()
@@ -459,7 +458,7 @@ class TcpAdapterTests(unittest.TestCase):
         while time.monotonic() < deadline:
             snapshot = registry.snapshot().get(key)
             if snapshot is not None:
-                state = str(cast("dict[str, object]", snapshot["lifecycle"])["state"])
+                state = snapshot.lifecycle.state
                 if state == wanted:
                     return state
             time.sleep(0.01)

@@ -6,12 +6,15 @@ import time
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.protocol import DEFAULT_FORMAT
 from streamline_bridge.recording import RecordingService, RecordingStore
 from streamline_bridge.sources import Source, SourceRegistry
+
+if TYPE_CHECKING:
+    from streamline_bridge.api_models import TransportMode
 
 
 class FixedTime:
@@ -38,7 +41,7 @@ class RecordingServiceHarness(unittest.TestCase):
         key: str,
         *,
         peer_ip: str | None = None,
-        transport: str = "cleartext",
+        transport: TransportMode = "cleartext",
     ) -> Source[AudioPipeline]:
         server, peer = socket.socketpair()
         lease = self.sources.lease_producer(key, server, peer_ip=peer_ip, transport=transport)

@@ -5,25 +5,15 @@ import contextlib
 import itertools
 import threading
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+from streamline_bridge.api_models import ClientSnapshot, ClientStats, FanoutSnapshot
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Generator
 
 MAX_BATCH_CHUNKS = 64
-
-
-@dataclass
-class ClientStats:
-    id: int
-    remote_addr: str
-    path: str
-    connected_at: float
-    bytes_sent: int = 0
-    chunks_sent: int = 0
-    batches_sent: int = 0
-    last_write_at: float | None = None
 
 
 @dataclass
@@ -68,7 +58,7 @@ class ClientFanout:
         """Queue playout for one client on the running event loop."""
         client_id = next(self._client_ids)
         stream = ClientStream(
-            ClientStats(client_id, remote_addr, path, time.time()),
+            ClientStats(id=client_id, remote_addr=remote_addr, path=path, connected_at=time.time()),
             asyncio.Queue(self._max_client_chunks),
             asyncio.get_running_loop(),
         )
@@ -93,16 +83,17 @@ class ClientFanout:
             for stream in self._clients.values():
                 stream.loop.call_soon_threadsafe(self._enqueue, stream, payload)
 
-    def snapshot(self) -> dict[str, object]:
+    def snapshot(self) -> FanoutSnapshot:
         with self._lock:
-            return {
-                "clients": len(self._clients),
-                "client_buffer_chunks": self._max_client_chunks,
-                "slow_clients": self._slow_clients,
-                "client_streams": [
-                    asdict(stream.stats) | {"queue_depth": stream.queue.qsize()} for stream in self._clients.values()
+            return FanoutSnapshot(
+                clients=len(self._clients),
+                client_buffer_chunks=self._max_client_chunks,
+                slow_clients=self._slow_clients,
+                client_streams=[
+                    ClientSnapshot(**dict(stream.stats), queue_depth=stream.queue.qsize())
+                    for stream in self._clients.values()
                 ],
-            }
+            )
 
     def _enqueue(self, stream: ClientStream, payload: bytes) -> None:
         try:

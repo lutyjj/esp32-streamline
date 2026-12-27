@@ -139,7 +139,7 @@ function Reception({ source, live }: { source: SourceSnapshot; live: boolean }) 
 }
 
 function Listen({ id, known }: { id: string; known: BridgeStatus }) {
-  const address = playbackUrl(known.public_url ?? '', window.location.href, id);
+  const address = playbackUrl(known.public_url, window.location.href, id);
   return (
     <Card>
       <CardHead

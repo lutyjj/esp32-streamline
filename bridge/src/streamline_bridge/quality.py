@@ -1,20 +1,14 @@
 """Bounded one-minute playout observations, independent of status polling."""
 
 from collections import Counter, deque
-from typing import Literal
+from typing import Final, Literal, get_args
+
+from streamline_bridge.api_models import QualitySnapshot
 
 QualityEvent = Literal[
     "audio_packets", "silence_packets", "missing_packets", "late_packets", "underruns", "disconnects"
 ]
-EVENTS: tuple[QualityEvent, ...] = (
-    "audio_packets",
-    "silence_packets",
-    "missing_packets",
-    "late_packets",
-    "underruns",
-    "disconnects",
-)
-WINDOW_SECONDS = 60
+WINDOW_SECONDS: Final = 60
 
 
 class QualityWindow:
@@ -33,16 +27,16 @@ class QualityWindow:
             self._buckets.append((second, Counter()))
         self._buckets[-1][1][event] += 1
 
-    def snapshot(self, now: float) -> dict[str, int | float]:
+    def snapshot(self, now: float) -> QualitySnapshot:
         self._expire(int(now))
         totals: Counter[QualityEvent] = Counter()
         for _, bucket in self._buckets:
             totals.update(bucket)
-        return {
-            "window_seconds": WINDOW_SECONDS,
-            "observed_seconds": 0.0 if self._started is None else min(WINDOW_SECONDS, max(0.0, now - self._started)),
-            **{event: totals[event] for event in EVENTS},
-        }
+        return QualitySnapshot(
+            window_seconds=WINDOW_SECONDS,
+            observed_seconds=0.0 if self._started is None else min(WINDOW_SECONDS, max(0.0, now - self._started)),
+            **{event: totals[event] for event in get_args(QualityEvent)},
+        )
 
     def _expire(self, second: int) -> None:
         while self._buckets and self._buckets[0][0] <= second - WINDOW_SECONDS:

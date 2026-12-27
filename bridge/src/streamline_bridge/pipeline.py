@@ -1,16 +1,13 @@
 """Composition of one source's playout and HTTP client fan-out."""
 
 import threading
-from dataclasses import asdict
-from typing import Literal
 
+from streamline_bridge.api_models import PipelineSnapshot
 from streamline_bridge.fanout import ClientFanout
 from streamline_bridge.levels import analyze_pcm16_stereo
 from streamline_bridge.packet_tap import PacketSink, PacketTapFanout
 from streamline_bridge.playout import Clock, PlayoutBuffer, PlayoutWorker
 from streamline_bridge.protocol import DEFAULT_FORMAT, PcmFormat
-
-Signal = Literal["present", "absent"]
 
 
 class AudioPipeline:
@@ -76,14 +73,14 @@ class AudioPipeline:
     def note_tcp_error(self) -> None:
         self.playout.note_tcp_error()
 
-    def snapshot(self) -> dict[str, object]:
-        data = self.playout.snapshot()
-        data.update(self.clients.snapshot())
+    def snapshot(self) -> PipelineSnapshot:
         latest = self._latest
-        signal: Signal | None = None if latest is None else "present" if latest else "absent"
-        data["levels"] = asdict(analyze_pcm16_stereo(latest or b""))
-        data["signal"] = signal
-        return data
+        return PipelineSnapshot(
+            **dict(self.playout.snapshot()),
+            **dict(self.clients.snapshot()),
+            levels=analyze_pcm16_stereo(latest or b""),
+            signal=None if latest is None else "present" if latest else "absent",
+        )
 
     def register_packet_tap(self, sink: PacketSink) -> int:
         return self.packet_taps.register(sink)

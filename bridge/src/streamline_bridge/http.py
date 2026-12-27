@@ -61,8 +61,8 @@ recording_ticket = APIKeyQuery(name="ticket", auto_error=False, scheme_name="rec
 class SendspinControl(Protocol):
     """The Sendspin publishing surface the HTTP adapter exposes."""
 
-    def snapshot(self) -> dict[str, object]: ...
-    def create_pairing_token(self, source: str) -> dict[str, str]: ...
+    def snapshot(self) -> SendspinSnapshot: ...
+    def create_pairing_token(self, source: str) -> SendspinPairingToken: ...
 
 
 def error_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
@@ -182,7 +182,7 @@ def make_app(
     def sendspin_snapshot() -> SendspinSnapshot:
         if sendspin is None:
             return SendspinSnapshot(enabled=False, server_url="", sources=[])
-        return SendspinSnapshot.model_validate(sendspin.snapshot())
+        return sendspin.snapshot()
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(_request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -231,15 +231,13 @@ def make_app(
         summary="Read bridge and source status",
     )
     def get_status() -> BridgeStatus:
-        return BridgeStatus.model_validate(
-            {
-                "bridge_version": bridge_version,
-                "api_token_configured": api_token is not None,
-                "public_url": public_url,
-                "sources": sources.snapshot(),
-                "transport": transport.snapshot(),
-                "sendspin": sendspin_snapshot(),
-            }
+        return BridgeStatus(
+            bridge_version=bridge_version,
+            api_token_configured=api_token is not None,
+            public_url=public_url,
+            sources=sources.snapshot(),
+            transport=transport.snapshot(),
+            sendspin=sendspin_snapshot(),
         )
 
     @app.get(
@@ -260,7 +258,7 @@ def make_app(
         summary="Read PCM transport listeners, key ids, and authentication counters",
     )
     def get_transport() -> TransportSnapshot:
-        return TransportSnapshot.model_validate(transport.snapshot())
+        return transport.snapshot()
 
     authenticated = [Depends(authorize)]
 
@@ -285,7 +283,7 @@ def make_app(
     )
     def set_transport_mode(body: TransportModeRequest) -> TransportSnapshot:
         transport.set_tls_enabled(body.mode == "tls-psk")
-        return TransportSnapshot.model_validate(transport.snapshot())
+        return transport.snapshot()
 
     @app.put(
         "/api/transport/keys/{key_id}",
@@ -345,7 +343,7 @@ def make_app(
                 "(or STREAMLINE_SENDSPIN_SERVER_URL), then restart the bridge.",
             )
         try:
-            return SendspinPairingToken.model_validate(sendspin.create_pairing_token(source))
+            return sendspin.create_pairing_token(source)
         except LookupError as exc:
             return error_response(404, "sendspin-source-not-found", str(exc))
         except TimeoutError:

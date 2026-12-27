@@ -2,7 +2,6 @@ import struct
 import threading
 import unittest
 from itertools import pairwise
-from typing import cast
 
 from streamline_bridge.playout import MAX_UINT32, PlayoutBuffer, PlayoutWorker
 from streamline_bridge.protocol import DEFAULT_FORMAT
@@ -56,9 +55,9 @@ class PlayoutBufferTests(unittest.TestCase):
         buffer.ingest(MAX_UINT32, maximum)
         snapshot = buffer.snapshot()
         self.assertEqual(buffer.next_chunk(), reordered)
-        self.assertEqual(snapshot["reordered"], 1)
-        self.assertEqual(snapshot["duplicate"], 1)
-        self.assertEqual(snapshot["late"], 1)
+        self.assertEqual(snapshot.reordered, 1)
+        self.assertEqual(snapshot.duplicate, 1)
+        self.assertEqual(snapshot.late, 1)
 
     def test_short_loss_repeats_then_silences(self) -> None:
         buffer = self.make_buffer()
@@ -67,7 +66,7 @@ class PlayoutBufferTests(unittest.TestCase):
         self.assertEqual(buffer.next_chunk(), source)
         self.assertEqual(buffer.next_chunk(), payload(5000))
         self.assertEqual(buffer.next_chunk(), bytes(DEFAULT_FORMAT.payload_bytes))
-        self.assertEqual(buffer.snapshot()["missing_packets"], 2)
+        self.assertEqual(buffer.snapshot().missing_packets, 2)
 
     def test_explicit_silence_keeps_playout_ready_without_loss_or_underruns(self) -> None:
         buffer = self.make_buffer()
@@ -78,17 +77,16 @@ class PlayoutBufferTests(unittest.TestCase):
             self.assertEqual(buffer.next_chunk(), bytes(DEFAULT_FORMAT.payload_bytes))
             self.clock.current += buffer.packet_interval
         snapshot = buffer.snapshot()
-        self.assertEqual(snapshot["silence_packets"], 500)
-        self.assertEqual(snapshot["missing_packets"], 0)
-        self.assertEqual(snapshot["underruns"], 0)
-        quality = cast("dict[str, int | float]", snapshot["quality"])
-        self.assertEqual(quality["silence_packets"], 500)
-        self.assertEqual(quality["audio_packets"], 1)
-        self.assertEqual(quality["missing_packets"], 0)
-        self.assertIsNotNone(snapshot["buffer_ready_at"])
+        self.assertEqual(snapshot.silence_packets, 500)
+        self.assertEqual(snapshot.missing_packets, 0)
+        self.assertEqual(snapshot.underruns, 0)
+        self.assertEqual(snapshot.quality.silence_packets, 500)
+        self.assertEqual(snapshot.quality.audio_packets, 1)
+        self.assertEqual(snapshot.quality.missing_packets, 0)
+        self.assertIsNotNone(snapshot.buffer_ready_at)
         # An absent record remains unknown loss, even if its neighbours are silence.
         buffer.next_chunk()
-        self.assertEqual(buffer.snapshot()["missing_packets"], 1)
+        self.assertEqual(buffer.snapshot().missing_packets, 1)
         buffer.ingest(502, payload(2000))
         self.assertEqual(buffer.next_chunk(), payload(2000))
 
@@ -101,9 +99,9 @@ class PlayoutBufferTests(unittest.TestCase):
         buffer.ingest(0, payload(3000))
         self.assertEqual(buffer.next_chunk(), payload(3000))
         snapshot = buffer.snapshot()
-        self.assertEqual(snapshot["silence_packets"], 1)
-        self.assertEqual(snapshot["duplicate"], 1)
-        self.assertEqual(snapshot["late"], 1)
+        self.assertEqual(snapshot.silence_packets, 1)
+        self.assertEqual(snapshot.duplicate, 1)
+        self.assertEqual(snapshot.late, 1)
 
     def test_long_loss_rebuffers_then_new_packet_starts_a_new_run(self) -> None:
         buffer = self.make_buffer(outage_packets=1)
@@ -113,10 +111,8 @@ class PlayoutBufferTests(unittest.TestCase):
         self.assertIsNotNone(buffer.next_chunk())
         for _ in range(100):
             self.assertEqual(buffer.next_chunk(), bytes(DEFAULT_FORMAT.payload_bytes))
-        self.assertEqual(buffer.snapshot()["underruns"], 1)
-        self.assertEqual(
-            buffer.snapshot()["missing_packets"], 2, "waiting for resumed audio is not further packet loss"
-        )
+        self.assertEqual(buffer.snapshot().underruns, 1)
+        self.assertEqual(buffer.snapshot().missing_packets, 2, "waiting for resumed audio is not further packet loss")
         buffer.ingest(20, payload(2000))
         self.assertEqual(buffer.next_chunk(), payload(2000))
 
@@ -134,8 +130,8 @@ class PlayoutBufferTests(unittest.TestCase):
             self.assertTrue(buffer.ingest(seq, payload(seq)), f"packet {seq} is within the ceiling")
         self.assertFalse(buffer.ingest(ceiling, payload(ceiling)), "the packet past the ceiling is refused")
         snapshot = buffer.snapshot()
-        self.assertEqual(snapshot["buffered_packets"], ceiling)
-        self.assertEqual(snapshot["overflows"], 1)
+        self.assertEqual(snapshot.buffered_packets, ceiling)
+        self.assertEqual(snapshot.overflows, 1)
         # Draining one packet reopens exactly one admission slot.
         self.assertIsNotNone(buffer.next_chunk())
         self.assertTrue(buffer.ingest(ceiling, payload(ceiling)))
@@ -147,8 +143,8 @@ class PlayoutBufferTests(unittest.TestCase):
         buffer.ingest(90, payload(1))  # far ahead: reachable only by playing the whole gap
         for _ in range(3):
             buffer.next_chunk()
-        self.assertEqual(buffer.snapshot()["underruns"], 1)
-        self.assertEqual(buffer.snapshot()["buffered_packets"], 0)
+        self.assertEqual(buffer.snapshot().underruns, 1)
+        self.assertEqual(buffer.snapshot().buffered_packets, 0)
 
     def test_silence_continues_until_the_resumed_buffer_reaches_its_target(self) -> None:
         buffer = self.make_buffer(buffered_packets=2, outage_packets=1)
@@ -158,7 +154,7 @@ class PlayoutBufferTests(unittest.TestCase):
             buffer.next_chunk()
         buffer.ingest(100, payload(2000))
         self.assertEqual(buffer.next_chunk(), bytes(DEFAULT_FORMAT.payload_bytes))
-        self.assertEqual(buffer.snapshot()["playout_seq"], 100)
+        self.assertEqual(buffer.snapshot().playout_seq, 100)
         buffer.ingest(101, payload(3000))
         self.assertEqual(buffer.next_chunk(), payload(2000))
         self.assertEqual(buffer.next_chunk(), payload(3000))
@@ -233,7 +229,7 @@ class PlayoutBufferTests(unittest.TestCase):
         self.clock.current += 20 * interval
         buffer.ingest(0, payload(2))
         self.assertEqual(buffer.next_chunk(), payload(2))
-        self.assertGreater(cast("int", buffer.snapshot()["playout_buffer_packets"]), 1)
+        self.assertGreater(buffer.snapshot().playout_buffer_packets, 1)
         self.assertEqual(buffer.stats.applied_buffer_packets, 1)
         self.assertEqual(buffer.stats.buffer_expansion_packets, 0)
         buffer.reset_source_session()
@@ -299,4 +295,4 @@ class PlayoutWorkerTests(unittest.TestCase):
         self.assertEqual(self.published[8], payload(2000))
         for previous, current in pairwise(times):
             self.assertAlmostEqual(current - previous, self.buffer.packet_interval)
-        self.assertEqual(self.buffer.snapshot()["played_frames"], 9 * DEFAULT_FORMAT.frames_per_packet)
+        self.assertEqual(self.buffer.snapshot().played_frames, 9 * DEFAULT_FORMAT.frames_per_packet)

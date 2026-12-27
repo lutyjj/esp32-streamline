@@ -14,6 +14,7 @@ from aiosendspin.noise.pairing_token import PSKPairingToken, encode_psk_token
 from aiosendspin.noise.trust_store import PairingPsk, PskCategory
 from tenacity import AsyncRetrying, wait_exponential
 
+from streamline_bridge.api_models import SendspinSourceSnapshot
 from streamline_bridge.protocol import DEFAULT_FORMAT
 from streamline_bridge.sendspin.capture_clock import CaptureClock
 
@@ -147,20 +148,20 @@ class SendspinPublisher:
         await self._client.pairing_store.set_pairing_psk(PairingPsk(psk_id=psk_id_for(psk), psk=psk))
         return encode_psk_token(PSKPairingToken(client_id=self.client_id, pairing_psk=psk))
 
-    def snapshot(self) -> dict[str, object]:
+    def snapshot(self) -> SendspinSourceSnapshot:
         psk = self._client.noise_psk
         connection = self._connection()
         input_enabled = connection is not None and _source_input_enabled(connection)
-        return {
-            "source": self.source,
-            "client_id": self.client_id,
-            "name": self.name,
-            "connection": "connected" if connection is not None else "connecting",
-            "paired": connection is not None and psk is not None and psk.category is PskCategory.LONG_TERM,
-            "input_enabled": input_enabled,
-            "streaming": self._stream is not None and not self._stream.done(),
-            "signal": self._client.source_signal.value if input_enabled else None,
-        }
+        return SendspinSourceSnapshot(
+            source=self.source,
+            client_id=self.client_id,
+            name=self.name,
+            connection="connected" if connection is not None else "connecting",
+            paired=connection is not None and psk is not None and psk.category is PskCategory.LONG_TERM,
+            input_enabled=input_enabled,
+            streaming=self._stream is not None and not self._stream.done(),
+            signal=self._client.source_signal.value if input_enabled else None,
+        )
 
     def _connection(self) -> SendspinConnection | None:
         # Role activation has no public accessor in aiosendspin; signal

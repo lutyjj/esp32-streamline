@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Literal, TypedDict, cast
 
+from streamline_bridge.api_models import MAX_TITLE_CHARS
 from streamline_bridge.protocol import DEFAULT_FORMAT, PcmFormat
 from streamline_bridge.source_identity import parse_source_identity
 
@@ -24,7 +25,6 @@ DEFAULT_MAX_DURATION_SECONDS = 4 * 60 * 60
 DEFAULT_MAX_GAP_SECONDS = 5 * 60
 DEFAULT_MIN_FREE_BYTES = 256 * 1024 * 1024
 DEFAULT_QUEUE_CHUNKS = 1024
-MAX_TITLE_CHARS = 80
 MAX_RECORDING_ID_CHARS = 128
 MAX_MANIFEST_BYTES = 64 * 1024
 MAX_MANIFEST_ERROR_CHARS = 512

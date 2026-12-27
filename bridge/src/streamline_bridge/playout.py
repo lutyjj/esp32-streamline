@@ -3,11 +3,11 @@
 import struct
 import threading
 import time
-from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Protocol
 
 from streamline_bridge.adaptive_buffer import AdaptiveBuffer
-from streamline_bridge.protocol import DEFAULT_FORMAT, DEFAULT_RATE, PcmFormat
+from streamline_bridge.api_models import PlayoutSnapshot, ReceiverStats
+from streamline_bridge.protocol import DEFAULT_FORMAT, PcmFormat
 from streamline_bridge.quality import QualityWindow
 
 if TYPE_CHECKING:
@@ -39,42 +39,6 @@ class SystemClock:
 
     def sleep(self, seconds: float) -> None:
         time.sleep(seconds)
-
-
-@dataclass
-class ReceiverStats:
-    packets: int = 0
-    missing_packets: int = 0
-    silence_packets: int = 0
-    late: int = 0
-    reordered: int = 0
-    duplicate: int = 0
-    underruns: int = 0
-    overflows: int = 0
-    buffered_packets: int = 0
-    playout_buffer_packets: int = 0
-    applied_buffer_packets: int = 0
-    min_playout_buffer_packets: int = 0
-    max_playout_buffer_packets: int = 0
-    buffer_expansion_packets: int = 0
-    buffer_reduction_packets: int = 0
-    max_buffered_packets: int = 0
-    max_outage_silence_packets: int = 0
-    bytes: int = 0
-    frames: int = 0
-    played_frames: int = 0
-    rate: int = DEFAULT_RATE
-    packet_frames: int | None = None
-    playout_seq: int | None = None
-    last_seq: int | None = None
-    highest_seq: int | None = None
-    last_packet_at: float | None = None
-    last_playout_at: float | None = None
-    buffer_ready_at: float | None = None
-    started_at: float = 0.0
-    tcp_connections: int = 0
-    tcp_disconnects: int = 0
-    tcp_errors: int = 0
 
 
 def seq_distance(base: int, seq: int) -> int:
@@ -126,6 +90,7 @@ class PlayoutBuffer:
         self._arrival_seq: int | None = None
         self.stats = ReceiverStats(
             started_at=self._clock.time(),
+            rate=pcm_format.rate,
             playout_buffer_packets=self._adaptive.target,
             applied_buffer_packets=self._adaptive.target,
             min_playout_buffer_packets=self._adaptive.minimum,
@@ -265,14 +230,14 @@ class PlayoutBuffer:
         with self._lock:
             self.stats.tcp_errors += 1
 
-    def snapshot(self) -> dict[str, object]:
+    def snapshot(self) -> PlayoutSnapshot:
         with self._lock:
-            data = asdict(self.stats)
-            data["buffered_packets"] = len(self._packets)
-            data["playout_buffer_packets"] = self._adaptive.target
-            data["quality"] = self._quality.snapshot(self._clock.monotonic())
-        data["uptime_seconds"] = self._clock.time() - float(data["started_at"])
-        return data
+            self.stats.playout_buffer_packets = self._adaptive.target
+            return PlayoutSnapshot(
+                **dict(self.stats),
+                quality=self._quality.snapshot(self._clock.monotonic()),
+                uptime_seconds=self._clock.time() - self.stats.started_at,
+            )
 
     def _clear_for_rebuffer(self) -> None:
         # Stored packets go too: sequence state resets, so packets kept across

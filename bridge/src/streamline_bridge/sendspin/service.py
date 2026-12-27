@@ -8,16 +8,16 @@ from typing import TYPE_CHECKING
 from aiosendspin.clock import RawMonotonicClock
 from aiosendspin.models.types import SignalState
 
+from streamline_bridge.api_models import SendspinPairingToken, SendspinSnapshot
 from streamline_bridge.sendspin.identity import SendspinStateError
 from streamline_bridge.sendspin.packet_feed import PacketFeed
 from streamline_bridge.sendspin.publisher import SendspinPublisher, build_client
 from streamline_bridge.sources import SourceSelectionError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from aiosendspin.clock import Clock
 
+    from streamline_bridge.api_models import SendspinSourceSnapshot, SourceSnapshot
     from streamline_bridge.pipeline import AudioPipeline
     from streamline_bridge.sendspin.identity import SendspinIdentityStore
     from streamline_bridge.sources import SourceRegistry
@@ -29,11 +29,10 @@ CALL_TIMEOUT_SECONDS = 10.0
 FEED_CAPACITY_PACKETS = 188  # One second of 256-frame packets at 48 kHz.
 
 
-def line_signal(source: Mapping[str, object]) -> SignalState:
-    """Return the line-in signal of one registry source snapshot."""
-    lifecycle = source["lifecycle"]
-    connected = isinstance(lifecycle, dict) and lifecycle.get("state") == "connected"
-    return SignalState.PRESENT if connected and source.get("signal") == "present" else SignalState.ABSENT
+def line_signal(source: SourceSnapshot) -> SignalState:
+    """Return the line-in signal of one source: only a connected device can report one."""
+    connected = source.lifecycle.state == "connected"
+    return SignalState.PRESENT if connected and source.signal == "present" else SignalState.ABSENT
 
 
 class SendspinService:
@@ -62,7 +61,7 @@ class SendspinService:
         self._unpublishable: set[str] = set()
         self._reconciler: asyncio.Task[None] | None = None
         self._snapshot_lock = threading.Lock()
-        self._snapshot: list[dict[str, object]] = []
+        self._snapshot: list[SendspinSourceSnapshot] = []
 
     def start(self) -> None:
         self._thread.start()
@@ -82,12 +81,11 @@ class SendspinService:
         self._thread.join()
         self._loop.close()
 
-    def snapshot(self) -> dict[str, object]:
+    def snapshot(self) -> SendspinSnapshot:
         with self._snapshot_lock:
-            sources = list(self._snapshot)
-        return {"enabled": True, "server_url": self._server_url, "sources": sources}
+            return SendspinSnapshot(enabled=True, server_url=self._server_url, sources=self._snapshot)
 
-    def create_pairing_token(self, source: str) -> dict[str, str]:
+    def create_pairing_token(self, source: str) -> SendspinPairingToken:
         """Return a fresh pairing token for a published source.
 
         Raises ``LookupError`` for an unpublished source and ``TimeoutError``
@@ -112,12 +110,12 @@ class SendspinService:
         self._publishers.clear()
         await asyncio.gather(*(publisher.close() for publisher in publishers), return_exceptions=True)
 
-    async def _create_pairing_token(self, source: str) -> dict[str, str]:
+    async def _create_pairing_token(self, source: str) -> SendspinPairingToken:
         publisher = self._publishers.get(source)
         if publisher is None:
             raise LookupError(f"source {source} is not published to Music Assistant")
         token = await publisher.create_pairing_token()
-        return {"source": source, "client_id": publisher.client_id, "token": token}
+        return SendspinPairingToken(source=source, client_id=publisher.client_id, token=token)
 
     async def _reconcile_forever(self) -> None:
         while True:

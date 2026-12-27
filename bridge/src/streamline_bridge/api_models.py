@@ -4,7 +4,6 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema
 
-from streamline_bridge.recording.model import MAX_TITLE_CHARS
 from streamline_bridge.source_identity import RECOVERY_SOURCE_ID, TRANSPORT_KEY_ID_PATTERN_TEXT, parse_source_identity
 
 
@@ -34,8 +33,17 @@ RecoverableSourceIdentity = Annotated[
 ]
 
 
+MAX_TITLE_CHARS = 80
+
+Signal = Literal["present", "absent"]
+TransportMode = Literal["cleartext", "tls-psk"]
+Admission = Literal["open", "allowlisted"]
+SourceState = Literal["pending", "connected", "http-selected", "allowlisted", "disconnected"]
+
+
 class ContractModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    # A response carries every field, also one that kept its default.
+    model_config = ConfigDict(extra="forbid", json_schema_serialization_defaults_required=True)
 
 
 class ErrorDetail(ContractModel):
@@ -56,28 +64,40 @@ class LevelSnapshot(ContractModel):
 
 
 class SourceLifecycle(ContractModel):
-    state: Literal["pending", "connected", "http-selected", "allowlisted", "disconnected"]
+    state: SourceState
     dynamic: bool
-    admission: Literal["open", "allowlisted"]
+    admission: Admission
     http_clients: int = Field(ge=0)
     recording_sessions: int = Field(ge=0)
     sendspin_streams: int = Field(ge=0)
     idle_seconds: float = Field(ge=0)
-    eviction_idle_seconds: float | None = Field(default=None, ge=0)
+    eviction_idle_seconds: float | None = Field(ge=0)
     peer_ip: str
-    transport: Literal["cleartext", "tls-psk"]
+    transport: TransportMode
 
 
-class ClientSnapshot(ContractModel):
+class ClientStats(ContractModel):
+    """What the fan-out counts for one client."""
+
     id: int = Field(ge=1)
     remote_addr: str
     path: str
     connected_at: float
-    bytes_sent: int = Field(ge=0)
-    chunks_sent: int = Field(ge=0)
-    batches_sent: int = Field(ge=0)
+    bytes_sent: int = Field(default=0, ge=0)
+    chunks_sent: int = Field(default=0, ge=0)
+    batches_sent: int = Field(default=0, ge=0)
+    last_write_at: float | None = None
+
+
+class ClientSnapshot(ClientStats):
     queue_depth: int = Field(ge=0)
-    last_write_at: float | None
+
+
+class FanoutSnapshot(ContractModel):
+    clients: int = Field(ge=0)
+    client_buffer_chunks: int = Field(ge=1)
+    slow_clients: int = Field(ge=0)
+    client_streams: list[ClientSnapshot]
 
 
 class QualitySnapshot(ContractModel):
@@ -91,55 +111,62 @@ class QualitySnapshot(ContractModel):
     disconnects: int = Field(ge=0)
 
 
-class SourceSnapshot(ContractModel):
-    packets: int = Field(ge=0)
-    missing_packets: int = Field(ge=0)
-    silence_packets: int = Field(ge=0)
-    quality: QualitySnapshot
-    late: int = Field(ge=0)
-    reordered: int = Field(ge=0)
-    duplicate: int = Field(ge=0)
-    underruns: int = Field(ge=0)
-    overflows: int = Field(ge=0)
-    buffered_packets: int = Field(ge=0)
+class ReceiverStats(ContractModel):
+    """What playout counts for one source."""
+
+    packets: int = Field(default=0, ge=0)
+    missing_packets: int = Field(default=0, ge=0)
+    silence_packets: int = Field(default=0, ge=0)
+    late: int = Field(default=0, ge=0)
+    reordered: int = Field(default=0, ge=0)
+    duplicate: int = Field(default=0, ge=0)
+    underruns: int = Field(default=0, ge=0)
+    overflows: int = Field(default=0, ge=0)
+    buffered_packets: int = Field(default=0, ge=0)
     playout_buffer_packets: int = Field(ge=1)
     applied_buffer_packets: int = Field(ge=1)
     min_playout_buffer_packets: int = Field(ge=1)
     max_playout_buffer_packets: int = Field(ge=1)
-    buffer_expansion_packets: int = Field(ge=0)
-    buffer_reduction_packets: int = Field(ge=0)
+    buffer_expansion_packets: int = Field(default=0, ge=0)
+    buffer_reduction_packets: int = Field(default=0, ge=0)
     max_buffered_packets: int = Field(ge=1)
     max_outage_silence_packets: int = Field(ge=1)
-    bytes: int = Field(ge=0)
-    frames: int = Field(ge=0)
-    played_frames: int = Field(ge=0)
+    bytes: int = Field(default=0, ge=0)
+    frames: int = Field(default=0, ge=0)
+    played_frames: int = Field(default=0, ge=0)
     rate: int = Field(gt=0)
     packet_frames: int | None = Field(default=None, ge=1)
     playout_seq: int | None = Field(default=None, ge=0)
     last_seq: int | None = Field(default=None, ge=0)
     highest_seq: int | None = Field(default=None, ge=0)
-    last_packet_at: float | None
-    last_playout_at: float | None
-    buffer_ready_at: float | None
+    last_packet_at: float | None = None
+    last_playout_at: float | None = None
+    buffer_ready_at: float | None = None
     started_at: float
-    tcp_connections: int = Field(ge=0)
-    tcp_disconnects: int = Field(ge=0)
-    tcp_errors: int = Field(ge=0)
+    tcp_connections: int = Field(default=0, ge=0)
+    tcp_disconnects: int = Field(default=0, ge=0)
+    tcp_errors: int = Field(default=0, ge=0)
+
+
+class PlayoutSnapshot(ReceiverStats):
+    quality: QualitySnapshot
     uptime_seconds: float = Field(ge=0)
-    clients: int = Field(ge=0)
-    client_buffer_chunks: int = Field(ge=1)
-    slow_clients: int = Field(ge=0)
-    client_streams: list[ClientSnapshot]
+
+
+class PipelineSnapshot(PlayoutSnapshot, FanoutSnapshot):
     levels: LevelSnapshot
-    signal: Literal["present", "absent"] | None = Field(
+    signal: Signal | None = Field(
         description="Whether the latest packet in this source session carried audio or was a silence record."
     )
+
+
+class SourceSnapshot(PipelineSnapshot):
     lifecycle: SourceLifecycle
 
 
 class TransportSnapshot(ContractModel):
     contract_version: Literal[1]
-    mode: Literal["cleartext", "tls-psk"]
+    mode: TransportMode
     port: int = Field(ge=1, le=65535)
     key_ids: list[str]
     auth_successes: int = Field(ge=0)
@@ -154,7 +181,7 @@ class SendspinSourceSnapshot(ContractModel):
     paired: bool = Field(description="Whether the connection authenticated with a long-term pairing.")
     input_enabled: bool = Field(description="Whether Music Assistant accepted this source's audio input.")
     streaming: bool = Field(description="Whether Music Assistant is receiving this source's audio.")
-    signal: Literal["present", "absent"] | None = Field(
+    signal: Signal | None = Field(
         description="Line-in signal state last reported to Music Assistant on this connection."
     )
 
@@ -190,7 +217,7 @@ class UnlockResult(ContractModel):
 
 
 class TransportModeRequest(ContractModel):
-    mode: Literal["cleartext", "tls-psk"]
+    mode: TransportMode
 
 
 class TransportKeyRequest(ContractModel):

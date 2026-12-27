@@ -147,6 +147,7 @@
         },
         "required": [
           "bridge_version",
+          "public_url",
           "api_token_configured",
           "sources",
           "transport",
@@ -159,16 +160,19 @@
         "additionalProperties": false,
         "properties": {
           "batches_sent": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Batches Sent",
             "type": "integer"
           },
           "bytes_sent": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Bytes Sent",
             "type": "integer"
           },
           "chunks_sent": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Chunks Sent",
             "type": "integer"
@@ -215,8 +219,8 @@
           "bytes_sent",
           "chunks_sent",
           "batches_sent",
-          "queue_depth",
-          "last_write_at"
+          "last_write_at",
+          "queue_depth"
         ],
         "title": "ClientSnapshot",
         "type": "object"
@@ -281,7 +285,8 @@
         },
         "required": [
           "code",
-          "message"
+          "message",
+          "field"
         ],
         "title": "ErrorDetail",
         "type": "object"
@@ -979,6 +984,7 @@
           "recording_sessions",
           "sendspin_streams",
           "idle_seconds",
+          "eviction_idle_seconds",
           "peer_ip",
           "transport"
         ],
@@ -994,6 +1000,7 @@
             "type": "integer"
           },
           "buffer_expansion_packets": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Buffer Expansion Packets",
             "type": "integer"
@@ -1010,16 +1017,19 @@
             "title": "Buffer Ready At"
           },
           "buffer_reduction_packets": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Buffer Reduction Packets",
             "type": "integer"
           },
           "buffered_packets": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Buffered Packets",
             "type": "integer"
           },
           "bytes": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Bytes",
             "type": "integer"
@@ -1042,11 +1052,13 @@
             "type": "integer"
           },
           "duplicate": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Duplicate",
             "type": "integer"
           },
           "frames": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Frames",
             "type": "integer"
@@ -1098,6 +1110,7 @@
             "title": "Last Seq"
           },
           "late": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Late",
             "type": "integer"
@@ -1129,11 +1142,13 @@
             "type": "integer"
           },
           "missing_packets": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Missing Packets",
             "type": "integer"
           },
           "overflows": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Overflows",
             "type": "integer"
@@ -1151,11 +1166,13 @@
             "title": "Packet Frames"
           },
           "packets": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Packets",
             "type": "integer"
           },
           "played_frames": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Played Frames",
             "type": "integer"
@@ -1186,6 +1203,7 @@
             "type": "integer"
           },
           "reordered": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Reordered",
             "type": "integer"
@@ -1207,6 +1225,7 @@
             "title": "Signal"
           },
           "silence_packets": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Silence Packets",
             "type": "integer"
@@ -1221,21 +1240,25 @@
             "type": "number"
           },
           "tcp_connections": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Tcp Connections",
             "type": "integer"
           },
           "tcp_disconnects": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Tcp Disconnects",
             "type": "integer"
           },
           "tcp_errors": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Tcp Errors",
             "type": "integer"
           },
           "underruns": {
+            "default": 0,
             "minimum": 0.0,
             "title": "Underruns",
             "type": "integer"
@@ -1247,10 +1270,13 @@
           }
         },
         "required": [
+          "clients",
+          "client_buffer_chunks",
+          "slow_clients",
+          "client_streams",
           "packets",
           "missing_packets",
           "silence_packets",
-          "quality",
           "late",
           "reordered",
           "duplicate",
@@ -1269,6 +1295,10 @@
           "frames",
           "played_frames",
           "rate",
+          "packet_frames",
+          "playout_seq",
+          "last_seq",
+          "highest_seq",
           "last_packet_at",
           "last_playout_at",
           "buffer_ready_at",
@@ -1276,11 +1306,8 @@
           "tcp_connections",
           "tcp_disconnects",
           "tcp_errors",
+          "quality",
           "uptime_seconds",
-          "clients",
-          "client_buffer_chunks",
-          "slow_clients",
-          "client_streams",
           "levels",
           "signal",
           "lifecycle"

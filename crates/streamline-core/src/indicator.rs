@@ -1,7 +1,13 @@
 //! Status-light policy, independent of the GPIO that renders it.
 
+use serde::Serialize;
+
+use crate::{health::Severity, mode::Mode};
+
 /// A visible state of the device, rendered by an optional board status light.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
+#[serde(rename_all = "kebab-case")]
 pub enum IndicatorState {
     /// The device is waiting for first-time Wi-Fi configuration.
     Setup,
@@ -14,16 +20,6 @@ pub enum IndicatorState {
 }
 
 impl IndicatorState {
-    /// Stable API name for this state.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Setup => "setup",
-            Self::Ready => "ready",
-            Self::Streaming => "streaming",
-            Self::Fault => "fault",
-        }
-    }
-
     /// Whether the light is on at `elapsed_ms` within this state's repeating
     /// pattern. Streaming stays lit; the other states repeat every two seconds.
     pub const fn is_lit_at(self, elapsed_ms: u32) -> bool {
@@ -41,14 +37,10 @@ impl IndicatorState {
 
 /// Select the one state an observer needs to distinguish. Fault wins over the
 /// normal operating states so a broken audio path cannot look healthy.
-pub const fn select(
-    is_setup: bool,
-    has_blocking_fault: bool,
-    is_streaming: bool,
-) -> IndicatorState {
-    if has_blocking_fault {
+pub fn select(mode: Mode, health: Severity, is_streaming: bool) -> IndicatorState {
+    if health == Severity::Blocking {
         IndicatorState::Fault
-    } else if is_setup {
+    } else if mode.setup_network_active() {
         IndicatorState::Setup
     } else if is_streaming {
         IndicatorState::Streaming
@@ -59,18 +51,30 @@ pub const fn select(
 
 #[cfg(test)]
 mod tests {
-    use super::{IndicatorState, select};
+    use super::{IndicatorState, Mode, Severity, select};
 
     #[test]
     fn fault_has_priority_over_normal_states() {
-        assert_eq!(select(true, true, true), IndicatorState::Fault);
+        assert_eq!(
+            select(Mode::Setup, Severity::Blocking, true),
+            IndicatorState::Fault
+        );
     }
 
     #[test]
     fn selects_setup_before_ready_or_streaming() {
-        assert_eq!(select(true, false, true), IndicatorState::Setup);
-        assert_eq!(select(false, false, false), IndicatorState::Ready);
-        assert_eq!(select(false, false, true), IndicatorState::Streaming);
+        assert_eq!(
+            select(Mode::Recovery, Severity::Ok, true),
+            IndicatorState::Setup
+        );
+        assert_eq!(
+            select(Mode::Provisioned, Severity::Info, false),
+            IndicatorState::Ready
+        );
+        assert_eq!(
+            select(Mode::Provisioned, Severity::Ok, true),
+            IndicatorState::Streaming
+        );
     }
 
     #[test]
@@ -89,13 +93,5 @@ mod tests {
         assert!(IndicatorState::Fault.is_lit_at(300));
         assert!(!IndicatorState::Fault.is_lit_at(500));
         assert!(IndicatorState::Fault.is_lit_at(600));
-    }
-
-    #[test]
-    fn states_have_stable_api_names() {
-        assert_eq!(IndicatorState::Setup.as_str(), "setup");
-        assert_eq!(IndicatorState::Ready.as_str(), "ready");
-        assert_eq!(IndicatorState::Streaming.as_str(), "streaming");
-        assert_eq!(IndicatorState::Fault.as_str(), "fault");
     }
 }

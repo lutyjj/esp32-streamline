@@ -3,30 +3,40 @@
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 
-use crate::{codec::CaptureInput, levels::LevelStats};
+use serde::Serialize;
 
-/// Running 64-bit totals. This target's native atomics stop at 32 bits, so the
-/// totals live behind one short blocking lock; every hold is a handful of plain
-/// field reads or writes with nothing blocking inside. A reader that arrives
-/// mid-update must sleep, never spin: a spinning high-priority reader, such as
-/// an HTTP scrape, starves a preempted lower-priority streaming writer on the
-/// same core, and both sides hang forever.
-#[derive(Default)]
-struct Totals {
-    packets: u64,
-    bytes: u64,
-    read_errors: u64,
-    short_reads: u64,
-    queue_drops: u64,
-    capture_lost_packets: u64,
-    silence_packets: u64,
-    send_failed_packets: u64,
-    network_errors: u64,
-    tls_handshake_failures: u64,
-    reconnects: u64,
-    send_stalls: u64,
-    longest_send_stall_ms: u64,
-    clipped: u64,
+use crate::{
+    codec::CaptureInput,
+    levels::{CLIP_THRESHOLD_ABS, LevelStats},
+};
+
+/// The stream's counters and meters, as `GET /api/status` reports them.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
+pub struct StreamMetrics {
+    pub sequence: u32,
+    pub packets_total: u64,
+    pub bytes_total: u64,
+    pub read_errors_total: u64,
+    pub short_reads_total: u64,
+    pub queue_depth: u32,
+    pub queue_drops_total: u64,
+    pub capture_lost_packets_total: u64,
+    pub silence_packets_total: u64,
+    pub send_failed_packets_total: u64,
+    pub network_errors_total: u64,
+    pub tls_handshake_failures_total: u64,
+    pub reconnects_total: u64,
+    pub send_stalls_total: u64,
+    pub longest_send_stall_ms: u64,
+    pub clip_threshold_abs: u16,
+    pub peak_abs_left: u32,
+    pub peak_abs_right: u32,
+    pub rms_left: u32,
+    pub rms_right: u32,
+    pub noise_floor: u32,
+    pub clipped_samples_total: u64,
+    pub playing: bool,
 }
 
 /// Live meters stay in native 32-bit atomics so the capture task updates them
@@ -37,7 +47,14 @@ struct Totals {
 #[derive(Default)]
 pub struct StreamStatus {
     sequence: AtomicU32,
-    totals: Mutex<Totals>,
+    /// The 64-bit counters; what the atomics below hold stays zero here. This
+    /// target's native atomics stop at 32 bits, so the totals live behind one
+    /// short blocking lock; every hold is a handful of plain field reads or
+    /// writes with nothing blocking inside. A reader that arrives mid-update
+    /// must sleep, never spin: a spinning high-priority reader, such as an HTTP
+    /// scrape, starves a preempted lower-priority streaming writer on the same
+    /// core, and both sides hang forever.
+    totals: Mutex<StreamMetrics>,
     queue_depth: AtomicU32,
     peak_left: AtomicU32,
     peak_right: AtomicU32,
@@ -74,7 +91,7 @@ pub struct StreamStatus {
 }
 
 impl StreamStatus {
-    fn totals(&self) -> std::sync::MutexGuard<'_, Totals> {
+    fn totals(&self) -> std::sync::MutexGuard<'_, StreamMetrics> {
         self.totals.lock().expect("stream totals poisoned")
     }
 
@@ -154,15 +171,15 @@ impl StreamStatus {
     }
 
     pub fn reset_clipped(&self) {
-        self.totals().clipped = 0;
+        self.totals().clipped_samples_total = 0;
     }
 
     pub fn record_read_error(&self) {
-        self.totals().read_errors += 1;
+        self.totals().read_errors_total += 1;
     }
 
     pub fn record_short_read(&self) {
-        self.totals().short_reads += 1;
+        self.totals().short_reads_total += 1;
     }
 
     pub fn record_levels(&self, levels: LevelStats) {
@@ -175,7 +192,7 @@ impl StreamStatus {
         self.rms_right
             .store(u32::from(levels.rms_right), Ordering::Relaxed);
         if levels.clipped > 0 {
-            self.totals().clipped += u64::from(levels.clipped);
+            self.totals().clipped_samples_total += u64::from(levels.clipped);
         }
     }
 
@@ -198,21 +215,21 @@ impl StreamStatus {
     }
 
     pub fn record_queue_drop(&self) {
-        self.totals().queue_drops += 1;
+        self.totals().queue_drops_total += 1;
     }
 
     pub fn record_capture_loss(&self, packets: u64) {
         if packets > 0 {
-            self.totals().capture_lost_packets += packets;
+            self.totals().capture_lost_packets_total += packets;
         }
     }
 
     pub fn record_silence(&self) {
-        self.totals().silence_packets += 1;
+        self.totals().silence_packets_total += 1;
     }
 
     pub fn record_failed_send(&self, packets: usize) {
-        self.totals().send_failed_packets += packets as u64;
+        self.totals().send_failed_packets_total += packets as u64;
     }
 
     pub fn set_queue_depth(&self, depth: usize) {
@@ -224,11 +241,11 @@ impl StreamStatus {
     /// miscounted.
     pub fn record_sent_batch(&self, packets: usize, payload_bytes: usize, reconnected: bool) {
         let mut totals = self.totals();
-        if reconnected && totals.packets > 0 {
-            totals.reconnects += 1;
+        if reconnected && totals.packets_total > 0 {
+            totals.reconnects_total += 1;
         }
-        totals.packets += packets as u64;
-        totals.bytes += payload_bytes as u64;
+        totals.packets_total += packets as u64;
+        totals.bytes_total += payload_bytes as u64;
     }
 
     /// Account one delivered packet whose send held the pipeline unusually
@@ -236,15 +253,15 @@ impl StreamStatus {
     /// queue is about to drop audio.
     pub fn record_send_stall(&self, stall_ms: u64) {
         let mut totals = self.totals();
-        totals.send_stalls += 1;
+        totals.send_stalls_total += 1;
         totals.longest_send_stall_ms = totals.longest_send_stall_ms.max(stall_ms);
     }
 
     pub fn record_network_error(&self, secure_handshake: bool) {
         let mut totals = self.totals();
-        totals.network_errors += 1;
+        totals.network_errors_total += 1;
         if secure_handshake {
-            totals.tls_handshake_failures += 1;
+            totals.tls_handshake_failures_total += 1;
         }
     }
 
@@ -252,61 +269,20 @@ impl StreamStatus {
         self.playing.load(Ordering::Relaxed)
     }
 
-    pub fn snapshot(&self) -> StreamSnapshot {
-        let totals = self.totals();
-        StreamSnapshot {
+    pub fn snapshot(&self) -> StreamMetrics {
+        StreamMetrics {
             sequence: self.sequence.load(Ordering::Relaxed),
-            packets: totals.packets,
-            bytes: totals.bytes,
-            read_errors: totals.read_errors,
-            short_reads: totals.short_reads,
-            queue_drops: totals.queue_drops,
-            capture_lost_packets: totals.capture_lost_packets,
-            silence_packets: totals.silence_packets,
-            send_failed_packets: totals.send_failed_packets,
-            network_errors: totals.network_errors,
-            tls_handshake_failures: totals.tls_handshake_failures,
-            reconnects: totals.reconnects,
-            send_stalls: totals.send_stalls,
-            longest_send_stall_ms: totals.longest_send_stall_ms,
-            clipped_total: totals.clipped,
             queue_depth: self.queue_depth.load(Ordering::Relaxed),
-            peak_left: self.peak_left.load(Ordering::Relaxed),
-            peak_right: self.peak_right.load(Ordering::Relaxed),
+            clip_threshold_abs: CLIP_THRESHOLD_ABS,
+            peak_abs_left: self.peak_left.load(Ordering::Relaxed),
+            peak_abs_right: self.peak_right.load(Ordering::Relaxed),
             rms_left: self.rms_left.load(Ordering::Relaxed),
             rms_right: self.rms_right.load(Ordering::Relaxed),
             noise_floor: self.noise_floor.load(Ordering::Relaxed),
             playing: self.playing(),
-            streaming_enabled: self.streaming_enabled(),
+            ..*self.totals()
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct StreamSnapshot {
-    pub sequence: u32,
-    pub packets: u64,
-    pub bytes: u64,
-    pub read_errors: u64,
-    pub short_reads: u64,
-    pub queue_drops: u64,
-    pub capture_lost_packets: u64,
-    pub silence_packets: u64,
-    pub send_failed_packets: u64,
-    pub network_errors: u64,
-    pub tls_handshake_failures: u64,
-    pub reconnects: u64,
-    pub send_stalls: u64,
-    pub longest_send_stall_ms: u64,
-    pub queue_depth: u32,
-    pub peak_left: u32,
-    pub peak_right: u32,
-    pub rms_left: u32,
-    pub rms_right: u32,
-    pub noise_floor: u32,
-    pub clipped_total: u64,
-    pub playing: bool,
-    pub streaming_enabled: bool,
 }
 
 #[cfg(test)]
@@ -321,8 +297,8 @@ mod tests {
         status.record_sent_batch(1, 10, false);
 
         let snapshot = status.snapshot();
-        assert_eq!(snapshot.packets, 2);
-        assert_eq!(snapshot.bytes, u64::from(u32::MAX) + 10);
+        assert_eq!(snapshot.packets_total, 2);
+        assert_eq!(snapshot.bytes_total, u64::from(u32::MAX) + 10);
     }
 
     /// A device with no bridge target runs capture without a network task, so
@@ -360,7 +336,7 @@ mod tests {
         status.record_send_stall(200);
 
         let snapshot = status.snapshot();
-        assert_eq!(snapshot.send_stalls, 3);
+        assert_eq!(snapshot.send_stalls_total, 3);
         assert_eq!(snapshot.longest_send_stall_ms, 900);
     }
     #[test]

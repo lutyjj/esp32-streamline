@@ -1,22 +1,22 @@
-//! Runtime status, health, telemetry, and metrics handlers.
+//! Runtime status, health, and metrics handlers.
 
 use anyhow::Result;
 use streamline_core::{
-    api,
-    health::Severity,
-    levels::CLIP_THRESHOLD_ABS,
-    metrics, protocol,
-    telemetry::{
-        AnalogPassthroughTelemetry, AudioTelemetry, DiagnosticsTelemetry, FirmwareVariant,
-        OtaTelemetry, StreamTelemetry, TargetTelemetry, TelemetrySnapshot, WifiTelemetry,
+    api::{
+        self, AnalogPassthroughStatus, AudioStatus, CapabilitiesStatus, DiagnosticsStatus,
+        FirmwareVariant, IndicatorStatus, OtaStatus, StatusResponse, StreamControlStatus,
+        TargetStatus, WifiStatus,
     },
+    health::Severity,
+    metrics, protocol,
+    stream::StreamStatus,
 };
 
 use super::super::{
     ApiState, ContractServer,
     responses::{body_writer, json_response},
 };
-use crate::wifi;
+use crate::{system, wifi};
 
 const PROMETHEUS_CONTENT_TYPE: &str = "text/plain; version=0.0.4; charset=utf-8";
 const FIRMWARE_VARIANT: FirmwareVariant = if cfg!(feature = "qemu") {
@@ -29,16 +29,7 @@ const FIRMWARE_VARIANT: FirmwareVariant = if cfg!(feature = "qemu") {
 
 pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
     server.handler(api::STATUS, move |request, state| {
-        let snapshot = telemetry_snapshot(state);
-        json_response(
-            request,
-            200,
-            &api::StatusResponse::from_snapshot(
-                &snapshot,
-                state.board.as_ref(),
-                state.health.as_ref(),
-            ),
-        )
+        json_response(request, 200, &status(state))
     })?;
 
     // A scriptable liveness probe: 200 when the startup checks found nothing
@@ -56,9 +47,8 @@ pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
     })?;
 
     server.handler(api::METRICS, move |request, state| {
-        let snapshot = telemetry_snapshot(state);
         let mut writer = body_writer(request, 200, PROMETHEUS_CONTENT_TYPE)?;
-        metrics::render_prometheus_to(&mut FmtToIo(&mut writer), &snapshot)
+        metrics::render_prometheus_to(&mut FmtToIo(&mut writer), &status(state))
             .map_err(|_| anyhow::anyhow!("prometheus exposition write failed"))?;
         std::io::Write::flush(&mut writer)?;
         anyhow::Ok(())
@@ -76,8 +66,9 @@ impl<W: std::io::Write> core::fmt::Write for FmtToIo<'_, W> {
     }
 }
 
-#[expect(clippy::too_many_lines, reason = "one field after another")]
-fn telemetry_snapshot(state: &ApiState) -> TelemetrySnapshot {
+/// What the device is and does now. Owns what it reads from the configuration,
+/// so no lock is held while a slow client takes the answer.
+fn status(state: &ApiState) -> StatusResponse<'_> {
     let (last_fallback, last_ota) = match state.store.lock() {
         Ok(store) => (store.last_fallback(), store.last_ota()),
         Err(_) => (String::new(), String::new()),
@@ -88,19 +79,10 @@ fn telemetry_snapshot(state: &ApiState) -> TelemetrySnapshot {
         .lock()
         .expect("analog passthrough lock poisoned")
         .clone();
-    let metrics = state
-        .stream
-        .as_ref()
-        .map(|stream| stream.snapshot())
-        .unwrap_or_default();
-    let wifi_status = if state.mode.setup_network_active() {
-        "ap"
-    } else {
-        "connected"
-    };
+    let stream = state.stream.as_deref();
     let ota = state.ota.snapshot();
     let rollback = crate::ota::rollback_target();
-    TelemetrySnapshot {
+    StatusResponse {
         firmware_version: env!("CARGO_PKG_VERSION"),
         firmware_variant: FIRMWARE_VARIANT,
         device_name: config.device_name.clone(),
@@ -109,68 +91,54 @@ fn telemetry_snapshot(state: &ApiState) -> TelemetrySnapshot {
         web_server: true,
         configuration_writable: true,
         auth_required: !config.admin_key.is_empty(),
-        wifi: WifiTelemetry {
-            hostname: state.hostname.clone(),
+        capabilities: CapabilitiesStatus::from_board(&state.board),
+        wifi: WifiStatus {
+            hostname: &state.hostname,
             ssid: config.ssid.clone(),
-            status: wifi_status,
+            status: if state.mode.setup_network_active() {
+                "ap"
+            } else {
+                "connected"
+            },
             sta_ip: wifi::station_ip().unwrap_or_default(),
             ap_ip: wifi::access_point_ip().unwrap_or_default(),
             rssi_dbm: wifi::rssi().unwrap_or(0),
             join_failure: wifi::join_failure(),
         },
-        target: TargetTelemetry {
-            host: config.target_host.clone(),
-            port: config.target_port,
+        target: TargetStatus {
+            target_host: config.target_host.clone(),
+            target_port: config.target_port,
             transport: config.transport.mode.as_str(),
         },
-        audio: AudioTelemetry {
+        audio: AudioStatus {
             input_line: config.audio.input_line,
             input_gain: config.audio.input_gain,
             adc_attenuation_db: config.audio.adc_attenuation_db,
             sample_rate_hz: protocol::SAMPLE_RATE_HZ,
             channels: protocol::CHANNELS,
             bits_per_sample: protocol::BITS_PER_SAMPLE,
-            clip_threshold_abs: CLIP_THRESHOLD_ABS,
-            peak_abs_left: metrics.peak_left,
-            peak_abs_right: metrics.peak_right,
-            rms_left: metrics.rms_left,
-            rms_right: metrics.rms_right,
-            noise_floor: metrics.noise_floor,
-            clipped_samples_total: metrics.clipped_total,
-            playing: metrics.playing,
         },
-        analog_passthrough: AnalogPassthroughTelemetry {
+        analog_passthrough: AnalogPassthroughStatus {
             enabled: config.analog_passthrough_enabled,
             active: passthrough.active,
             fault: passthrough.fault,
         },
-        stream: StreamTelemetry {
+        stream: StreamControlStatus {
             // Without a capture task there is nothing to pause; report the
             // boot state so a setup-mode console never claims a pause.
-            enabled: state.stream.is_none() || metrics.streaming_enabled,
-            sequence: metrics.sequence,
-            packets_total: metrics.packets,
-            bytes_total: metrics.bytes,
-            read_errors_total: metrics.read_errors,
-            short_reads_total: metrics.short_reads,
-            queue_depth: metrics.queue_depth,
-            queue_drops_total: metrics.queue_drops,
-            capture_lost_packets_total: metrics.capture_lost_packets,
-            silence_packets_total: metrics.silence_packets,
-            send_failed_packets_total: metrics.send_failed_packets,
-            network_errors_total: metrics.network_errors,
-            tls_handshake_failures_total: metrics.tls_handshake_failures,
-            reconnects_total: metrics.reconnects,
-            send_stalls_total: metrics.send_stalls,
-            longest_send_stall_ms: metrics.longest_send_stall_ms,
+            enabled: stream.is_none_or(StreamStatus::streaming_enabled),
         },
-        diagnostics: DiagnosticsTelemetry {
+        metrics: stream.map_or_else(
+            || StreamStatus::default().snapshot(),
+            StreamStatus::snapshot,
+        ),
+        diagnostics: DiagnosticsStatus {
             reset_reason: reset_reason(),
             last_fallback,
             last_ota,
         },
-        system: crate::system::snapshot(),
-        ota: OtaTelemetry {
+        system: system::status(),
+        ota: OtaStatus {
             phase: ota.phase,
             bytes_written: ota.bytes_written,
             bytes_total: ota.bytes_total,
@@ -178,13 +146,17 @@ fn telemetry_snapshot(state: &ApiState) -> TelemetrySnapshot {
             message: ota.message,
             busy: ota.busy,
             rollback_available: rollback.is_some(),
-            rollback_version: rollback.clone().unwrap_or_default(),
+            rollback_version: rollback.unwrap_or_default(),
             signed_updates: crate::ota::SIGNED_UPDATES,
-            signing_key_sha256: crate::ota::signing_key_sha256().to_owned(),
+            signing_key_sha256: crate::ota::signing_key_sha256(),
             last_result: ota.last_result,
-            running_slot: crate::ota::running_slot().to_owned(),
+            running_slot: crate::ota::running_slot(),
         },
-        status_indicator_visible: config.shows_status_indicator(state.board.as_ref()),
+        indicator: IndicatorStatus {
+            available: config.shows_status_indicator(&state.board),
+            state: state.indicator(),
+        },
+        health: &state.health,
     }
 }
 

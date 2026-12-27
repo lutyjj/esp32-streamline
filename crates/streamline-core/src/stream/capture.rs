@@ -380,19 +380,22 @@ mod tests {
         capture(&mut engine, &status, IDLE, 1_000);
         capture(&mut engine, &status, CLIPPED, START_AFTER_PACKETS);
         let before = status.snapshot();
-        assert!(before.playing && before.clipped_total > 0);
+        assert!(before.playing && before.clipped_samples_total > 0);
 
         status.set_input(input(2, 20, -20));
         capture(&mut engine, &status, LOUD, 1);
         let reapplied = status.snapshot();
         assert_eq!(reapplied.noise_floor, before.noise_floor);
-        assert_eq!(reapplied.clipped_total, before.clipped_total);
+        assert_eq!(
+            reapplied.clipped_samples_total,
+            before.clipped_samples_total
+        );
 
         status.set_input(input(2, 0, 0));
         capture(&mut engine, &status, LOUD, 1);
         let louder = status.snapshot();
         assert!(louder.playing);
-        assert_eq!(louder.clipped_total, 0);
+        assert_eq!(louder.clipped_samples_total, 0);
         assert!(louder.noise_floor.abs_diff(before.noise_floor * 10) < 10);
     }
 
@@ -402,12 +405,12 @@ mod tests {
         let status = StreamStatus::default();
         status.set_input(input(2, 0, 0));
         capture(&mut engine, &status, i16::MAX, 1);
-        assert!(status.snapshot().clipped_total > 0);
+        assert!(status.snapshot().clipped_samples_total > 0);
 
         // More attenuation, made up for by as much gain.
         status.set_input(input(2, 9, 0));
         capture(&mut engine, &status, LOUD, 1);
-        assert_eq!(status.snapshot().clipped_total, 0);
+        assert_eq!(status.snapshot().clipped_samples_total, 0);
     }
 
     #[test]
@@ -464,9 +467,9 @@ mod tests {
         let snapshot = status.snapshot();
         assert!(!snapshot.playing);
         assert_eq!(snapshot.sequence, 50);
-        assert_eq!(snapshot.silence_packets, 50);
-        assert_eq!(snapshot.capture_lost_packets, 0);
-        assert_eq!(snapshot.queue_drops, 0);
+        assert_eq!(snapshot.silence_packets_total, 50);
+        assert_eq!(snapshot.capture_lost_packets_total, 0);
+        assert_eq!(snapshot.queue_drops_total, 0);
     }
 
     #[test]
@@ -498,7 +501,7 @@ mod tests {
         assert!(snapshot.playing, "sustained signal should start playback");
         assert!(snapshot.queue_depth >= 1);
         assert!(expected_sequence > 50);
-        assert_eq!(snapshot.queue_drops, 0);
+        assert_eq!(snapshot.queue_drops_total, 0);
     }
 
     #[test]
@@ -524,8 +527,8 @@ mod tests {
         // The input still plays and the meters still measure it; the pause
         // consumes sequence numbers while keeping every packet off the queue.
         assert!(snapshot.playing);
-        assert!(!snapshot.streaming_enabled);
-        assert_eq!(snapshot.peak_left, u32::from(LOUD as u16));
+        assert!(!status.streaming_enabled());
+        assert_eq!(snapshot.peak_abs_left, u32::from(LOUD as u16));
         assert_eq!(snapshot.sequence, sequence_before + 5);
 
         // Resuming streams again. The first packet on the queue is numbered
@@ -594,7 +597,7 @@ mod tests {
         }
 
         let snapshot = status.snapshot();
-        assert_eq!(snapshot.short_reads, 3);
+        assert_eq!(snapshot.short_reads_total, 3);
         // Nothing completed a packet, so no read consumed a sequence number.
         assert_eq!(snapshot.sequence, 0);
     }
@@ -606,7 +609,7 @@ mod tests {
         let mut engine = CaptureEngine::new(1_440);
         warm_to_playing(&mut engine, &queue, &status);
         let sequence_before = status.snapshot().sequence;
-        let short_reads_before = status.snapshot().short_reads;
+        let short_reads_before = status.snapshot().short_reads_total;
 
         // Three reads deliver one packet: 256 + 512 + 256 bytes, each byte
         // carrying its stream offset.
@@ -623,7 +626,7 @@ mod tests {
         let snapshot = status.snapshot();
         // Only the reads that under-filled their tail count as short: the
         // final 256-byte read completed exactly what was requested.
-        assert_eq!(snapshot.short_reads, short_reads_before + 2);
+        assert_eq!(snapshot.short_reads_total, short_reads_before + 2);
         assert_eq!(snapshot.sequence, sequence_before + 1);
         let (packet, _) = queue
             .pop_timeout(Duration::ZERO)
@@ -700,8 +703,8 @@ mod tests {
         engine.step(&mut source, None, &status, &clock);
         assert_eq!(clock.monotonic_millis(), 60);
         assert_eq!(status.snapshot().sequence, 5); // (60 - 30) ms * 48 / 256
-        assert_eq!(status.snapshot().capture_lost_packets, 5);
-        assert_eq!(status.snapshot().read_errors, 2);
+        assert_eq!(status.snapshot().capture_lost_packets_total, 5);
+        assert_eq!(status.snapshot().read_errors_total, 2);
     }
 
     #[test]
@@ -725,7 +728,7 @@ mod tests {
             }
         });
         assert_eq!(clock.monotonic_millis(), 101 * 30);
-        assert_eq!(status.snapshot().read_errors, 101);
+        assert_eq!(status.snapshot().read_errors_total, 101);
         assert_eq!(
             failing,
             [

@@ -4,11 +4,12 @@
 use serde::Serialize;
 
 use crate::{
-    board::Board,
+    board::{AnalogPassthroughCapability, Board, CodecSpec, InputOption, PinMap},
     bridge_discovery::DiscoveredBridge,
-    health::{HealthReport, Severity},
-    indicator,
-    telemetry::TelemetrySnapshot,
+    health::HealthReport,
+    indicator::IndicatorState,
+    mode::Mode,
+    stream::StreamMetrics,
 };
 
 use super::requests::AutoUpdateScheduleRequest;
@@ -168,147 +169,36 @@ pub struct BoardCatalogResponse<'a> {
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "contract", schema(example = json!(crate::api::examples::status())))]
 pub struct StatusResponse<'a> {
-    pub firmware_version: &'a str,
-    pub firmware_variant: crate::telemetry::FirmwareVariant,
-    pub device_name: &'a str,
-    pub mode: crate::mode::Mode,
-    pub config_source: &'a str,
+    pub firmware_version: &'static str,
+    pub firmware_variant: FirmwareVariant,
+    /// Friendly device name; empty when unnamed.
+    pub device_name: String,
+    pub mode: Mode,
+    pub config_source: &'static str,
     pub web_server: bool,
     pub configuration_writable: bool,
     pub auth_required: bool,
     pub capabilities: CapabilitiesStatus<'a>,
     pub wifi: WifiStatus<'a>,
-    pub target: TargetStatus<'a>,
+    pub target: TargetStatus,
     pub audio: AudioStatus,
-    pub analog_passthrough: AnalogPassthroughStatus<'a>,
+    pub analog_passthrough: AnalogPassthroughStatus,
     pub stream: StreamControlStatus,
-    pub metrics: MetricsStatus,
-    pub diagnostics: DiagnosticsStatus<'a>,
+    pub metrics: StreamMetrics,
+    pub diagnostics: DiagnosticsStatus,
     pub system: SystemStatus,
-    pub ota: OtaStatus<'a>,
+    pub ota: OtaStatus,
     pub indicator: IndicatorStatus,
     pub health: &'a HealthReport,
 }
 
-impl<'a> StatusResponse<'a> {
-    #[expect(clippy::too_many_lines, reason = "one field after another")]
-    pub fn from_snapshot(
-        snapshot: &'a TelemetrySnapshot,
-        board: &'a Board,
-        health: &'a HealthReport,
-    ) -> Self {
-        let indicator_state = indicator::select(
-            snapshot.mode.setup_network_active(),
-            health.status == Severity::Blocking,
-            snapshot.audio.playing,
-        );
-        Self {
-            firmware_version: snapshot.firmware_version,
-            firmware_variant: snapshot.firmware_variant,
-            device_name: &snapshot.device_name,
-            mode: snapshot.mode,
-            config_source: snapshot.config_source,
-            web_server: snapshot.web_server,
-            configuration_writable: snapshot.configuration_writable,
-            auth_required: snapshot.auth_required,
-            capabilities: CapabilitiesStatus::from_board(board),
-            wifi: WifiStatus {
-                hostname: &snapshot.wifi.hostname,
-                ssid: &snapshot.wifi.ssid,
-                status: snapshot.wifi.status,
-                sta_ip: &snapshot.wifi.sta_ip,
-                ap_ip: &snapshot.wifi.ap_ip,
-                rssi_dbm: snapshot.wifi.rssi_dbm,
-                join_failure: snapshot.wifi.join_failure,
-            },
-            target: TargetStatus {
-                target_host: &snapshot.target.host,
-                target_port: snapshot.target.port,
-                transport: snapshot.target.transport,
-            },
-            audio: AudioStatus {
-                input_line: snapshot.audio.input_line,
-                input_gain: snapshot.audio.input_gain,
-                adc_attenuation_db: snapshot.audio.adc_attenuation_db,
-                sample_rate_hz: snapshot.audio.sample_rate_hz,
-                channels: snapshot.audio.channels,
-                bits_per_sample: snapshot.audio.bits_per_sample,
-            },
-            analog_passthrough: AnalogPassthroughStatus {
-                enabled: snapshot.analog_passthrough.enabled,
-                active: snapshot.analog_passthrough.active,
-                fault: snapshot.analog_passthrough.fault.as_deref(),
-            },
-            stream: StreamControlStatus {
-                enabled: snapshot.stream.enabled,
-            },
-            metrics: MetricsStatus {
-                sequence: snapshot.stream.sequence,
-                packets_total: snapshot.stream.packets_total,
-                bytes_total: snapshot.stream.bytes_total,
-                read_errors_total: snapshot.stream.read_errors_total,
-                short_reads_total: snapshot.stream.short_reads_total,
-                queue_depth: snapshot.stream.queue_depth,
-                queue_drops_total: snapshot.stream.queue_drops_total,
-                capture_lost_packets_total: snapshot.stream.capture_lost_packets_total,
-                silence_packets_total: snapshot.stream.silence_packets_total,
-                send_failed_packets_total: snapshot.stream.send_failed_packets_total,
-                network_errors_total: snapshot.stream.network_errors_total,
-                tls_handshake_failures_total: snapshot.stream.tls_handshake_failures_total,
-                reconnects_total: snapshot.stream.reconnects_total,
-                send_stalls_total: snapshot.stream.send_stalls_total,
-                longest_send_stall_ms: snapshot.stream.longest_send_stall_ms,
-                clip_threshold_abs: snapshot.audio.clip_threshold_abs,
-                peak_abs_left: snapshot.audio.peak_abs_left,
-                peak_abs_right: snapshot.audio.peak_abs_right,
-                rms_left: snapshot.audio.rms_left,
-                rms_right: snapshot.audio.rms_right,
-                noise_floor: snapshot.audio.noise_floor,
-                clipped_samples_total: snapshot.audio.clipped_samples_total,
-                playing: snapshot.audio.playing,
-            },
-            diagnostics: DiagnosticsStatus {
-                reset_reason: snapshot.diagnostics.reset_reason,
-                last_fallback: &snapshot.diagnostics.last_fallback,
-                last_ota: &snapshot.diagnostics.last_ota,
-            },
-            system: SystemStatus {
-                boot: snapshot.system.boot,
-                uptime_seconds: snapshot.system.uptime_seconds,
-                task_count: snapshot.system.task_count,
-                heap: HeapStatus {
-                    free_bytes: snapshot.system.heap.free_bytes,
-                    total_bytes: snapshot.system.heap.total_bytes,
-                    minimum_free_bytes: snapshot.system.heap.minimum_free_bytes,
-                    largest_free_block_bytes: snapshot.system.heap.largest_free_block_bytes,
-                },
-                nvs: NvsStatus {
-                    used_entries: snapshot.system.nvs.used_entries,
-                    available_entries: snapshot.system.nvs.available_entries,
-                    total_entries: snapshot.system.nvs.total_entries,
-                },
-            },
-            ota: OtaStatus {
-                phase: snapshot.ota.phase,
-                bytes_written: snapshot.ota.bytes_written,
-                bytes_total: snapshot.ota.bytes_total,
-                latest_version: &snapshot.ota.latest_version,
-                message: &snapshot.ota.message,
-                busy: snapshot.ota.busy,
-                rollback_available: snapshot.ota.rollback_available,
-                rollback_version: &snapshot.ota.rollback_version,
-                signed_updates: snapshot.ota.signed_updates,
-                signing_key_sha256: &snapshot.ota.signing_key_sha256,
-                last_result: snapshot.ota.last_result,
-                running_slot: &snapshot.ota.running_slot,
-            },
-            indicator: IndicatorStatus {
-                available: snapshot.status_indicator_visible,
-                state: indicator_state.as_str(),
-            },
-            health,
-        }
-    }
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
+pub enum FirmwareVariant {
+    Standard,
+    Qemu,
+    TestSource,
 }
 
 #[derive(Serialize)]
@@ -316,44 +206,14 @@ impl<'a> StatusResponse<'a> {
 pub struct CapabilitiesStatus<'a> {
     pub board_id: &'a str,
     pub board: &'a str,
-    pub codec: CodecStatus<'a>,
-    pub pins: PinMapStatus,
+    pub codec: &'a CodecSpec,
+    pub pins: PinMap,
     pub leds: Vec<LedCapabilityStatus<'a>>,
     pub buttons: Vec<ButtonCapabilityStatus<'a>>,
-    pub analog_passthrough: Option<AnalogPassthroughCapabilityStatus<'a>>,
-    pub input_lines: Vec<InputLineStatus<'a>>,
+    pub analog_passthrough: Option<&'a AnalogPassthroughCapability>,
+    pub input_lines: &'a [InputOption],
     pub input_gain_max: u8,
     pub adc_atten_max_db: u8,
-}
-
-#[derive(Serialize)]
-#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-pub struct CodecStatus<'a> {
-    pub driver: &'a str,
-    pub i2c_address: u8,
-}
-
-#[derive(Serialize)]
-#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-pub struct PinMapStatus {
-    pub i2c: I2cPinsStatus,
-    pub i2s: I2sPinsStatus,
-}
-
-#[derive(Serialize)]
-#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-pub struct I2cPinsStatus {
-    pub sda: u8,
-    pub scl: u8,
-}
-
-#[derive(Serialize)]
-#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-pub struct I2sPinsStatus {
-    pub mclk: u8,
-    pub bclk: u8,
-    pub ws: u8,
-    pub din: u8,
 }
 
 #[derive(Serialize)]
@@ -376,41 +236,13 @@ pub struct ButtonCapabilityStatus<'a> {
     pub default_action: crate::button::ButtonAction,
 }
 
-#[derive(Serialize)]
-#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-pub struct InputLineStatus<'a> {
-    pub line: u8,
-    pub label: &'a str,
-}
-
-#[derive(Serialize)]
-#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-pub struct AnalogPassthroughCapabilityStatus<'a> {
-    pub output_line: u8,
-    pub label: &'a str,
-}
-
 impl<'a> CapabilitiesStatus<'a> {
     pub fn from_board(board: &'a Board) -> Self {
         Self {
             board_id: board.id.as_str(),
             board: board.name.as_str(),
-            codec: CodecStatus {
-                driver: board.codec.driver.as_str(),
-                i2c_address: board.codec.i2c_address,
-            },
-            pins: PinMapStatus {
-                i2c: I2cPinsStatus {
-                    sda: board.pins.i2c.sda,
-                    scl: board.pins.i2c.scl,
-                },
-                i2s: I2sPinsStatus {
-                    mclk: board.pins.i2s.mclk,
-                    bclk: board.pins.i2s.bclk,
-                    ws: board.pins.i2s.ws,
-                    din: board.pins.i2s.din,
-                },
-            },
+            codec: &board.codec,
+            pins: board.pins,
             leds: board
                 .leds
                 .iter()
@@ -433,20 +265,8 @@ impl<'a> CapabilitiesStatus<'a> {
                     default_action: button.default_action,
                 })
                 .collect(),
-            analog_passthrough: board.analog_passthrough.as_ref().map(|capability| {
-                AnalogPassthroughCapabilityStatus {
-                    output_line: capability.output_line,
-                    label: capability.label.as_str(),
-                }
-            }),
-            input_lines: board
-                .input_lines
-                .iter()
-                .map(|option| InputLineStatus {
-                    line: option.line,
-                    label: option.label.as_str(),
-                })
-                .collect(),
+            analog_passthrough: board.analog_passthrough.as_ref(),
+            input_lines: &board.input_lines,
             input_gain_max: board.input_gain_max,
             adc_atten_max_db: board.adc_atten_max_db,
         }
@@ -455,10 +275,10 @@ impl<'a> CapabilitiesStatus<'a> {
 
 #[derive(Serialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-pub struct DiagnosticsStatus<'a> {
-    pub reset_reason: &'a str,
-    pub last_fallback: &'a str,
-    pub last_ota: &'a str,
+pub struct DiagnosticsStatus {
+    pub reset_reason: &'static str,
+    pub last_fallback: String,
+    pub last_ota: String,
 }
 
 /// Device resource headroom: RAM, NVS storage, uptime, and task count.
@@ -469,6 +289,7 @@ pub struct SystemStatus {
     /// A restart changes it, so a client compares it to prove one.
     pub boot: u32,
     pub uptime_seconds: u64,
+    /// FreeRTOS tasks currently scheduled across both cores.
     pub task_count: u32,
     pub heap: HeapStatus,
     pub nvs: NvsStatus,
@@ -480,15 +301,20 @@ pub struct SystemStatus {
 pub struct HeapStatus {
     pub free_bytes: u32,
     pub total_bytes: u32,
+    /// Sum of each heap region's minimum free bytes since boot. Regions may
+    /// reach their minima at different times; this is not an observed total.
     pub minimum_free_bytes: u32,
+    /// Largest single allocation the heap can still satisfy; a fragmentation
+    /// signal that free bytes alone hides.
     pub largest_free_block_bytes: u32,
 }
 
 /// NVS configuration partition usage, in 32-byte entries.
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct NvsStatus {
     pub used_entries: u32,
+    /// Entries still writable for data, excluding reserved bookkeeping.
     pub available_entries: u32,
     pub total_entries: u32,
 }
@@ -497,10 +323,10 @@ pub struct NvsStatus {
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct WifiStatus<'a> {
     pub hostname: &'a str,
-    pub ssid: &'a str,
-    pub status: &'a str,
-    pub sta_ip: &'a str,
-    pub ap_ip: &'a str,
+    pub ssid: String,
+    pub status: &'static str,
+    pub sta_ip: String,
+    pub ap_ip: String,
     pub rssi_dbm: i32,
     /// Why the latest attempt to join the saved network failed; null while
     /// joined or before any attempt.
@@ -509,10 +335,10 @@ pub struct WifiStatus<'a> {
 
 #[derive(Serialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-pub struct TargetStatus<'a> {
-    pub target_host: &'a str,
+pub struct TargetStatus {
+    pub target_host: String,
     pub target_port: u16,
-    pub transport: &'a str,
+    pub transport: &'static str,
 }
 
 #[derive(Serialize)]
@@ -528,62 +354,37 @@ pub struct AudioStatus {
 
 #[derive(Serialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-pub struct MetricsStatus {
-    pub sequence: u32,
-    pub packets_total: u64,
-    pub bytes_total: u64,
-    pub read_errors_total: u64,
-    pub short_reads_total: u64,
-    pub queue_depth: u32,
-    pub queue_drops_total: u64,
-    pub capture_lost_packets_total: u64,
-    pub silence_packets_total: u64,
-    pub send_failed_packets_total: u64,
-    pub network_errors_total: u64,
-    pub tls_handshake_failures_total: u64,
-    pub reconnects_total: u64,
-    pub send_stalls_total: u64,
-    pub longest_send_stall_ms: u64,
-    pub clip_threshold_abs: u16,
-    pub peak_abs_left: u32,
-    pub peak_abs_right: u32,
-    pub rms_left: u32,
-    pub rms_right: u32,
-    pub noise_floor: u32,
-    pub clipped_samples_total: u64,
-    pub playing: bool,
-}
-
-#[derive(Serialize)]
-#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-pub struct OtaStatus<'a> {
-    pub phase: &'a str,
+pub struct OtaStatus {
+    pub phase: &'static str,
     pub bytes_written: u32,
     pub bytes_total: u32,
-    pub latest_version: &'a str,
-    pub message: &'a str,
+    pub latest_version: String,
+    pub message: String,
     pub busy: bool,
+    /// The inactive slot holds a valid image to roll back into.
     pub rollback_available: bool,
-    pub rollback_version: &'a str,
+    /// The version that a rollback would return to; empty when unavailable or
+    /// unreadable.
+    pub rollback_version: String,
     /// Whether this firmware rejects an over-the-air image that is not signed by
     /// the vendor key it trusts. Always true on a signed release build; false on
     /// an unsigned self-build.
     pub signed_updates: bool,
     /// SHA-256 of signature block 0's public key; empty if unreadable.
-    pub signing_key_sha256: &'a str,
+    pub signing_key_sha256: &'static str,
     /// How the last install ended.
     pub last_result: crate::update::outcome::InstallResult,
     /// The OTA slot this boot runs from, such as `ota_0`. Booting another image,
     /// after an install or a rollback, changes it; a restart keeps it.
-    pub running_slot: &'a str,
+    pub running_slot: &'static str,
 }
 
 #[derive(Serialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-pub struct AnalogPassthroughStatus<'a> {
+pub struct AnalogPassthroughStatus {
     pub enabled: bool,
     pub active: bool,
-    pub fault: Option<&'a str>,
+    pub fault: Option<String>,
 }
 
 /// Runtime streaming control, flipped by `POST /api/stream` and the
@@ -597,8 +398,10 @@ pub struct StreamControlStatus {
 #[derive(Serialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct IndicatorStatus {
+    /// A board LED currently renders the device status, so the indicator is
+    /// visible somewhere.
     pub available: bool,
-    pub state: &'static str,
+    pub state: IndicatorState,
 }
 
 /// The stored crash dump's status, as `GET /api/coredump` returns it.

@@ -7,7 +7,7 @@
 //! accepts (`requests`), and the response DTOs it returns (`responses`).
 
 mod endpoints;
-#[cfg(feature = "contract")]
+#[cfg(any(test, feature = "contract"))]
 pub mod examples;
 mod requests;
 mod responses;

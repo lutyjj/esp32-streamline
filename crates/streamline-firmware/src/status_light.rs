@@ -4,11 +4,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use esp_idf_svc::hal::gpio::{Output, PinDriver};
-use streamline_core::{
-    board::{Board, Led},
-    health::Severity,
-    indicator,
-};
+use streamline_core::board::{Board, Led};
 
 use crate::{http::ApiState, pins};
 
@@ -30,11 +26,7 @@ impl StatusLight {
     /// Set every LED to what its role shows at `now`. The role comes from the live
     /// configuration, so a change through the API applies without a reboot.
     pub fn render(&mut self, state: &ApiState, now: Duration) {
-        let status = indicator::select(
-            state.mode.setup_network_active(),
-            state.health.status == Severity::Blocking,
-            state.stream.as_ref().is_some_and(|stream| stream.playing()),
-        );
+        let status = state.indicator();
         let config = state.lock_config();
         for (led, output) in &mut self.0 {
             let lit = config

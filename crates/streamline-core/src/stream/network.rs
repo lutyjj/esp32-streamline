@@ -266,8 +266,8 @@ mod tests {
             &mut Vec::new(),
         );
         assert_eq!(sink.received, vec![expected]);
-        assert_eq!(status.snapshot().packets, 4);
-        assert_eq!(status.snapshot().bytes, 4 * PAYLOAD_BYTES as u64);
+        assert_eq!(status.snapshot().packets_total, 4);
+        assert_eq!(status.snapshot().bytes_total, 4 * PAYLOAD_BYTES as u64);
         assert_eq!(status.snapshot().queue_depth, 0);
     }
 
@@ -288,7 +288,7 @@ mod tests {
             &mut Vec::new(),
         );
         assert_eq!(sink.received, vec![packet().as_bytes().to_vec()]);
-        assert_eq!(status.snapshot().packets, 1);
+        assert_eq!(status.snapshot().packets_total, 1);
     }
 
     #[test]
@@ -319,8 +319,8 @@ mod tests {
             &mut Vec::new(),
         );
         assert_eq!(sink.received, vec![expected]);
-        assert_eq!(status.snapshot().packets, 4);
-        assert_eq!(status.snapshot().bytes, 2048);
+        assert_eq!(status.snapshot().packets_total, 4);
+        assert_eq!(status.snapshot().bytes_total, 2048);
         assert_eq!(status.snapshot().queue_depth, 1);
     }
 
@@ -343,9 +343,9 @@ mod tests {
             &time,
             &mut Vec::new(),
         );
-        assert_eq!(status.snapshot().network_errors, 1);
-        assert_eq!(status.snapshot().send_failed_packets, 4);
-        assert_eq!(status.snapshot().packets, 0);
+        assert_eq!(status.snapshot().network_errors_total, 1);
+        assert_eq!(status.snapshot().send_failed_packets_total, 4);
+        assert_eq!(status.snapshot().packets_total, 0);
     }
 
     #[test]
@@ -368,8 +368,8 @@ mod tests {
         );
         assert_eq!(sink.received.len(), 2);
         assert!(sink.received.iter().all(|bytes| bytes.len() == 4 * 1048));
-        assert_eq!(status.snapshot().packets, 8);
-        assert_eq!(status.snapshot().reconnects, 1);
+        assert_eq!(status.snapshot().packets_total, 8);
+        assert_eq!(status.snapshot().reconnects_total, 1);
     }
 
     #[test]
@@ -391,7 +391,7 @@ mod tests {
         );
         assert_eq!(sink.calls, 1);
         assert_eq!(sink.writes, 1);
-        assert_eq!(status.snapshot().packets, 1);
+        assert_eq!(status.snapshot().packets_total, 1);
         assert_eq!(status.snapshot().sequence, 0);
     }
 
@@ -413,7 +413,7 @@ mod tests {
         );
         assert_eq!(sink.calls, 1);
         assert_eq!(sink.writes, 1);
-        assert_eq!(status.snapshot().packets, 1);
+        assert_eq!(status.snapshot().packets_total, 1);
     }
 
     #[test]
@@ -435,13 +435,13 @@ mod tests {
             );
         };
         let ((), setup) = logged_lines(|| send(&mut sink, &mut retry));
-        assert_eq!(status.snapshot().send_stalls, 0);
+        assert_eq!(status.snapshot().send_stalls_total, 0);
         assert_eq!(setup, Vec::<String>::new());
 
         sink.write_ms = 150;
         let ((), stalled) = logged_lines(|| send(&mut sink, &mut retry));
         let snapshot = status.snapshot();
-        assert_eq!(snapshot.send_stalls, 1);
+        assert_eq!(snapshot.send_stalls_total, 1);
         assert_eq!(snapshot.longest_send_stall_ms, 150);
         assert_eq!(stalled, ["WARN PCM send stalled for 150 ms"]);
     }
@@ -488,8 +488,11 @@ mod tests {
                 &time,
             );
             assert_eq!(sink.calls, 1);
-            assert_eq!(status.snapshot().network_errors, 1);
-            assert_eq!(status.snapshot().tls_handshake_failures, u64::from(secure));
+            assert_eq!(status.snapshot().network_errors_total, 1);
+            assert_eq!(
+                status.snapshot().tls_handshake_failures_total,
+                u64::from(secure)
+            );
             assert!(!status.transport_quiesced());
             assert_eq!(retry.wait_ms(time.monotonic_millis()), 250);
         }
@@ -510,7 +513,7 @@ mod tests {
             &mut retry,
             &time,
         );
-        assert_eq!(status.snapshot().reconnects, 0);
+        assert_eq!(status.snapshot().reconnects_total, 0);
         sink.write_ms = SEND_STALL_MS as u32;
         send_batch(
             &mut sink,
@@ -522,10 +525,10 @@ mod tests {
             &time,
         );
         let snapshot = status.snapshot();
-        assert_eq!(snapshot.packets, 2);
-        assert_eq!(snapshot.bytes, 2 * PAYLOAD_BYTES as u64);
-        assert_eq!(snapshot.reconnects, 1);
-        assert_eq!(snapshot.send_stalls, 1);
+        assert_eq!(snapshot.packets_total, 2);
+        assert_eq!(snapshot.bytes_total, 2 * PAYLOAD_BYTES as u64);
+        assert_eq!(snapshot.reconnects_total, 1);
+        assert_eq!(snapshot.send_stalls_total, 1);
         assert_eq!(snapshot.longest_send_stall_ms, SEND_STALL_MS);
     }
 
@@ -604,7 +607,7 @@ mod tests {
             gaps,
             [250, 500, 1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]
         );
-        assert_eq!(status.snapshot().network_errors, 10);
+        assert_eq!(status.snapshot().network_errors_total, 10);
 
         sink.failure = None;
         let back_at = time.monotonic_millis();

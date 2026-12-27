@@ -30,6 +30,7 @@ use streamline_core::{
     board,
     config::RuntimeConfig,
     health::HealthReport,
+    indicator::{self, IndicatorState},
     mode::Mode,
     profiles::AudioProfileCatalog,
     setup_network::SetupNetwork,
@@ -114,6 +115,15 @@ impl ApiState {
         self.store
             .lock()
             .expect("configuration store lock poisoned")
+    }
+
+    /// What the status light shows, and the status answer names.
+    pub fn indicator(&self) -> IndicatorState {
+        indicator::select(
+            self.mode,
+            self.health.status,
+            self.stream.as_ref().is_some_and(|stream| stream.playing()),
+        )
     }
 
     fn lock_audio_profiles(&self) -> MutexGuard<'_, AudioProfileCatalog> {

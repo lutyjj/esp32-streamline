@@ -10,12 +10,19 @@
 
 use serde_json::Value;
 
-use crate::health::{BootFacts, HealthReport};
+use crate::{
+    board::Board,
+    health::{BootFacts, HealthReport},
+    indicator::IndicatorState,
+    levels::CLIP_THRESHOLD_ABS,
+    protocol,
+    stream::StreamMetrics,
+};
 
 use super::requests::AutoUpdateScheduleRequest;
 use super::responses::{
     AnalogPassthroughStatus, AudioStatus, ButtonActionStatus, CapabilitiesStatus,
-    DiagnosticsStatus, HeapStatus, IndicatorStatus, LedRoleStatus, MetricsStatus, NvsStatus,
+    DiagnosticsStatus, FirmwareVariant, HeapStatus, IndicatorStatus, LedRoleStatus, NvsStatus,
     OtaStatus, SettingsResponse, StatusResponse, StreamControlStatus, SystemStatus, TargetStatus,
     TransportStatus, WifiStatus,
 };
@@ -28,7 +35,6 @@ const BRIDGE_HOST: &str = "192.0.2.20";
 const BRIDGE_PORT: u16 = 39000;
 
 /// A healthy, provisioned, streaming device, as `GET /api/status` reports it.
-#[expect(clippy::too_many_lines, reason = "one example document")]
 pub fn status() -> Value {
     let catalog = crate::board::builtin_catalog().expect("valid built-in catalog");
     let board = crate::board::resolve(&catalog, None).expect("default board");
@@ -37,10 +43,14 @@ pub fn status() -> Value {
         bridge_configured: true,
         board_name: board.name.clone(),
     });
-    let status = StatusResponse {
+    serde_json::to_value(status_of(board, &health)).expect("serializable status example")
+}
+
+pub(crate) fn status_of<'a>(board: &'a Board, health: &'a HealthReport) -> StatusResponse<'a> {
+    StatusResponse {
         firmware_version: FIRMWARE_VERSION,
-        firmware_variant: crate::telemetry::FirmwareVariant::Standard,
-        device_name: "",
+        firmware_variant: FirmwareVariant::Standard,
+        device_name: String::new(),
         mode: crate::mode::Mode::Provisioned,
         config_source: "nvs",
         web_server: true,
@@ -49,15 +59,15 @@ pub fn status() -> Value {
         capabilities: CapabilitiesStatus::from_board(board),
         wifi: WifiStatus {
             hostname: HOSTNAME,
-            ssid: SSID,
+            ssid: SSID.to_owned(),
             status: "connected",
-            sta_ip: DEVICE_IP,
-            ap_ip: "",
+            sta_ip: DEVICE_IP.to_owned(),
+            ap_ip: String::new(),
             rssi_dbm: -55,
             join_failure: None,
         },
         target: TargetStatus {
-            target_host: BRIDGE_HOST,
+            target_host: BRIDGE_HOST.to_owned(),
             target_port: BRIDGE_PORT,
             transport: "tcp",
         },
@@ -65,9 +75,9 @@ pub fn status() -> Value {
             input_line: 2,
             input_gain: 0,
             adc_attenuation_db: 9,
-            sample_rate_hz: 44100,
-            channels: 2,
-            bits_per_sample: 16,
+            sample_rate_hz: protocol::SAMPLE_RATE_HZ,
+            channels: protocol::CHANNELS,
+            bits_per_sample: protocol::BITS_PER_SAMPLE,
         },
         analog_passthrough: AnalogPassthroughStatus {
             enabled: false,
@@ -75,35 +85,23 @@ pub fn status() -> Value {
             fault: None,
         },
         stream: StreamControlStatus { enabled: true },
-        metrics: MetricsStatus {
+        metrics: StreamMetrics {
             sequence: 1,
             packets_total: 56000,
             bytes_total: 9_856_000,
-            read_errors_total: 0,
-            short_reads_total: 0,
-            queue_depth: 0,
-            queue_drops_total: 0,
-            capture_lost_packets_total: 0,
-            silence_packets_total: 0,
-            send_failed_packets_total: 0,
-            network_errors_total: 0,
-            tls_handshake_failures_total: 0,
-            reconnects_total: 0,
-            send_stalls_total: 0,
-            longest_send_stall_ms: 0,
-            clip_threshold_abs: 32760,
+            clip_threshold_abs: CLIP_THRESHOLD_ABS,
             peak_abs_left: 21000,
             peak_abs_right: 20200,
             rms_left: 9800,
             rms_right: 9400,
             noise_floor: 12,
-            clipped_samples_total: 0,
             playing: true,
+            ..StreamMetrics::default()
         },
         diagnostics: DiagnosticsStatus {
             reset_reason: "power-on",
-            last_fallback: "",
-            last_ota: "",
+            last_fallback: String::new(),
+            last_ota: String::new(),
         },
         system: SystemStatus {
             boot: 2_751_483_904,
@@ -125,11 +123,11 @@ pub fn status() -> Value {
             phase: "idle",
             bytes_written: 0,
             bytes_total: 0,
-            latest_version: "",
-            message: "",
+            latest_version: String::new(),
+            message: String::new(),
             busy: false,
             rollback_available: false,
-            rollback_version: "",
+            rollback_version: String::new(),
             signed_updates: true,
             signing_key_sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             last_result: crate::update::outcome::InstallResult::None,
@@ -137,11 +135,10 @@ pub fn status() -> Value {
         },
         indicator: IndicatorStatus {
             available: true,
-            state: "ready",
+            state: IndicatorState::Ready,
         },
-        health: &health,
-    };
-    serde_json::to_value(&status).expect("serializable status example")
+        health,
+    }
 }
 
 /// The same device's stored settings, as `GET /api/settings` reports them.

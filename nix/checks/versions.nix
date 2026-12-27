@@ -12,7 +12,7 @@ let
     bridge = (lib.importTOML ../../bridge/pyproject.toml).project.version;
     firmware = (lib.importTOML ../../Cargo.toml).workspace.package.version;
     firmware-image = quoted "CONFIG_APP_PROJECT_VER=" ../../crates/streamline-firmware/sdkconfig.defaults;
-    home-assistant-app = quoted "version: " ../../ha-addon/config.yaml;
+    home-assistant-app = quoted "version: " ../../ha-app/config.yaml;
   }
   // lib.listToAttrs (
     map (package: lib.nameValuePair "locked-${package.name}" package.version) locked

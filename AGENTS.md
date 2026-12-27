@@ -60,4 +60,4 @@ an update and a check for updates interrupt the stream, so look at `metrics.play
   a pull request.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org), whose types
   decide the releases, and carry no attribution trailers.
-- Release Please writes the versions and `ha-addon/CHANGELOG.md`. Never edit them by hand.
+- Release Please writes the versions and `ha-app/CHANGELOG.md`. Never edit them by hand.

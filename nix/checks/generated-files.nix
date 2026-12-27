@@ -17,7 +17,7 @@ runCommand "streamline-generated-files" { } ''
     compare "$file" ${../../docs}
   done
   for file in ${icons}/*; do
-    compare "$file" ${../../ha-addon}
+    compare "$file" ${../../ha-app}
   done
   touch $out
 ''

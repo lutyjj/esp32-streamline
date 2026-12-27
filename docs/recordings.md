@@ -116,7 +116,7 @@ Recording needs the bridge API token (`api_token`). The bridge writes files to
 `/data/recordings` to keep them on another disk. The rest of the container stays
 read-only.
 
-The app documentation's [recording storage](../ha-addon/DOCS.md#recording-storage)
+The app documentation's [recording storage](../ha-app/DOCS.md#recording-storage)
 section covers what happens to those files on backup, restore, and uninstall.
 
 The console stores the token in `sessionStorage`, never in a URL,

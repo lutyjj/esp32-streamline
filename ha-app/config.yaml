@@ -3,7 +3,7 @@ name: ESP32 StreamLine Bridge
 version: "0.22.0" # x-release-please-version
 slug: streamline_bridge
 description: Stream ESP32 StreamLine PCM audio as live HTTP WAV from Home Assistant.
-url: "https://github.com/lutyjj/esp32-streamline/tree/mainline/ha-addon"
+url: "https://github.com/lutyjj/esp32-streamline/tree/mainline/ha-app"
 arch:
   - aarch64
   - amd64
@@ -11,7 +11,7 @@ init: false
 startup: services
 boot: auto
 stage: experimental
-image: "ghcr.io/lutyjj/esp32-streamline-bridge-addon"
+image: "ghcr.io/lutyjj/esp32-streamline-ha-app"
 # mDNS advertisement must reach the LAN; the bridge binds 39000 and 8088 on the host.
 host_network: true
 ingress: true

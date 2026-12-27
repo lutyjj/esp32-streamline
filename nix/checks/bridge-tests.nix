@@ -13,7 +13,7 @@ let
       ../../docs/bridge-discovery.json
       ../../docs/pcm-frame-vectors.json
       ../../docs/pcm-transport.json
-      ../../ha-addon/config.yaml
+      ../../ha-app/config.yaml
     ];
   };
 in

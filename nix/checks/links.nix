@@ -13,6 +13,6 @@ in
 linkFarm "streamline-links" {
   repository = check ../..;
   # Home Assistant shows these without the rest of the repository.
-  app-documentation = check ../../ha-addon/DOCS.md;
-  app-introduction = check ../../ha-addon/README.md;
+  app-documentation = check ../../ha-app/DOCS.md;
+  app-introduction = check ../../ha-app/README.md;
 }

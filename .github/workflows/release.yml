@@ -155,7 +155,7 @@ jobs:
               copy docker-archive:/dev/stdin "docker://$image"
           }
           push bridge-container
-          push ha-addon-container
+          push ha-app-container
 
       - name: Bridge image evidence
         uses: ./.github/actions/image-evidence
@@ -165,7 +165,7 @@ jobs:
       - name: Home Assistant app image evidence
         uses: ./.github/actions/image-evidence
         with:
-          image: ${{ steps.push.outputs.ha-addon-container }}
+          image: ${{ steps.push.outputs.ha-app-container }}
 
   publish:
     name: Verify and publish release
@@ -250,7 +250,7 @@ jobs:
             docker buildx imagetools create --tag "$image:$VERSION" "$image:$VERSION-amd64" "$image:$VERSION-arm64"
           }
           publish bridge-container
-          publish ha-addon-container
+          publish ha-app-container
 
       # Each architecture's image carries its own SBOM; an SBOM of the index would
       # describe only the runner's platform.
@@ -263,14 +263,14 @@ jobs:
       - name: Home Assistant app image evidence
         uses: ./.github/actions/image-evidence
         with:
-          image: ${{ steps.index.outputs.ha-addon-container }}:${{ env.VERSION }}
+          image: ${{ steps.index.outputs.ha-app-container }}:${{ env.VERSION }}
           sbom: "false"
 
       # Fail closed: nothing publishes unless every asset and image verifies
       # against its recorded attestations.
       - name: Verify attestations before publishing
         env:
-          IMAGES: ${{ steps.index.outputs.bridge-container }} ${{ steps.index.outputs.ha-addon-container }}
+          IMAGES: ${{ steps.index.outputs.bridge-container }} ${{ steps.index.outputs.ha-app-container }}
         run: |
           for f in dist/firmware/* bridge/compose.yaml; do
             gh attestation verify "$f" --repo "$GITHUB_REPOSITORY"
@@ -298,7 +298,7 @@ jobs:
       - name: Move latest image aliases
         if: ${{ needs.verify.outputs.latest == 'true' }}
         env:
-          IMAGES: ${{ steps.index.outputs.bridge-container }} ${{ steps.index.outputs.ha-addon-container }}
+          IMAGES: ${{ steps.index.outputs.bridge-container }} ${{ steps.index.outputs.ha-app-container }}
         run: |
           for image in $IMAGES; do
             docker buildx imagetools create --tag "$image:latest" "$image:$VERSION"

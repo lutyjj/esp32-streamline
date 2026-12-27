@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from streamline_bridge.settings import Settings
 
-APP_CONFIG = yaml.safe_load((Path(__file__).parents[2] / "ha-addon/config.yaml").read_text(encoding="utf-8"))
+APP_CONFIG = yaml.safe_load((Path(__file__).parents[2] / "ha-app/config.yaml").read_text(encoding="utf-8"))
 TOKEN = "a" * 16
 
 

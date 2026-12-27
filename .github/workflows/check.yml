@@ -44,7 +44,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-      - run: nix build .#ha-addon-container .#firmware .#checks.aarch64-linux.bridge-tests
+      - run: nix build .#ha-app-container .#firmware .#checks.aarch64-linux.bridge-tests
       - run: |
           nix build .#bridge-container
           ./result | docker load

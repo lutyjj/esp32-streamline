@@ -4,7 +4,7 @@
   apparmor-parser,
   python3,
   bridge-container,
-  ha-addon-container,
+  ha-app-container,
 }:
 
 let
@@ -51,7 +51,7 @@ testers.runNixOSTest {
     homeassistant = {
       security.apparmor = {
         enable = true;
-        policies.streamline_bridge.path = ../../ha-addon/apparmor.txt;
+        policies.streamline_bridge.path = ../../ha-app/apparmor.txt;
       };
       # What the Supervisor writes for the app.
       systemd.tmpfiles.settings.app."/var/lib/app/options.json".f = {
@@ -68,8 +68,8 @@ testers.runNixOSTest {
       virtualisation.oci-containers = {
         backend = "podman";
         containers.app = {
-          image = "${ha-addon-container.imageName}:${ha-addon-container.imageTag}";
-          imageStream = ha-addon-container;
+          image = "${ha-app-container.imageName}:${ha-app-container.imageTag}";
+          imageStream = ha-app-container;
           networks = [ "host" ];
           volumes = [ "/var/lib/app:/data" ];
           environment.TZ = "Europe/Warsaw";
@@ -109,8 +109,8 @@ testers.runNixOSTest {
     start_all()
 
     with subtest("Home Assistant asks for the image by the name and version it is built with"):
-        for line in ['image: "${ha-addon-container.imageName}"', 'version: "${ha-addon-container.imageTag}"']:
-            homeassistant.succeed(f"grep -F '{line}' ${../../ha-addon/config.yaml}")
+        for line in ['image: "${ha-app-container.imageName}"', 'version: "${ha-app-container.imageTag}"']:
+            homeassistant.succeed(f"grep -F '{line}' ${../../ha-app/config.yaml}")
 
     with subtest("Compose runs the bridge, and its volume keeps keys and recordings"):
         server.wait_for_unit("docker.service")

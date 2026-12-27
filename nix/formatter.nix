@@ -81,7 +81,7 @@ treefmt.withConfig {
         ];
         includes = [ "*.md" ];
         # Release Please writes it.
-        excludes = [ "ha-addon/CHANGELOG.md" ];
+        excludes = [ "ha-app/CHANGELOG.md" ];
       };
       yamlfmt = {
         command = "yamlfmt";

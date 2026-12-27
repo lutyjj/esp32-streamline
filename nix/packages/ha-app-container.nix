@@ -7,7 +7,7 @@
 # The bridge as Home Assistant runs it: as root, which owns the options file that the
 # Supervisor writes.
 bridge-container.override {
-  name = "ghcr.io/lutyjj/esp32-streamline-bridge-addon";
+  name = "ghcr.io/lutyjj/esp32-streamline-ha-app";
   title = "Home Assistant App: ESP32 StreamLine Bridge";
   user = "0:0";
   labels = {

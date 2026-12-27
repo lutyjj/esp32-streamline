@@ -15,7 +15,7 @@ let
   };
 in
 # Writes what the build generates into a checkout: the contracts to docs/, where the
-# bridge, the pages and the tests read them, the icons to ha-addon/, and the pages' API
+# bridge, the pages and the tests read them, the icons to ha-app/, and the pages' API
 # clients, which stay out of git. Files that did not change keep their timestamps.
 writeShellApplication {
   name = "generate";
@@ -26,7 +26,7 @@ writeShellApplication {
   text = ''
     cd "$(git rev-parse --show-toplevel)"
     rsync --recursive --checksum --chmod=u+w ${contract}/ ${bridge-contract}/ docs/
-    rsync --recursive --checksum --chmod=u+w ${icons}/ ha-addon/
+    rsync --recursive --checksum --chmod=u+w ${icons}/ ha-app/
     rsync --recursive --checksum --delete --chmod=u+w ${currentClient}/ web/src/generated/
   '';
   meta.description = "Generate the contracts, the icons and the API clients";

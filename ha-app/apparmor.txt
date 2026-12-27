@@ -1,5 +1,5 @@
 # Confinement for the bundled Python bridge. Supervisor rewrites the profile
-# name to the installed add-on's repository-prefixed slug.
+# name to the installed app's repository-prefixed slug.
 
 abi <abi/3.0>,
 #include <tunables/global>

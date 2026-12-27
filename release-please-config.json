@@ -4,7 +4,7 @@
   "packages": {
     ".": {
       "release-type": "simple",
-      "changelog-path": "ha-addon/CHANGELOG.md",
+      "changelog-path": "ha-app/CHANGELOG.md",
       "include-component-in-tag": false,
       "draft": true,
       "force-tag-creation": true,
@@ -13,7 +13,7 @@
         { "type": "generic", "path": "bridge/pyproject.toml" },
         { "type": "generic", "path": "Cargo.toml" },
         { "type": "generic", "path": "crates/streamline-firmware/sdkconfig.defaults" },
-        { "type": "generic", "path": "ha-addon/config.yaml" },
+        { "type": "generic", "path": "ha-app/config.yaml" },
         {
           "type": "toml",
           "path": "Cargo.lock",

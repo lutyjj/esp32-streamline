@@ -7,13 +7,7 @@ CONTAINER ?= $(shell command -v docker >/dev/null 2>&1 && echo docker || echo po
 REPO_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))..)
 dotenv = $(shell sed -n 's/^$(1)=//p' $(REPO_ROOT)/.env 2>/dev/null)
 
-# Runs as the caller with a disposable home and the checkout mounted read-only.
+# The caller, so that a container leaves no files of another user.
 CONTAINER_HOST_USER ?= $(shell id -u):$(shell id -g)
-CONTAINER_SAFE_HOME ?= /tmp
-READONLY_REPO_RUN = $(CONTAINER) run --rm --user "$(CONTAINER_HOST_USER)" \
-	--env HOME="$(CONTAINER_SAFE_HOME)" --volume "$(REPO_ROOT):/repo:ro" --workdir /repo
 
 PYTHON_CACHE_VOLUME ?= esp32-streamline-python-cache
-
-# Extract `version = "X.Y.Z"` from a TOML file: $(call toml_version,path/to/file.toml)
-toml_version = $(shell sed -n 's/^version = "\([^"]*\)".*/\1/p' $(1))

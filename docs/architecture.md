@@ -38,8 +38,8 @@ The PCM path is one-way. The control path is API-first: the embedded console cal
 | `bridge` | PCM producer admission, per-source playout, loss concealment, HTTP WAV delivery, Sendspin publishing to Music Assistant, optional lossless recordings, bridge status | Device configuration, source detection, playback, multiroom sync, media-library management |
 | `ha-addon` | Home Assistant Supervisor metadata and options, the app's documentation and AppArmor profile | Bridge runtime behavior |
 | `tools` | Developer-only capture analysis, bounded serial capture, the Home Assistant app's icon renders, and the boot/API smoke harness for QEMU-emulated and USB-connected devices | Product runtime behavior |
-| `flake.nix`, `nix` | The builds and checks of the Rust core, the bridge, its container images and the web pages, the generated contracts and API clients, formatting, the development shell | The device image, component behavior |
-| `.github`, Makefiles | Change selection, the firmware, tools and repository checks, release assembly, publishing | Component behavior |
+| `flake.nix`, `nix` | The builds and checks of the Rust core, the bridge, its container images and the web pages, the generated contracts and API clients, the checks of the whole repository, formatting, the development shell | The device image, component behavior |
+| `.github`, Makefiles | Change selection, the firmware and tools checks, release assembly, publishing | Component behavior |
 
 The flake builds the Rust core, the bridge and the web pages. The firmware and the
 tools build from public base images and own their dependency and tool configuration.
@@ -58,25 +58,18 @@ same change:
 | `firmware` | Monthly | Cargo and the firmware image | The QEMU smoke, plus a device for network, TLS, or audio changes |
 | `github-actions` | Weekly | Workflow and composite action pins | CI itself, so these stay apart from the updates CI judges |
 
-The grouping couples updates in two ways. The repository check audits every
-lockfile osv-scanner reads. It cannot read `flake.lock`, so a weekly job audits the
-Python packages of the bridge with `nix run .#bridge-audit`. An open advisory in an audited lockfile fails every pull request
-that touches a path the `repository` filter in `.github/ci-paths.yml` owns,
-such as a lockfile, a Markdown file, or `.github/`. When advisories are open in
-two lockfiles, each fix fails on the other: fix both in one pull request, or
-accept one in `osv-scanner.toml` with a reason and an expiry. And an update
-that needs code changes holds the rest of its group until someone fixes it on
-the update branch.
+`nix run .#audit` looks up the lock files of Cargo, pnpm and uv, and the bridge's Python
+packages, in the vulnerability database. The Audit workflow runs it weekly and
+on every change of a dependency. When advisories are open in two lock files, each fix
+fails on the other: fix both in one pull request, or accept one in `osv-scanner.toml`
+with a reason and an expiry. An update that needs code changes holds the rest of its
+group until someone fixes it on the update branch.
 
 Dependabot leaves the web pages' packages alone, because it cannot write the hash
 that Nix fetches them by. They are [updated by hand](../CONTRIBUTING.md#web-pages),
-and the repository check reports their advisories. `@playwright/test` follows the
+and the audit reports their advisories. `@playwright/test` follows the
 flake's `playwright-driver`, so an update of the flake's inputs can need both to
 move; `nix flake check` fails while they differ.
-
-Dependabot reads image pins only from Dockerfiles, so an image a Makefile runs
-takes its pin from a Dockerfile stage, as `.github/tool-images.Dockerfile`
-does for the repository checks.
 
 The firmware Dockerfile pins the official ESP-IDF source and provides it through
 `IDF_PATH`. Cargo pins the Rust bindings for that SDK. Validate these pins
@@ -260,7 +253,7 @@ compatibility reader or migration runs at boot.
 | PCM transport constants | [Machine contract](pcm-transport.json) | Rust and Python constants, mechanically checked by both component tests |
 | Bridge discovery records | [Machine contract](bridge-discovery.json) | Bridge advertiser and device browser constants, mechanically checked by both component tests; the [bridge reference](bridge.md#discovery) describes the records |
 | Bridge device-key map | Bridge transport store | Private versioned file with bounded atomic replacement |
-| Release version | [`release-please-config.json`](../release-please-config.json) declares every owner; release-please writes them | `make version-check` requires equality across the version files |
+| Release version | [`release-please-config.json`](../release-please-config.json) declares every owner; release-please writes them | The flake's `versions` check requires equality across the version files |
 | User-visible stages | [User journey](user-journey.md) | Console and firmware behavior |
 | Security posture | [Security notes](security.md) | Device, bridge, Home Assistant app, and deployment guidance |
 | Recording timeline and file lifecycle | [Lossless recordings](recordings.md) | Bridge service, HTTP adapter, page, and deployment adapters |
@@ -286,7 +279,7 @@ downstream systems.
 
 The flake is the command interface of the Rust core, the bridge and the web pages: `nix flake check`, `nix fmt` and `nix run .#generate`. Make is that of the firmware and the tools, which build in containers. Each component Makefile exposes the verbs that apply to it, and the root Makefile forwards `make <component>-<verb>`. Keep build mechanics behind these commands so local runs and CI execute the same ones.
 
-The Check workflow runs `nix flake check` on every change: the tests and clippy of the Rust core, the tests and types of the bridge and the web pages, the pages' journeys in a browser beside a real bridge, formatting, and whether `docs/` holds the contracts the core and the bridge generate. It also runs both container images in virtual machines: the bridge from its Compose file, and the Home Assistant app confined by its AppArmor profile. A second job builds the images, starts the bridge and runs its tests on aarch64. The CI workflow reads component ownership from `.github/ci-paths.yml` and runs each selected `<component>-check` target. The repository check owns Markdown links and style, documentation examples, repository metadata syntax, and release-version consistency. Firmware has a separate job because its ESP-IDF and Cargo caches have different ownership and cost. It also runs for console changes, because the image embeds the console, and it fails when the packaged image exceeds its OTA slot minus a safety margin. The shared `firmware-cache` action owns cache restore, ownership handoff, and reclaim for verification and publishing. CI alone saves cache entries. `CI complete` aggregates change detection, component checks and firmware builds. It does not wait for advisory jobs.
+The Check workflow runs `nix flake check` on every change: the tests and clippy of the Rust core, the tests and types of the bridge and the web pages, the pages' journeys in a browser beside a real bridge, formatting, the links between the documents, secrets in tracked files, one version across the release's files, and whether `docs/` holds the contracts the core and the bridge generate. It also runs both container images in virtual machines: the bridge from its Compose file, and the Home Assistant app confined by its AppArmor profile. A second job builds the images, starts the bridge and runs its tests on aarch64. The CI workflow reads component ownership from `.github/ci-paths.yml` and runs `make tools-check` and the firmware job for the changes that reach them. The firmware job also runs for console changes, because the image embeds the console, and it fails when the packaged image exceeds its OTA slot minus a safety margin. The shared `firmware-cache` action owns cache restore, ownership handoff, and reclaim for verification and publishing. CI alone saves cache entries. `CI complete` aggregates change detection, the tools check and the firmware build. It does not wait for advisory jobs.
 
 `QEMU device smoke (advisory)` runs automatically for device-contract,
 smoke-harness, QEMU helper, tools-image, and firmware changes, using images

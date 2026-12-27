@@ -71,11 +71,17 @@ jobs:
           SHA: ${{ steps.commit.outputs.sha }}
         run: git switch --detach "$SHA"
 
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+
       - name: Verify the tagged tree carries the tag's version
         id: version
         run: |
           version="${TAG#v}"
-          make version-check VERSION="$version"
+          nix build .#checks.x86_64-linux.versions
+          if [ "$(nix eval --raw .#bridge.version)" != "$version" ]; then
+            echo "$TAG does not name the version of its tree" >&2
+            exit 1
+          fi
           printf 'value=%s\n' "$version" >> "$GITHUB_OUTPUT"
 
       # A release older than the published latest must not steal the `latest`

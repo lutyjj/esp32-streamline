@@ -5,9 +5,10 @@
   bridge,
 }:
 
-# Reports the known vulnerabilities of the Python packages the bridge ships with.
+# Reports the known vulnerabilities of what the lock files name, and of the Python
+# packages the bridge ships with.
 writeShellApplication {
-  name = "bridge-audit";
+  name = "audit";
   runtimeInputs = [ osv-scanner ];
   text = ''
     xargs osv-scanner scan source \
@@ -15,7 +16,8 @@ writeShellApplication {
       --x-plugins=python/wheelegg \
       --no-ignore \
       --recursive \
+      ${../..} \
       < ${closureInfo { rootPaths = [ bridge ]; }}/store-paths
   '';
-  meta.description = "Audit the bridge's Python packages for known vulnerabilities";
+  meta.description = "Look up the dependencies in the vulnerability database";
 }

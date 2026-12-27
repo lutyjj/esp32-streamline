@@ -1,4 +1,4 @@
-# Accepted advisories for `make repository-dependency-audit` and `nix run .#bridge-audit`.
+# Accepted advisories for `nix run .#audit`.
 #
 # Every entry needs the advisory id, a reason the finding is not actionable
 # here, and an expiry so the acceptance is re-argued instead of forgotten:

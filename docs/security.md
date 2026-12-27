@@ -223,7 +223,7 @@ check: it validates the image against the `sha256` the caller supplies from
   mode, the Docker socket, Home Assistant configuration, or the host-wide
   shared and media folders.
 - The images hold the bridge, Python and the libraries they need, all pinned by
-  `flake.lock`, and no other system. `nix run .#bridge-audit` reports the known
+  `flake.lock`, and no other system. `nix run .#audit` reports the known
   vulnerabilities of their Python packages, and runs weekly.
 - On AppArmor-enabled hosts, Supervisor applies the app's `apparmor.txt`.
   It permits the bundled Python interpreter, runtime libraries, TCP networking,

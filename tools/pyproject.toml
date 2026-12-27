@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "streamline-tools"
-# Internal developer tooling: never released, not covered by version-check.
+# Internal developer tooling: never released.
 version = "0.1.0"
 description = "ESP32 StreamLine developer tools"
 requires-python = ">=3.15"
@@ -29,10 +29,8 @@ streamline-smoke = "streamline_tools.smoke:main"
 [dependency-groups]
 dev = [
   "mypy",
-  "ruamel.yaml>=0.19.1,<0.20",
   "types-pexpect",
   "types-requests",
-  "wcmatch>=13.0,<14",
 ]
 
 [tool.ruff]

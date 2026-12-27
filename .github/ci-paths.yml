@@ -1,5 +1,4 @@
-# CI ownership is data: dorny/paths-filter consumes this file directly and the
-# tools path-matrix test pins representative inputs to every owning check.
+# Which paths run which job of ci.yml, as dorny/paths-filter reads them.
 shared: &shared
   - '.github/workflows/ci.yml'
   - '.github/ci-paths.yml'
@@ -21,28 +20,6 @@ web: &web
   - 'nix/packages/web.nix'
   - 'docs/openapi.json'
   - 'docs/bridge-openapi.json'
-
-repository:
-  - *shared
-  - '.github/**'
-  - '.markdownlint.json'
-  - '.release-please-manifest.json'
-  - 'lychee.toml'
-  - 'release-please-config.json'
-  - 'repository.yaml'
-  - '*.md'
-  - '**/*.md'
-  - 'docs/**'
-  # The dependency audit owns every committed lockfile and its allowlist.
-  - 'osv-scanner.toml'
-  - 'pnpm-lock.yaml'
-  - 'Cargo.lock'
-  - 'tools/uv.lock'
-  # version-check compares these.
-  - 'bridge/pyproject.toml'
-  - 'Cargo.toml'
-  - 'crates/streamline-firmware/sdkconfig.defaults'
-  - 'ha-addon/config.yaml'
 
 tools:
   - *shared

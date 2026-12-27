@@ -1,32 +1,13 @@
 include mk/common.mk
 
-PROJECT_VERSION := $(call toml_version,bridge/pyproject.toml)
-FIRMWARE_VERSION := $(call toml_version,Cargo.toml)
-FIRMWARE_LOCK_VERSION := $(shell awk '\
-  /^\[\[package\]\]$$/ { package = 0 } \
-  /^name = "streamline-firmware"$$/ { package = 1; next } \
-  package && /^version = "/ { split($$0, fields, "\""); print fields[2]; exit }' Cargo.lock)
-FIRMWARE_IMAGE_VERSION := $(shell sed -n 's/^CONFIG_APP_PROJECT_VER="\([^"]*\)"$$/\1/p' crates/streamline-firmware/sdkconfig.defaults)
-ADDON_VERSION := $(shell sed -n 's/^version: "\([^"]*\)".*/\1/p' ha-addon/config.yaml)
-VERSION ?= $(PROJECT_VERSION)
-
-# Each pin is a named stage in .github/tool-images.Dockerfile, where Dependabot updates it.
-TOOL_IMAGES := $(REPO_ROOT)/.github/tool-images.Dockerfile
-tool_image = $(or $(shell sed -n 's/^FROM \([^ ]*\) AS $(1)$$/\1/p' $(TOOL_IMAGES)),$(error no '$(1)' stage in $(TOOL_IMAGES)))
-ACTIONLINT_IMAGE := $(call tool_image,actionlint)
-LYCHEE_IMAGE := $(call tool_image,lychee)
-MARKDOWNLINT_IMAGE := $(call tool_image,markdownlint)
-YQ_IMAGE := $(call tool_image,yq)
-GITLEAKS_IMAGE := $(call tool_image,gitleaks)
-OSV_SCANNER_IMAGE := $(call tool_image,osv-scanner)
+VERSION ?= $(shell sed -n 's/^version = "\([^"]*\)".*/\1/p' Cargo.toml)
 
 # Command-line variables such as FEATURES already reach sub-makes through MAKEFLAGS.
 export VERSION
 
-.PHONY: check help lint test clean smoke-qemu \
-	firmware-check tools-check repository-check repository-secret-check repository-dependency-audit docs-check version-check
+.PHONY: check help lint test clean smoke-qemu firmware-check tools-check
 
-check: firmware-check tools-check repository-check
+check: firmware-check tools-check
 
 help:
 	@echo "The flake builds, formats, lints and tests the rest: nix fmt, nix flake check"
@@ -36,8 +17,6 @@ help:
 	@echo "  make <c>-check                       c = firmware | tools"
 	@echo "  make <c>-<verb>                       forward <verb> to that component's Makefile,"
 	@echo "                                        e.g. firmware-flash, tools-smoke-device"
-	@echo "  make repository-check                  validate docs, metadata, release versions, and dependency advisories"
-	@echo "  make version-check VERSION=X.Y.Z     require one version across the release-owned files"
 
 lint: firmware-lint tools-lint
 
@@ -55,27 +34,6 @@ clean: firmware-clean
 # also run a `check` sub-target.
 firmware-check: firmware-lint firmware-ota-size-self-test firmware-artifacts ;
 tools-check: tools-lock-check tools-lint tools-test tools-image tools-qemu-image ;
-repository-check: version-check repository-secret-check repository-dependency-audit
-	$(READONLY_REPO_RUN) $(ACTIONLINT_IMAGE) -color
-	$(READONLY_REPO_RUN) $(MARKDOWNLINT_IMAGE) --config /repo/.markdownlint.json README.md CONTRIBUTING.md AGENTS.md SECURITY.md docs crates/streamline-firmware/README.md ha-addon/DOCS.md ha-addon/README.md tools/README.md
-	$(READONLY_REPO_RUN) $(LYCHEE_IMAGE) --config /repo/lychee.toml /repo
-	$(READONLY_REPO_RUN) --entrypoint sh $(YQ_IMAGE) -ec 'find .github -type f \( -name "*.yml" -o -name "*.yaml" \) -exec yq eval "." {} + >/dev/null; yq eval --exit-status "." repository.yaml >/dev/null; find docs -type f -name "*.json" -exec yq eval "." {} + >/dev/null'
-	@! grep -HnoE '\]\([^)]*\)' ha-addon/DOCS.md ha-addon/README.md | grep -v ':](https://' || (echo "Home Assistant renders its app's Markdown outside the repository; link with absolute https:// URLs" >&2; exit 1)
-	@test -z "$$(git grep -n 'actions/cache' -- .github/workflows)" || (echo "firmware cache actions belong in .github/actions/firmware-cache" >&2; exit 1)
-
-# New lockfiles join the scan unregistered; osv-scanner.toml holds accepted
-# advisories, each with a reason and an expiry.
-repository-dependency-audit:
-	$(READONLY_REPO_RUN) $(OSV_SCANNER_IMAGE) scan source --config /repo/osv-scanner.toml --recursive /repo
-
-# Scans tracked files in a tmpfs, so .env and build outputs never enter the container.
-repository-secret-check:
-	@git ls-files -z | tar -C "$(REPO_ROOT)" --null -T - -cf - | \
-		$(CONTAINER) run --rm -i --user "$(CONTAINER_HOST_USER)" --env HOME="$(CONTAINER_SAFE_HOME)" --entrypoint sh \
-			--tmpfs /scan:rw,noexec,nosuid,size=16m,mode=1777 \
-			$(GITLEAKS_IMAGE) -ec 'tar -xf - -C /scan; exec gitleaks dir /scan --no-banner --no-color --redact'
-
-docs-check: repository-check ;
 
 # Forward any `<component>-<verb>` to that component's Makefile.
 firmware-%:
@@ -83,13 +41,3 @@ firmware-%:
 
 tools-%:
 	$(MAKE) -C tools $*
-
-version-check:
-	@test -n "$(VERSION)" || (echo "VERSION is required" >&2; exit 2)
-	@test "$(VERSION)" = "$(PROJECT_VERSION)" || (echo "VERSION=$(VERSION) does not match bridge/pyproject.toml ($(PROJECT_VERSION))" >&2; exit 2)
-	@test "$(VERSION)" = "$(FIRMWARE_VERSION)" || (echo "VERSION=$(VERSION) does not match Cargo.toml ($(FIRMWARE_VERSION))" >&2; exit 2)
-	@test "$(VERSION)" = "$(FIRMWARE_LOCK_VERSION)" || (echo "VERSION=$(VERSION) does not match Cargo.lock ($(FIRMWARE_LOCK_VERSION))" >&2; exit 2)
-	@test "$(VERSION)" = "$(FIRMWARE_IMAGE_VERSION)" || (echo "VERSION=$(VERSION) does not match crates/streamline-firmware/sdkconfig.defaults ($(FIRMWARE_IMAGE_VERSION))" >&2; exit 2)
-	@test "$(VERSION)" = "$(ADDON_VERSION)" || (echo "VERSION=$(VERSION) does not match ha-addon/config.yaml ($(ADDON_VERSION))" >&2; exit 2)
-	@printf '%s' "$(VERSION)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$' || (echo "VERSION must be a stable X.Y.Z release version" >&2; exit 2)
-

@@ -60,13 +60,6 @@ updates:
       - "*"
     multi-ecosystem-group: host
 
-  # The root Makefile's repository-check tool images.
-  - package-ecosystem: docker
-    directory: /.github
-    patterns:
-      - "*"
-    multi-ecosystem-group: host
-
   - package-ecosystem: docker
     directory: /tools
     patterns:

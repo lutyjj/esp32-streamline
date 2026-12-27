@@ -31,8 +31,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # `.github/ci-paths.yml` maps paths to components, and each matched component's
-  # `make <name>-check` joins the matrix. Firmware keeps its own job for toolchain caching.
+  # `.github/ci-paths.yml` maps paths to the jobs below.
   changes:
     name: Detect changed areas
     runs-on: ubuntu-latest
@@ -40,8 +39,8 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      components: ${{ steps.matrix.outputs.components }}
       firmware: ${{ steps.filter.outputs.firmware }}
+      tools: ${{ steps.filter.outputs.tools }}
       qemu_smoke: ${{ steps.filter.outputs.qemu_smoke }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -51,26 +50,16 @@ jobs:
         id: filter
         with:
           filters: .github/ci-paths.yml
-      - id: matrix
-        # Every matched component except firmware and the internal pseudo-filters.
-        run: |
-          components=$(echo '${{ steps.filter.outputs.changes }}' \
-            | jq -c '. - ["firmware", "shared", "web", "qemu_smoke"]')
-          echo "components=$components" >> "$GITHUB_OUTPUT"
 
-  checks:
-    name: ${{ matrix.component }}
+  tools:
+    name: Tools
     needs: changes
-    if: ${{ needs.changes.outputs.components != '[]' }}
+    if: ${{ needs.changes.outputs.tools == 'true' }}
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        component: ${{ fromJSON(needs.changes.outputs.components) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/docker-mirror
-      - run: make ${{ matrix.component }}-check
+      - run: make tools-check
 
   firmware:
     name: Firmware (clippy · release build)
@@ -203,17 +192,17 @@ jobs:
   ci-complete:
     name: CI complete
     if: ${{ always() }}
-    needs: [changes, checks, firmware]
+    needs: [changes, tools, firmware]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
       - name: Verify no required job failed
         run: |
-          echo "changes=${{ needs.changes.result }} checks=${{ needs.checks.result }} firmware=${{ needs.firmware.result }}"
+          echo "changes=${{ needs.changes.result }} tools=${{ needs.tools.result }} firmware=${{ needs.firmware.result }}"
           if [ "${{ needs.changes.result }}" != "success" ]; then
             echo "::error::change detection failed"; exit 1
           fi
-          for r in "${{ needs.checks.result }}" "${{ needs.firmware.result }}"; do
+          for r in "${{ needs.tools.result }}" "${{ needs.firmware.result }}"; do
             case "$r" in
               success|skipped) ;;
               *) echo "::error::a required job did not pass ($r)"; exit 1 ;;

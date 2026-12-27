@@ -14,7 +14,7 @@ logic and runs on any computer, the bridge with its container images, and the we
 
 ```sh
 nix flake check                        # every test, types, clippy, formatting, the contracts
-nix fmt                                # format, and lint Python and the pages
+nix fmt                                # format and lint
 nix run .#generate                     # rewrite the contracts in docs/ and the pages' API clients
 nix run .#bridge                       # run the bridge from source
 cargo nextest run                      # only the core's tests
@@ -24,13 +24,11 @@ pnpm --dir web test                    # only the pages' unit tests
 A check also runs alone, such as `nix build .#checks.x86_64-linux.bridge-tests`. The one
 that runs the container images, `containers`, starts virtual machines and needs KVM.
 
-The firmware, the developer tools and the repository checks run in containers,
-through `make`:
+The firmware and the developer tools run in containers, through `make`:
 
 ```sh
 make help                              # every target
 make lint && make test                 # device clippy, mypy --strict; tests
-make repository-check                  # docs, metadata, versions, advisories
 make firmware-build                    # cross-compile the firmware
 ```
 

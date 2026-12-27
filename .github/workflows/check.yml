@@ -1,8 +1,7 @@
 name: Check
 
-# Every push to mainline and every pull request runs the flake's checks: the build,
-# types and tests of the Rust core, the bridge with its images, and the web pages, the
-# contracts they generate into docs/, and the formatters.
+# Every push to mainline and every pull request runs the flake's checks, which
+# docs/architecture.md lists.
 on:
   push:
     branches: [mainline]

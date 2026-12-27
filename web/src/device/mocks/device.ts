@@ -243,7 +243,11 @@ export class FakeDevice {
     this.config = config;
     this.wifiPassword = wifiPassword;
     this.login = new DigestLogin(scenario === 'first-boot' ? null : MOCK_ADMIN_KEY);
-    this.transportKeys = new TransportKeys(config.transport, status.target);
+    this.transportKeys = new TransportKeys(
+      config.transport,
+      status.target,
+      this.transportKeys?.made,
+    );
     this.updates = new FirmwareUpdates(status, (change) =>
       this.presence.leave(RESTART_READS, () => {
         this.restart();

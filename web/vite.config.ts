@@ -81,7 +81,10 @@ export default defineConfig(({ mode }) => ({
     // and leaves one Preact for all of them.
     deps: {
       optimizer: {
-        client: { enabled: true, include: ['@testing-library/react', 'linen', 'preact'] },
+        client: {
+          enabled: true,
+          include: ['@testing-library/react', 'linen', 'preact', 'preact/compat', 'preact/hooks'],
+        },
       },
     },
     server: { deps: { inline: true } },

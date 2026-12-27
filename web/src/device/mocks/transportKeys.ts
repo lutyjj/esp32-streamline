@@ -12,11 +12,11 @@ const NO_PENDING_KEY = 'no pending PCM transport key exists';
 
 /** The transport mode, and the key's way from staged over verified to active. */
 export class TransportKeys {
-  private serial = 0;
-
   constructor(
     private readonly transport: TransportStatus,
     private readonly target: StatusResponse['target'],
+    /** Keys made so far. Every key differs, also after a factory reset. */
+    public made = 0,
   ) {}
 
   /** A new mode restarts the device; the same one does not. */
@@ -30,8 +30,8 @@ export class TransportKeys {
     if (this.transport.pending_key_id) {
       return refuse(409, 'a pending PCM transport key already exists');
     }
-    this.serial += 1;
-    const serial = this.serial.toString(16);
+    this.made += 1;
+    const serial = this.made.toString(16);
     this.transport.pending_key_id = `eli1-${serial.padStart(32, '0')}`;
     this.transport.pending_verified = false;
     return { key_id: this.transport.pending_key_id, psk: serial.padStart(64, '0') };

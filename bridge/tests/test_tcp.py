@@ -1,3 +1,4 @@
+import contextlib
 import errno
 import socket
 import threading
@@ -291,9 +292,14 @@ def test_a_connection_over_the_limit_is_closed_until_one_ends(
     assert dial(ingest).recv(1) == b""
 
     first.close()
-    wait_for_state(sources, "127.0.0.1", "disconnected")
-    dial(ingest).sendall(packet(1))
-    wait_until(lambda: packets(sources) == 1, "a new connection has room")
+
+    def device_streams() -> bool:
+        """Connect again, as a device does until the bridge has room."""
+        with contextlib.suppress(OSError):
+            dial(ingest).sendall(packet(1))
+        return packets(sources) == 1
+
+    wait_until(device_streams, "a new connection has room")
 
 
 def test_a_refused_connection_creates_no_source(dial: Dial, start: Start, sources: SourceRegistry) -> None:

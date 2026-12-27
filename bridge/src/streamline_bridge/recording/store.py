@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 MAX_STORE_SCAN_ENTRIES = 10_000
 MAX_LISTED_RECORDINGS = 1_000
 MAX_MANIFEST_BYTES = 64 * 1024
+DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 # What the name, the file and the content of an entry that this store did not write can raise.
 UNREADABLE = (OSError, RecordingError, ValueError)
 
@@ -56,9 +57,8 @@ class RecordingStore:
         self._format = pcm_format
         self._now = now
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        flags = os.O_RDONLY | _os_flag("O_DIRECTORY") | _os_flag("O_NOFOLLOW") | _os_flag("O_CLOEXEC")
         try:
-            self._directory = os.open(root, flags)
+            self._directory = os.open(root, DIRECTORY_FLAGS)
         except OSError as exc:
             raise RecordingError(
                 "storage-unavailable", f"Recording directory must be a real writable directory: {root}"
@@ -225,12 +225,7 @@ class RecordingStore:
         )
 
     def _open(self, name: str, flags: int, mode: int = 0o600) -> int:
-        descriptor = os.open(
-            name,
-            flags | _os_flag("O_NOFOLLOW") | _os_flag("O_CLOEXEC"),
-            mode,
-            dir_fd=self._directory,
-        )
+        descriptor = os.open(name, flags | os.O_NOFOLLOW, mode, dir_fd=self._directory)
         artifact = os.fstat(descriptor)
         if not stat.S_ISREG(artifact.st_mode) or artifact.st_nlink != 1:
             os.close(descriptor)
@@ -253,8 +248,7 @@ class RecordingStore:
 
     def _entry_names(self, *, prefix: str = "", suffix: str) -> list[str]:
         names: list[str] = []
-        flags = os.O_RDONLY | _os_flag("O_DIRECTORY") | _os_flag("O_NOFOLLOW") | _os_flag("O_CLOEXEC")
-        directory = os.open(".", flags, dir_fd=self._directory)
+        directory = os.open(".", DIRECTORY_FLAGS, dir_fd=self._directory)
         try:
             with os.scandir(directory) as entries:
                 for index, entry in enumerate(entries):
@@ -272,7 +266,3 @@ class RecordingStore:
 
     def _sync(self) -> None:
         os.fsync(self._directory)
-
-
-def _os_flag(name: str) -> int:
-    return int(getattr(os, name, 0))

@@ -36,6 +36,8 @@ RecoverableSourceIdentity = Annotated[
 MAX_TITLE_CHARS = 80
 RECORDING_ID_PATTERN = r"^[a-zA-Z0-9-]{1,128}$"
 
+TransportKeyId = Annotated[str, Field(pattern=TRANSPORT_KEY_ID_PATTERN_TEXT)]
+TransportPsk = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 RecordingId = Annotated[str, Field(pattern=RECORDING_ID_PATTERN)]
 RecordingTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_TITLE_CHARS)]
 RecordingState = Literal["waiting-for-audio", "recording", "finalizing", "complete", "interrupted", "empty"]
@@ -225,7 +227,7 @@ class TransportModeRequest(ContractModel):
 
 
 class TransportKeyRequest(ContractModel):
-    psk: str = Field(pattern=r"^[0-9a-f]{64}$")
+    psk: TransportPsk
 
 
 class TransportKeyResult(ContractModel):

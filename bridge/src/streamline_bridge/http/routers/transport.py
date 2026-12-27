@@ -1,11 +1,10 @@
 """The PCM transport: its mode and the keys of the devices."""
 
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends
 
 from streamline_bridge.api_models import (
     TransportKeyDeleteResult,
+    TransportKeyId,
     TransportKeyRequest,
     TransportKeyResult,
     TransportModeRequest,
@@ -14,12 +13,9 @@ from streamline_bridge.api_models import (
 from streamline_bridge.http.auth import require_token
 from streamline_bridge.http.errors import BODY_TOO_LARGE, api_error, error_responses
 from streamline_bridge.http.services import ServicesDep
-from streamline_bridge.source_identity import TRANSPORT_KEY_ID_PATTERN_TEXT
 
 router = APIRouter()
 control = APIRouter(dependencies=[Depends(require_token)], responses=error_responses(401, 503))
-
-KeyId = Annotated[str, Path(pattern=TRANSPORT_KEY_ID_PATTERN_TEXT)]
 
 
 @router.get("/api/transport", summary="Read PCM transport listeners, key ids, and authentication counters")
@@ -43,7 +39,7 @@ def set_transport_mode(body: TransportModeRequest, services: ServicesDep) -> Tra
     summary="Provision or replace one device PCM transport key, closing a replaced key's live sessions",
     responses=error_responses(409) | BODY_TOO_LARGE,
 )
-def put_transport_key(key_id: KeyId, body: TransportKeyRequest, services: ServicesDep) -> TransportKeyResult:
+def put_transport_key(key_id: TransportKeyId, body: TransportKeyRequest, services: ServicesDep) -> TransportKeyResult:
     try:
         services.transport.put_key(key_id, body.psk)
     except ValueError as exc:
@@ -56,7 +52,7 @@ def put_transport_key(key_id: KeyId, body: TransportKeyRequest, services: Servic
     summary="Remove one device PCM transport key and close its live sessions",
     responses=error_responses(404),
 )
-def delete_transport_key(key_id: KeyId, services: ServicesDep) -> TransportKeyDeleteResult:
+def delete_transport_key(key_id: TransportKeyId, services: ServicesDep) -> TransportKeyDeleteResult:
     try:
         services.transport.delete_key(key_id)
     except ValueError as exc:

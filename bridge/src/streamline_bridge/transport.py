@@ -1,14 +1,14 @@
 """TLS 1.3 PSK authentication and persistent transport state (mode + keys)."""
 
-import json
-import re
 import ssl
 import threading
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 
-from streamline_bridge.api_models import TransportSnapshot
-from streamline_bridge.private_file import PrivateFileError, read_private_file, write_private_file
-from streamline_bridge.source_identity import TRANSPORT_KEY_ID_PATTERN, TRANSPORT_KEY_ID_PATTERN_TEXT
+from pydantic import BaseModel, ConfigDict
+
+from streamline_bridge.api_models import TransportKeyId, TransportPsk, TransportSnapshot
+from streamline_bridge.private_file import read_private_file, write_private_file
+from streamline_bridge.source_identity import TRANSPORT_KEY_ID_PATTERN
 from streamline_bridge.tcp import AuthenticatedConnection, CleartextAuthenticator
 
 if TYPE_CHECKING:
@@ -20,119 +20,83 @@ if TYPE_CHECKING:
 
 CONTRACT_VERSION: Final = 1
 DEFAULT_PORT: Final = 39000
-KEY_ID_PATTERN_TEXT: Final = TRANSPORT_KEY_ID_PATTERN_TEXT
-KEY_ID_PATTERN = TRANSPORT_KEY_ID_PATTERN
-PSK_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-PSK_BYTES: Final = 32
 MAX_KEYS: Final = 64
 MAX_STATE_FILE_BYTES: Final = 16 * 1024
 TLS_CIPHER: Final = "TLS_AES_128_GCM_SHA256"
 TLS_IDENTITY_PREFIX: Final = f"eli1:{CONTRACT_VERSION}:"
 TLS_VERSION: Final = "TLSv1.3"
-TLS_KEY_EXCHANGE: Final = "psk_dhe_ke"
 
 
 class TransportStateError(ValueError):
-    """Invalid transport state input or stored state."""
+    """A state file the bridge must not use, or a change of its keys that it refuses."""
+
+
+class TransportState(BaseModel):
+    """The mode of the listener and the device keys, as one private file holds them."""
+
+    # An error must not show a key.
+    model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
+
+    version: Literal[1]
+    tls_enabled: bool
+    keys: dict[TransportKeyId, TransportPsk]
 
 
 class TransportStateStore:
-    """Thread-safe versioned transport state with atomic replace-on-write persistence.
-
-    One private file owns the listener mode and the bounded device-key map, so
-    a mode change and its key set survive a bridge restart together.
-    """
+    """Thread-safe transport state, whose changes reach the file before they apply."""
 
     def __init__(self, path: Path, maximum: int = MAX_KEYS) -> None:
-        if maximum < 1 or maximum > MAX_KEYS:
-            raise ValueError(f"transport key limit must be between 1 and {MAX_KEYS}")
         self._path = path
         self._maximum = maximum
-        self._lock = threading.RLock()
-        self._keys, self._tls_enabled = self._load()
+        self._lock = threading.Lock()
+        self._state = self._load()
 
     @property
     def tls_enabled(self) -> bool:
-        with self._lock:
-            return self._tls_enabled
+        return self._state.tls_enabled
 
     def set_tls_enabled(self, enabled: bool) -> None:
         with self._lock:
-            if self._tls_enabled == enabled:
-                return
-            self._write(self._keys, enabled)
-            self._tls_enabled = enabled
+            self._change(tls_enabled=enabled)
 
     def get(self, key_id: str) -> bytes | None:
-        with self._lock:
-            value = self._keys.get(key_id)
-            return bytes.fromhex(value) if value is not None else None
+        psk = self._state.keys.get(key_id)
+        return bytes.fromhex(psk) if psk is not None else None
 
     def ids(self) -> tuple[str, ...]:
-        with self._lock:
-            return tuple(sorted(self._keys))
+        return tuple(sorted(self._state.keys))
 
     def put(self, key_id: str, psk: str) -> None:
-        validate_key_id(key_id)
-        if not PSK_PATTERN.fullmatch(psk):
-            raise TransportStateError("PSK must be exactly 64 lowercase hexadecimal characters")
         with self._lock:
-            if key_id not in self._keys and len(self._keys) >= self._maximum:
+            keys = self._state.keys | {key_id: psk}
+            if len(keys) > self._maximum:
                 raise TransportStateError(f"transport key limit reached ({self._maximum})")
-            next_keys = {**self._keys, key_id: psk}
-            self._write(next_keys, self._tls_enabled)
-            self._keys = next_keys
+            self._change(keys=keys)
 
     def delete(self, key_id: str) -> None:
-        validate_key_id(key_id)
         with self._lock:
-            if key_id not in self._keys:
+            keys = dict(self._state.keys)
+            if keys.pop(key_id, None) is None:
                 raise TransportStateError("unknown transport key id")
-            next_keys = dict(self._keys)
-            del next_keys[key_id]
-            self._write(next_keys, self._tls_enabled)
-            self._keys = next_keys
+            self._change(keys=keys)
 
-    def _load(self) -> tuple[dict[str, str], bool]:
+    def _load(self) -> TransportState:
         try:
-            raw = read_private_file(self._path, MAX_STATE_FILE_BYTES)
-        except PrivateFileError as exc:
-            raise TransportStateError(f"transport state file {exc}") from exc
-        if raw is None:
-            return {}, False
-        try:
-            document = json.loads(raw)
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise TransportStateError("transport state file is not valid JSON") from exc
-        if (
-            not isinstance(document, dict)
-            or set(document) != {"version", "tls_enabled", "keys"}
-            or document["version"] != 1
-        ):
-            raise TransportStateError("unsupported transport state file contract")
-        tls_enabled = document["tls_enabled"]
-        if not isinstance(tls_enabled, bool):
-            raise TransportStateError("transport state tls_enabled must be a boolean")
-        keys = document["keys"]
-        if not isinstance(keys, dict) or len(keys) > self._maximum:
-            raise TransportStateError("transport state file exceeds its key limit")
-        validated: dict[str, str] = {}
-        for key_id, psk in keys.items():
-            if not isinstance(key_id, str) or not isinstance(psk, str):
-                raise TransportStateError("transport key entries must be strings")
-            validate_key_id(key_id)
-            if not PSK_PATTERN.fullmatch(psk):
-                raise TransportStateError("transport state file contains an invalid PSK")
-            validated[key_id] = psk
-        return validated, tls_enabled
+            body = read_private_file(self._path, MAX_STATE_FILE_BYTES)
+            if body is None:
+                return TransportState(version=1, tls_enabled=False, keys={})
+            state = TransportState.model_validate_json(body)
+        except ValueError as exc:
+            raise TransportStateError(f"cannot use the transport state file {self._path}: {exc}") from exc
+        if len(state.keys) > self._maximum:
+            raise TransportStateError(f"the transport state file {self._path} has more than {self._maximum} keys")
+        return state
 
-    def _write(self, keys: dict[str, str], tls_enabled: bool) -> None:
-        body = json.dumps(
-            {"version": 1, "tls_enabled": tls_enabled, "keys": keys}, separators=(",", ":"), sort_keys=True
-        ).encode()
-        if len(body) > MAX_STATE_FILE_BYTES:
-            raise TransportStateError("transport state file exceeds its size limit")
-        write_private_file(self._path, body)
+    def _change(self, **changes: Any) -> None:
+        """Replace the state as a whole, so that a reader needs no lock."""
+        state = TransportState.model_validate(self._state.model_dump() | changes)
+        write_private_file(self._path, state.model_dump_json().encode())
+        self._state = state
 
 
 class TlsPskAuthenticator:
@@ -161,7 +125,7 @@ class TlsPskAuthenticator:
             stream = self._context.wrap_socket(conn, server_side=True)
             key_id: str | None = self._local.key_id
             cipher = stream.cipher()
-            if key_id is None or stream.version() != "TLSv1.3" or cipher is None or cipher[0] != TLS_CIPHER:
+            if key_id is None or stream.version() != TLS_VERSION or cipher is None or cipher[0] != TLS_CIPHER:
                 stream.close()
                 raise ValueError("producer did not negotiate the required TLS profile")
         except OSError, ssl.SSLError, ValueError:
@@ -252,9 +216,4 @@ def parse_identity(identity: str | None) -> str | None:
     if identity is None or not identity.startswith(TLS_IDENTITY_PREFIX):
         return None
     key_id = identity.removeprefix(TLS_IDENTITY_PREFIX)
-    return key_id if KEY_ID_PATTERN.fullmatch(key_id) else None
-
-
-def validate_key_id(key_id: str) -> None:
-    if not KEY_ID_PATTERN.fullmatch(key_id):
-        raise TransportStateError("invalid transport key id")
+    return key_id if TRANSPORT_KEY_ID_PATTERN.fullmatch(key_id) else None

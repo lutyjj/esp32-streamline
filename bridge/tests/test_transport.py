@@ -8,23 +8,24 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from typing import get_args
 from unittest.mock import patch
 
 from bridge_app import make_test_app
 from fastapi.testclient import TestClient
 
+from streamline_bridge import transport
+from streamline_bridge.api_models import TransportKeyRequest, TransportMode
 from streamline_bridge.pipeline import AudioPipeline
+from streamline_bridge.private_file import write_private_file
+from streamline_bridge.source_identity import TRANSPORT_KEY_ID_PATTERN_TEXT
 from streamline_bridge.sources import SourceRegistry
 from streamline_bridge.tcp import AuthenticatedConnection, CleartextAuthenticator
 from streamline_bridge.transport import (
     CONTRACT_VERSION,
     DEFAULT_PORT,
-    KEY_ID_PATTERN_TEXT,
-    MAX_KEYS,
-    PSK_BYTES,
     TLS_CIPHER,
     TLS_IDENTITY_PREFIX,
-    TLS_KEY_EXCHANGE,
     TLS_VERSION,
     TlsPskAuthenticator,
     TransportControl,
@@ -153,28 +154,40 @@ class TransportStateStoreTests(unittest.TestCase):
                 store.put("eli1-ffeeddccbbaa99887766554433221100", "cd" * 32)
             with self.assertRaises(TransportStateError):
                 store.delete("eli1-ffeeddccbbaa99887766554433221100")
-            with self.assertRaises(TransportStateError):
-                store.put(self.key_id, "not-a-key")
+            for key_id, psk in ((self.key_id, "not-a-key"), ("not-an-id", self.psk)):
+                with self.assertRaises(ValueError) as refused:
+                    store.put(key_id, psk)
+                self.assertNotIn(psk, str(refused.exception))
 
             self.assertEqual(path.read_bytes(), before)
 
-    def test_invalid_version_and_symlink_are_rejected(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            invalid = root / "invalid.json"
-            invalid.write_text('{"version":2,"keys":{}}', encoding="utf-8")
-            with self.assertRaises(TransportStateError):
-                TransportStateStore(invalid)
+    def test_a_file_that_is_not_the_state_of_this_bridge_is_refused_without_showing_a_key(self) -> None:
+        state = {"version": 1, "tls_enabled": True, "keys": {self.key_id: self.psk}}
+        invalid = {
+            "JSON": "{",
+            "version": json.dumps(state | {"version": 2}),
+            "mode": json.dumps(state | {"tls_enabled": "yes"}),
+            "key": json.dumps(state | {"keys": {self.key_id: self.psk[:-1]}}),
+            "key id": json.dumps(state | {"keys": {"eli1-short": self.psk}}),
+            "extra field": json.dumps(state | {"mode": "tls-psk"}),
+            "missing field": json.dumps({"version": 1, "keys": {}}),
+            "number of keys": json.dumps(state | {"keys": {f"eli1-{index:032x}": self.psk for index in range(3)}}),
+        }
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "transport.json"
+        for what, body in invalid.items():
+            with self.subTest(what):
+                write_private_file(path, body.encode())
+                with self.assertRaises(TransportStateError) as refused:
+                    TransportStateStore(path, maximum=2)
+                self.assertNotIn(self.psk[:-1], str(refused.exception))
 
-            non_boolean_mode = root / "non-boolean.json"
-            non_boolean_mode.write_text('{"version":1,"tls_enabled":"yes","keys":{}}', encoding="utf-8")
-            with self.assertRaises(TransportStateError):
-                TransportStateStore(non_boolean_mode)
+    def test_a_link_to_a_state_file_is_refused(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        TransportStateStore(root / "transport.json").put(self.key_id, self.psk)
+        (root / "link.json").symlink_to(root / "transport.json")
 
-            link = root / "link.json"
-            link.symlink_to(invalid)
-            with self.assertRaises(OSError):
-                TransportStateStore(link)
+        with self.assertRaises(OSError):
+            TransportStateStore(root / "link.json")
 
     def test_existing_state_requires_private_permissions_before_parsing(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -200,7 +213,7 @@ class TransportStateStoreTests(unittest.TestCase):
             ):
                 TransportStateStore(path)
 
-    def test_listener_mode_persists_with_the_keys_and_partial_shapes_are_rejected(self) -> None:
+    def test_the_mode_persists_with_the_keys(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "transport.json"
             store = TransportStateStore(path)
@@ -211,11 +224,6 @@ class TransportStateStoreTests(unittest.TestCase):
             reopened = TransportStateStore(path)
             self.assertTrue(reopened.tls_enabled)
             self.assertEqual(reopened.get(self.key_id), bytes.fromhex(self.psk))
-
-            keys_only = Path(temporary) / "keys-only.json"
-            keys_only.write_text(json.dumps({"version": 1, "keys": {self.key_id: self.psk}}), encoding="utf-8")
-            with self.assertRaises(TransportStateError):
-                TransportStateStore(keys_only)
 
 
 class TransportControlTests(unittest.TestCase):
@@ -278,7 +286,7 @@ class TransportControlTests(unittest.TestCase):
             control.bind_producer_disconnect(drops.append)
 
             with (
-                patch.object(TransportStateStore, "_write", side_effect=OSError("disk full")),
+                patch.object(transport, "write_private_file", side_effect=OSError("disk full")),
                 self.assertRaises(OSError),
             ):
                 control.put_key(key_id, "cd" * 32)
@@ -286,7 +294,7 @@ class TransportControlTests(unittest.TestCase):
             self.assertEqual(store.get(key_id), bytes.fromhex("ab" * 32))
 
             with (
-                patch.object(TransportStateStore, "_write", side_effect=OSError("disk full")),
+                patch.object(transport, "write_private_file", side_effect=OSError("disk full")),
                 self.assertRaises(OSError),
             ):
                 control.delete_key(key_id)
@@ -303,15 +311,13 @@ class TransportAuthenticationTests(unittest.TestCase):
         contract = json.loads((Path(__file__).parents[2] / "docs/pcm-transport.json").read_text(encoding="utf-8"))
 
         self.assertEqual(contract["contract_version"], CONTRACT_VERSION)
-        self.assertEqual(contract["modes"], ["cleartext", "tls-psk"])
+        self.assertEqual(contract["modes"], list(get_args(TransportMode)))
         self.assertEqual(contract["port"], DEFAULT_PORT)
         self.assertEqual(contract["identity_prefix"], TLS_IDENTITY_PREFIX)
-        self.assertEqual(contract["key_id_pattern"], KEY_ID_PATTERN_TEXT)
-        self.assertEqual(contract["psk_bytes"], PSK_BYTES)
+        self.assertEqual(contract["key_id_pattern"], TRANSPORT_KEY_ID_PATTERN_TEXT)
+        self.assertEqual(TransportKeyRequest(psk="00" * contract["psk_bytes"]).psk, "00" * contract["psk_bytes"])
         self.assertEqual(contract["tls_version"], TLS_VERSION)
         self.assertEqual(contract["tls_cipher"], TLS_CIPHER)
-        self.assertEqual(contract["tls_key_exchange"], TLS_KEY_EXCHANGE)
-        self.assertEqual(MAX_KEYS, 64)
 
     def test_identity_contract_rejects_unknown_versions_and_shapes(self) -> None:
         self.assertEqual(parse_identity(f"eli1:1:{self.key_id}"), self.key_id)

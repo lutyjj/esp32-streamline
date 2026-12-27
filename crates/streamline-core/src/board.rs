@@ -4,9 +4,8 @@
 //! against, and uses to initialize audio. Built-in descriptors and custom
 //! BYOD descriptors use the same JSON shape and validation rules.
 
-use std::fmt;
-
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 use crate::{button::ButtonAction, led::LedRole};
 
@@ -189,39 +188,22 @@ pub enum BoardError {
     DuplicateButtonId,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Error, PartialEq)]
 pub enum BoardLoadError {
+    #[error("invalid board descriptor JSON: {0}")]
     Json(String),
-    Invalid {
-        id: String,
-        error: BoardError,
-    },
+    #[error("invalid board descriptor '{id}': {error:?}")]
+    Invalid { id: String, error: BoardError },
+    #[error("board descriptor '{id}' exceeds its codec capabilities: {error:?}")]
     UnsupportedCodec {
         id: String,
         error: crate::codec::CodecError,
     },
+    #[error("duplicate board descriptor id '{0}'")]
     DuplicateId(String),
+    #[error("default board descriptor '{0}' is missing")]
     MissingDefault(String),
 }
-
-impl fmt::Display for BoardLoadError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Json(error) => write!(f, "invalid board descriptor JSON: {error}"),
-            Self::Invalid { id, error } => write!(f, "invalid board descriptor '{id}': {error:?}"),
-            Self::UnsupportedCodec { id, error } => {
-                write!(
-                    f,
-                    "board descriptor '{id}' exceeds its codec capabilities: {error:?}"
-                )
-            }
-            Self::DuplicateId(id) => write!(f, "duplicate board descriptor id '{id}'"),
-            Self::MissingDefault(id) => write!(f, "default board descriptor '{id}' is missing"),
-        }
-    }
-}
-
-impl std::error::Error for BoardLoadError {}
 
 impl Board {
     pub fn validate(&self) -> Result<(), BoardError> {

@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use thiserror::Error;
 
 use crate::{
     board::{self, Board, BoardLoadError, BoardSelection},
@@ -98,27 +99,15 @@ pub trait GenerationStorage {
     fn remove(&self, key: &str) -> Result<(), Self::Error>;
 }
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, Error, PartialEq)]
 pub enum StateError<E> {
+    #[error("configuration storage failed: {0}")]
     Storage(E),
+    #[error("invalid configuration snapshot")]
     InvalidRecord,
+    #[error("complete configuration exceeds the {MAX_STATE_BYTES}-byte storage budget")]
     OversizedState,
 }
-
-impl<E: std::fmt::Display> std::fmt::Display for StateError<E> {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Storage(error) => write!(formatter, "configuration storage failed: {error}"),
-            Self::InvalidRecord => formatter.write_str("invalid configuration snapshot"),
-            Self::OversizedState => write!(
-                formatter,
-                "complete configuration exceeds the {MAX_STATE_BYTES}-byte storage budget"
-            ),
-        }
-    }
-}
-
-impl<E: std::fmt::Debug + std::fmt::Display> std::error::Error for StateError<E> {}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 enum Slot {

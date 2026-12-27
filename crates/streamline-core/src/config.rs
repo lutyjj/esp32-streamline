@@ -5,6 +5,7 @@
 use std::{collections::BTreeMap, time::Duration};
 
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 use crate::{
     board::{Board, Button, Led},
@@ -157,72 +158,41 @@ impl NetworkSettings<'_> {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Each message is what a person reads beside the refused field.
+#[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
 pub enum ConfigError {
+    #[error("A network name is required.")]
     MissingSsid,
+    #[error("A network name is at most {MAX_SSID_BYTES} bytes, without NUL.")]
     MalformedSsid,
+    #[error("A Wi-Fi password is 8 to 63 bytes, or the 64-digit hexadecimal key, without NUL.")]
     MalformedWifiPassword,
-    /// A protected network needs a password and none is stored to keep.
+    #[error("A protected network needs its password; the device stores none.")]
     MissingWifiPassword,
-    /// An open network takes no password.
+    #[error("An open network has no password.")]
     PasswordForOpenNetwork,
+    #[error("A bridge host is a name or address, without a scheme, port, path, or spaces.")]
     MalformedTargetHost,
+    #[error("A port is a number from {MIN_PORT} to 65535.")]
     InvalidTargetPort,
+    #[error("This board has no such input line.")]
     InvalidInputLine,
+    #[error("The input gain is above this board's maximum.")]
     InvalidInputGain,
+    #[error("The attenuation is above this board's maximum.")]
     InvalidAdcAttenuation,
+    #[error("This board has no local output.")]
     UnsupportedAnalogPassthrough,
+    #[error("This board has no such LED.")]
     UnknownLed,
+    #[error("This board has no such button.")]
     UnknownButton,
+    #[error("An admin key is {ADMIN_KEY_HEX_CHARS} lowercase hexadecimal digits.")]
     MalformedAdminKey,
+    #[error("A device name is at most {MAX_DEVICE_NAME_CHARS} characters.")]
     DeviceNameTooLong,
-    InvalidTransport(TransportError),
-}
-
-/// The reason a person reads beside the refused field.
-impl std::fmt::Display for ConfigError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::MissingSsid => formatter.write_str("A network name is required."),
-            Self::MalformedSsid => write!(
-                formatter,
-                "A network name is at most {MAX_SSID_BYTES} bytes, without NUL."
-            ),
-            Self::MalformedWifiPassword => formatter.write_str(
-                "A Wi-Fi password is 8 to 63 bytes, or the 64-digit hexadecimal key, without NUL.",
-            ),
-            Self::MissingWifiPassword => formatter
-                .write_str("A protected network needs its password; the device stores none."),
-            Self::PasswordForOpenNetwork => formatter.write_str("An open network has no password."),
-            Self::MalformedTargetHost => formatter.write_str(
-                "A bridge host is a name or address, without a scheme, port, path, or spaces.",
-            ),
-            Self::InvalidTargetPort => {
-                write!(formatter, "A port is a number from {MIN_PORT} to 65535.")
-            }
-            Self::InvalidInputLine => formatter.write_str("This board has no such input line."),
-            Self::InvalidInputGain => {
-                formatter.write_str("The input gain is above this board's maximum.")
-            }
-            Self::InvalidAdcAttenuation => {
-                formatter.write_str("The attenuation is above this board's maximum.")
-            }
-            Self::UnsupportedAnalogPassthrough => {
-                formatter.write_str("This board has no local output.")
-            }
-            Self::UnknownLed => formatter.write_str("This board has no such LED."),
-            Self::UnknownButton => formatter.write_str("This board has no such button."),
-            Self::MalformedAdminKey => write!(
-                formatter,
-                "An admin key is {ADMIN_KEY_HEX_CHARS} lowercase hexadecimal digits."
-            ),
-            Self::DeviceNameTooLong => write!(
-                formatter,
-                "A device name is at most {MAX_DEVICE_NAME_CHARS} characters."
-            ),
-            Self::InvalidTransport(error) => write!(formatter, "{error}"),
-        }
-    }
+    #[error(transparent)]
+    InvalidTransport(#[from] TransportError),
 }
 
 /// The application-owned configuration loaded from persistent storage.
@@ -320,9 +290,7 @@ impl RuntimeConfig {
         if self.device_name.chars().count() > MAX_DEVICE_NAME_CHARS {
             return Err(ConfigError::DeviceNameTooLong);
         }
-        self.transport
-            .validate()
-            .map_err(ConfigError::InvalidTransport)?;
+        self.transport.validate()?;
         self.audio.validate(board)?;
         if self.analog_passthrough_enabled && board.analog_passthrough.is_none() {
             return Err(ConfigError::UnsupportedAnalogPassthrough);

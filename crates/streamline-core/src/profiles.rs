@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 use crate::{
     board::Board,
@@ -141,46 +142,30 @@ impl AudioProfile {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
 pub enum AudioProfileError {
+    #[error(
+        "These profiles use a format this firmware does not read; it reads schema_version {AUDIO_PROFILE_SCHEMA_VERSION}."
+    )]
     UnsupportedSchema,
+    #[error("These profiles are for another board.")]
     WrongBoard,
+    #[error("A device keeps at most {MAX_AUDIO_PROFILES} profiles.")]
     TooManyProfiles,
+    #[error("Two profiles share an id.")]
     DuplicateId,
+    #[error(
+        "A profile id is 1 to {MAX_AUDIO_PROFILE_ID_CHARS} lowercase letters, digits, and hyphens, and starts with a letter or digit."
+    )]
     InvalidId,
+    #[error(
+        "A profile name is 1 to {MAX_AUDIO_PROFILE_NAME_CHARS} characters, without spaces at either end."
+    )]
     InvalidName,
+    #[error("A profile does not fit this board. {0}")]
     InvalidAudio(ConfigError),
+    #[error("No profile has that id.")]
     UnknownActiveProfile,
-}
-
-/// The reason a person reads beside the refused catalog or profile.
-impl std::fmt::Display for AudioProfileError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::UnsupportedSchema => write!(
-                formatter,
-                "These profiles use a format this firmware does not read; it reads schema_version {AUDIO_PROFILE_SCHEMA_VERSION}."
-            ),
-            Self::WrongBoard => formatter.write_str("These profiles are for another board."),
-            Self::TooManyProfiles => write!(
-                formatter,
-                "A device keeps at most {MAX_AUDIO_PROFILES} profiles."
-            ),
-            Self::DuplicateId => formatter.write_str("Two profiles share an id."),
-            Self::InvalidId => write!(
-                formatter,
-                "A profile id is 1 to {MAX_AUDIO_PROFILE_ID_CHARS} lowercase letters, digits, and hyphens, and starts with a letter or digit."
-            ),
-            Self::InvalidName => write!(
-                formatter,
-                "A profile name is 1 to {MAX_AUDIO_PROFILE_NAME_CHARS} characters, without spaces at either end."
-            ),
-            Self::InvalidAudio(error) => {
-                write!(formatter, "A profile does not fit this board. {error}")
-            }
-            Self::UnknownActiveProfile => formatter.write_str("No profile has that id."),
-        }
-    }
 }
 
 #[cfg(test)]

@@ -4,6 +4,7 @@ use core::fmt;
 
 use rand::{RngExt, rand_core::UnwrapErr, rngs::SysRng};
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 pub const CONTRACT_VERSION: u8 = 1;
 pub const DEFAULT_PORT: u16 = 39_000;
@@ -270,55 +271,33 @@ pub fn verify_pending(
         .map_err(|_| VerifyPendingError::NoPendingKey)
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Error, PartialEq)]
 pub enum VerifyPendingError {
+    #[error("configure a bridge target before verifying a key")]
     MissingTarget,
+    #[error("no pending PCM transport key exists")]
     NoPendingKey,
+    #[error("verification failed: {0}")]
     Rejected(String),
 }
 
-impl fmt::Display for VerifyPendingError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::MissingTarget => {
-                formatter.write_str("configure a bridge target before verifying a key")
-            }
-            Self::NoPendingKey => formatter.write_str("no pending PCM transport key exists"),
-            Self::Rejected(reason) => {
-                write!(formatter, "verification failed: {reason}")
-            }
-        }
-    }
-}
-
-impl std::error::Error for VerifyPendingError {}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
 pub enum TransportError {
+    #[error("unsupported PCM transport contract version")]
     UnsupportedVersion,
+    #[error("invalid PCM transport key state")]
     InvalidKeyState,
+    #[error("invalid PCM transport key id")]
     InvalidKeyId,
+    #[error("a pending PCM transport key already exists")]
     PendingKeyExists,
+    #[error("no pending PCM transport key exists")]
     NoPendingKey,
+    #[error("pending PCM transport key has not been verified")]
     PendingKeyUnverified,
+    #[error("no active PCM transport key exists")]
     NoActiveKey,
 }
-
-impl fmt::Display for TransportError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::UnsupportedVersion => "unsupported PCM transport contract version",
-            Self::InvalidKeyState => "invalid PCM transport key state",
-            Self::InvalidKeyId => "invalid PCM transport key id",
-            Self::PendingKeyExists => "a pending PCM transport key already exists",
-            Self::NoPendingKey => "no pending PCM transport key exists",
-            Self::PendingKeyUnverified => "pending PCM transport key has not been verified",
-            Self::NoActiveKey => "no active PCM transport key exists",
-        })
-    }
-}
-
-impl std::error::Error for TransportError {}
 
 fn valid_key_id(value: &str) -> bool {
     value.len() == KEY_ID_PREFIX.len() + KEY_ID_RANDOM_BYTES * 2

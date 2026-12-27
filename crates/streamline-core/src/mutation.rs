@@ -7,7 +7,7 @@
 //! the distinction so an adapter maps each to the status a client can act on,
 //! and so the mapping from the core lifecycle errors is host-testable.
 
-use core::fmt;
+use thiserror::Error;
 
 use crate::{
     board::BoardUpdateError,
@@ -55,7 +55,8 @@ pub mod field {
     ];
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Error, PartialEq)]
+#[error("{}", self.message())]
 pub enum MutationError {
     /// Well-formed request, unacceptable values (HTTP 400).
     InvalidInput(String),
@@ -104,14 +105,6 @@ impl MutationError {
         }
     }
 }
-
-impl fmt::Display for MutationError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.message())
-    }
-}
-
-impl std::error::Error for MutationError {}
 
 impl From<TransportError> for MutationError {
     fn from(error: TransportError) -> Self {

@@ -1,6 +1,6 @@
 //! Board selection update policy.
 
-use std::fmt;
+use thiserror::Error;
 
 use super::{Board, BoardLoadError, MAX_DESCRIPTOR_BYTES, find, parse_descriptor};
 
@@ -22,46 +22,20 @@ impl BoardUpdate {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Error)]
 pub enum BoardUpdateError {
+    #[error("send either board_id or descriptor, not both")]
     ConflictingSelection,
+    #[error("unknown board descriptor '{0}'")]
     UnknownBoard(String),
+    #[error("board descriptor is too large: {actual} bytes, max {max}")]
     DescriptorTooLarge { actual: usize, max: usize },
+    #[error("invalid board descriptor: {0}")]
     InvalidDescriptor(BoardLoadError),
+    #[error("board descriptor id '{0}' is a built-in; choose a different id for a custom board")]
     BuiltInId(String),
+    #[error("board_id or descriptor is required")]
     MissingSelection,
-}
-
-impl fmt::Display for BoardUpdateError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::ConflictingSelection => {
-                write!(f, "send either board_id or descriptor, not both")
-            }
-            Self::UnknownBoard(id) => write!(f, "unknown board descriptor '{id}'"),
-            Self::DescriptorTooLarge { actual, max } => {
-                write!(
-                    f,
-                    "board descriptor is too large: {actual} bytes, max {max}"
-                )
-            }
-            Self::InvalidDescriptor(error) => write!(f, "invalid board descriptor: {error}"),
-            Self::BuiltInId(id) => write!(
-                f,
-                "board descriptor id '{id}' is a built-in; choose a different id for a custom board"
-            ),
-            Self::MissingSelection => write!(f, "board_id or descriptor is required"),
-        }
-    }
-}
-
-impl std::error::Error for BoardUpdateError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::InvalidDescriptor(error) => Some(error),
-            _ => None,
-        }
-    }
 }
 
 pub fn resolve_update(

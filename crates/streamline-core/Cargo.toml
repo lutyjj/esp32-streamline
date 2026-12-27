@@ -32,6 +32,7 @@ serde_json.workspace = true
 serde_plain.workspace = true
 sha2 = { version = "0.11", default-features = false }
 subtle = { version = "2.6", default-features = false }
+thiserror = "2"
 utoipa = { version = "6", optional = true }
 
 [dev-dependencies]

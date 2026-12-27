@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use thiserror::Error;
+
 use crate::config::AudioSettings;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -25,22 +27,13 @@ pub struct AnalogPassthroughState {
     pub fault: Option<String>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Error, PartialEq)]
 pub enum AnalogPassthroughError {
+    #[error("local analog output is not supported by this board")]
     Unsupported,
+    #[error("local analog output control failed: {0}")]
     Control(String),
 }
-
-impl fmt::Display for AnalogPassthroughError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unsupported => write!(f, "local analog output is not supported by this board"),
-            Self::Control(error) => write!(f, "local analog output control failed: {error}"),
-        }
-    }
-}
-
-impl std::error::Error for AnalogPassthroughError {}
 
 impl AnalogPassthroughState {
     /// Reconcile persisted intent with the live codec. A failed enable always

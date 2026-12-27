@@ -2,11 +2,11 @@ name: Release
 
 # Publishes the draft release the Release Please workflow created at the tag.
 # Order is what makes an interrupted run safe to redispatch at the same tag:
-# verify the tagged tree, push and attest write-once versioned images, attach
+# verify the tagged tree, push and attest the versioned images, attach
 # byte-reproducible firmware to the draft, publish the release as the commit
 # point, and only then move the mutable `latest` aliases and the WebFlasher.
-# Reruns converge — identical bytes re-upload cleanly, existing
-# versioned images are kept, and a published release is left untouched.
+# A rerun pushes the same images. It signs the firmware again, so it replaces the
+# files of a draft, and it leaves a published release untouched.
 on:
   workflow_call:
     inputs:
@@ -135,8 +135,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Versioned tags are write-once: a rerun keeps an image that is already published.
-      # No signature policy applies to an image that this job built.
+      # The same commit makes the same image, so a rerun changes nothing. No signature
+      # policy applies to an image that this job built.
       - name: Build and push the images
         id: push
         shell: bash
@@ -144,10 +144,6 @@ jobs:
           push() {
             image="$(nix eval --raw ".#$1.imageName"):$IMAGE_TAG"
             echo "$1=$image" >> "$GITHUB_OUTPUT"
-            if docker manifest inspect "$image" > /dev/null 2>&1; then
-              echo "$image is already published; keeping it"
-              return
-            fi
             nix build ".#$1"
             ./result | nix run --inputs-from . nixpkgs#skopeo -- --insecure-policy \
               copy docker-archive:/dev/stdin "docker://$image"

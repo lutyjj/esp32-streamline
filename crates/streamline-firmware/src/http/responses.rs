@@ -1,6 +1,7 @@
 //! HTTP response encoding and reboot handoff.
 
 use anyhow::Result;
+use embedded_io_adapters::std::ToStd;
 use embedded_svc::io::Write;
 use serde::Serialize;
 use streamline_core::{api, buffered_writer::BufferedWriter, mutation::MutationError};
@@ -106,7 +107,7 @@ where
     C::Error: std::error::Error + Send + Sync + 'static,
 {
     let mut writer =
-        BufferedWriter::<_, BODY_BUFFER_BYTES>::new(StdWriter(request.into_response(
+        BufferedWriter::<_, BODY_BUFFER_BYTES>::new(ToStd::new(request.into_response(
             401,
             None,
             &[
@@ -172,30 +173,12 @@ where
 // Inline storage keeps response buffering available under heap pressure.
 const BODY_BUFFER_BYTES: usize = 1_024;
 
-/// Adapt the connection's writer to `std::io::Write` so `serde_json` and
-/// other std writers can stream a body straight into the response.
-pub(super) struct StdWriter<W>(W);
-
-impl<W: embedded_svc::io::Write> std::io::Write for StdWriter<W> {
-    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-        self.0
-            .write(buffer)
-            .map_err(|error| std::io::Error::other(format!("{error:?}")))
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.0
-            .flush()
-            .map_err(|error| std::io::Error::other(format!("{error:?}")))
-    }
-}
-
 /// Open a streaming response body with the standard headers.
 pub(super) fn body_writer<C>(
     request: embedded_svc::http::server::Request<C>,
     code: u16,
     content_type: &str,
-) -> Result<BufferedWriter<StdWriter<embedded_svc::http::server::Response<C>>, BODY_BUFFER_BYTES>>
+) -> Result<BufferedWriter<ToStd<embedded_svc::http::server::Response<C>>, BODY_BUFFER_BYTES>>
 where
     C: embedded_svc::http::server::Connection,
     C::Error: std::error::Error + Send + Sync + 'static,
@@ -208,7 +191,7 @@ where
             ("Cache-Control", "no-store"),
         ],
     )?;
-    Ok(BufferedWriter::new(StdWriter(response)))
+    Ok(BufferedWriter::new(ToStd::new(response)))
 }
 
 pub(super) fn json_response<C, T>(

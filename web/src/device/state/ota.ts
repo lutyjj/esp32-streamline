@@ -49,11 +49,11 @@ export function prettyPhase(phase: string): string {
 }
 
 /**
- * Start an install: the latest release, or a custom image pinned by its
- * digest. Resolves false when the owner declines to unlock.
+ * Start an install: the latest release, or the custom image at `url`. Resolves
+ * false when the owner declines to unlock.
  */
-export async function install(custom?: { url: string; sha256: string }): Promise<boolean> {
-  return (await withAccess(() => otaUpdate(custom ?? {}))) !== null;
+export async function install(url?: string): Promise<boolean> {
+  return (await withAccess(() => otaUpdate({ url }))) !== null;
 }
 
 /** Ask the device whether a newer release exists; the status poll follows the check. */
@@ -78,13 +78,6 @@ export function imageUrlProblem(value: string): string | null {
   return v.is(installRule.entries.url, value.trim())
     ? null
     : 'Give an http:// or https:// address without a user name or a # part.';
-}
-
-/** Why the contract refuses `value` as a custom image's digest, or null. */
-export function imageDigestProblem(value: string): string | null {
-  return v.is(installRule.entries.sha256, value.trim())
-    ? null
-    : 'A SHA-256 digest is 64 hexadecimal digits.';
 }
 
 /** How the last install ended, in words; null when none has written a slot. */

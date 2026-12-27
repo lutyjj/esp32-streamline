@@ -111,7 +111,7 @@ def boot_device(
         directory.mkdir()
         if flash is None:
             flash = directory / "flash.bin"
-            [image] = test_images.glob("qemu/*-full.bin")
+            image = test_images / "qemu/streamline-full.bin"
             shutil.copyfile(image, flash)
             with flash.open("ab") as rest:
                 rest.write(b"\xff" * (_FLASH_SIZE - rest.tell()))

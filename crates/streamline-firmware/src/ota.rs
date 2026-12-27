@@ -1,17 +1,22 @@
 //! Over-the-air firmware updates from GitHub releases.
 //!
-//! The device discovers and pulls updates itself through GitHub's
-//! `releases/latest/download/` redirect: it fetches the small `SHA256SUMS`,
-//! selects the published application image (see [`streamline_core::update`]), streams it
-//! over TLS straight into the inactive OTA slot while hashing, and only flips
-//! the boot pointer once the digest matches. A freshly booted slot stays in
-//! pending-verify until [`mark_current_valid`] confirms it, so a bad image
-//! rolls back instead of bricking the device.
+//! The device finds and pulls updates itself: the image of the newest release
+//! is always at one address, and its header states its version. An installed
+//! image boots in pending-verify until [`mark_current_valid`] confirms it, so a
+//! bad image rolls back instead of bricking the device.
 
-use std::sync::{Arc, Mutex};
+use std::{
+    ffi::CStr,
+    io::{BufRead, BufReader},
+    sync::{Arc, Mutex},
+};
 
 use anyhow::{anyhow, bail, Context, Result};
-use esp_idf_svc::{hal::task::thread::ThreadSpawnConfiguration, ota::EspOta, sys};
+use esp_idf_svc::{
+    hal::task::thread::ThreadSpawnConfiguration,
+    ota::{EspFirmwareInfoLoad, EspOta},
+    sys,
+};
 use streamline_core::{
     mutation::MutationError,
     stream::{pause_transport, StreamStatus},
@@ -19,27 +24,23 @@ use streamline_core::{
         self,
         outcome::{InstallRecord, InstallResult},
         progress::{OtaProgress, Phase},
-        CustomImage, ImageSink, ImageSource, InstallProgress,
     },
 };
 
-use crate::{
-    download::{HttpGet, TlsRxBuffer},
-    nvs::ConfigStore,
-    task, time,
-};
+use crate::{download::Download, nvs::ConfigStore, task, time};
 
-/// GitHub repository that publishes releases. The `latest/download/` path always
-/// resolves to the newest release's assets, so no API token or version lookup is
-/// needed.
-const REPO: &str = "lutyjj/esp32-streamline";
-/// TLS plus the HTTP client and SHA-256 hashing need a roomier stack than the
-/// default worker. Sized to keep about 3 KB free through an HTTPS download and
-/// signature check; the worker logs its low-water mark.
-const INSTALL_STACK_BYTES: usize = 12_288;
-const CHECK_STACK_BYTES: usize = 8_192;
-/// Guard against a malformed or hostile checksum listing exhausting the heap.
-const MAX_SUMS_BYTES: usize = 8_192;
+/// The image of the newest release. GitHub redirects the address to it. An
+/// emulated device asks the server of the firmware tests.
+const LATEST_IMAGE: &str = if cfg!(feature = "qemu") {
+    "http://10.0.2.2:8463/streamline-ota.bin"
+} else {
+    "https://github.com/lutyjj/esp32-streamline/releases/latest/download/streamline-ota.bin"
+};
+/// One flash sector, the unit that a slot is erased and written in.
+const SECTOR_BYTES: usize = 4_096;
+/// Keeps about 3 KB free through a download over HTTPS and the signature check.
+/// The worker logs its low-water mark.
+const STACK_BYTES: usize = 8_192;
 
 /// Whether this firmware enforces vendor RSA-3072 signatures on over-the-air
 /// images (`CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT`). `esp_ota` verifies
@@ -162,9 +163,9 @@ pub enum Source {
     /// The newest published GitHub release; refused unless strictly newer than
     /// the running firmware.
     LatestRelease,
-    /// An exact URL pinned by its digest; installs regardless of version, so a
-    /// development build can replace any release. See [`CustomImage`].
-    Custom(CustomImage),
+    /// The image at this address, whatever its version, so a development build
+    /// can replace any release. The address can hold a credential: never show it.
+    Custom(String),
 }
 
 /// Whether a worker should stop after checking or go on to install.
@@ -211,10 +212,7 @@ fn spawn(
         let pending = task::prepare(
             ThreadSpawnConfiguration {
                 name: Some(c"ota-update"),
-                stack_size: match action {
-                    Action::Check => CHECK_STACK_BYTES,
-                    Action::Install(_) => INSTALL_STACK_BYTES,
-                },
+                stack_size: STACK_BYTES,
                 ..Default::default()
             },
             move || {
@@ -273,81 +271,124 @@ fn run_paused(
     action: Action,
     store: Option<&Mutex<ConfigStore>>,
 ) -> Result<Phase, String> {
-    if let Action::Install(Source::Custom(image)) = &action {
-        // A custom image is digest-pinned and version-agnostic, so no release
-        // check. Clock sync exists only for TLS certificate validation; a
-        // plain-HTTP image skips it so an offline dev bench can still install.
-        if image.needs_tls() {
-            sync_clock(progress)?;
-        }
-        return install_and_reboot(
-            &image.url,
-            &image.sha256,
-            image.display_name(),
-            progress,
-            store,
-        );
+    let custom = match &action {
+        Action::Install(Source::Custom(url)) => Some(url.as_str()),
+        _ => None,
+    };
+    // The clock is for TLS certificates. An offline bench can still install over
+    // plain HTTP.
+    if custom.unwrap_or(LATEST_IMAGE).starts_with("https://") {
+        progress.set_message("synchronizing clock");
+        time::wait_for_sync().map_err(|error| format!("time synchronization failed: {error:#}"))?;
+    }
+    if let Some(url) = custom {
+        return install_and_reboot("custom image", || Image::open(url), progress, store);
     }
 
     let current = env!("CARGO_PKG_VERSION");
-    sync_clock(progress)?;
     progress.set_message("checking latest release");
-    let release = update::check_release(
-        || fetch_checksums().map_err(|error| format!("{error:#}")),
-        || {
+    let image = Image::open(LATEST_IMAGE)
+        .or_else(|error| {
+            log::warn!("release check failed: {error:#}");
             progress.set_message("retrying release check; audio paused");
             esp_idf_svc::hal::delay::FreeRtos::delay_ms(1_000);
-        },
-    )
-    .map_err(|error| format!("update check failed: {error:#}"))?;
-    progress.set_latest(&release.version);
+            Image::open(LATEST_IMAGE)
+        })
+        .map_err(|error| format!("update check failed: {error:#}"))?;
+    let version = image.version.clone();
+    progress.set_latest(&version);
 
-    if !update::is_newer(current, &release.version) {
+    if !update::is_newer(current, &version) {
         progress.set_message(&format!("already on the latest release ({current})"));
         return Ok(Phase::UpToDate);
     }
 
     if let Action::Check = action {
-        progress.set_message(&format!("update {} available", release.version));
+        progress.set_message(&format!("update {version} available"));
         return Ok(Phase::UpdateAvailable);
     }
 
-    install_and_reboot(
-        &download_url(&release.filename),
-        &release.sha256,
-        &release.version,
-        progress,
-        store,
-    )
+    install_and_reboot(&version, || Ok(image), progress, store)
 }
 
-fn sync_clock(progress: &OtaProgress) -> Result<(), String> {
-    progress.set_message("synchronizing clock");
-    time::wait_for_sync().map_err(|error| format!("time synchronization failed: {error:#}"))
+/// A firmware image whose download has reached the end of its header.
+struct Image {
+    version: String,
+    /// Every byte of the image: reading the header does not consume it.
+    bytes: BufReader<Download>,
 }
 
-/// Download, verify, and boot into the image at `url`; `what` is a non-sensitive
-/// name for progress messages and persisted notes ("0.3.3", "custom image").
+impl Image {
+    fn open(url: &str) -> Result<Self> {
+        let mut bytes = BufReader::with_capacity(SECTOR_BYTES, Download::open(url)?);
+        let header = EspFirmwareInfoLoad
+            .fetch_native(bytes.fill_buf()?)
+            .filter(|header| header.app_desc.magic_word == sys::ESP_APP_DESC_MAGIC_WORD)
+            .context("the file is not a firmware image")?;
+        let version = CStr::from_bytes_until_nul(&header.app_desc.version)
+            .context("the image states no version")?
+            .to_string_lossy()
+            .into_owned();
+        Ok(Self { version, bytes })
+    }
+
+    /// Write the image to the inactive slot, check its signature and make the
+    /// slot the next to boot.
+    fn install(mut self, progress: &OtaProgress) -> Result<()> {
+        let total = self.bytes.get_ref().length();
+        let mut written = 0;
+        progress.set_progress(written, total);
+        let mut ota = EspOta::new().context("cannot open OTA partition set")?;
+        // Erases each sector as the image reaches it, so the server never waits
+        // for the whole slot.
+        let mut slot = ota
+            .initiate_update_with_known_size(sys::OTA_WITH_SEQUENTIAL_WRITES as usize)
+            .context("cannot begin OTA write")?;
+        loop {
+            let chunk = self.bytes.fill_buf().context("the download failed")?;
+            let length = chunk.len();
+            if length == 0 {
+                break;
+            }
+            slot.write(chunk).context("cannot write the image")?;
+            self.bytes.consume(length);
+            written += length as u32;
+            progress.set_progress(written, total);
+        }
+        progress.set_phase(Phase::Verifying);
+        slot.complete().map_err(|error| {
+            if error.code() == sys::ESP_ERR_OTA_VALIDATE_FAILED {
+                anyhow!("the image has no valid signature of this device's key")
+            } else {
+                anyhow!("cannot finish the image: {error}")
+            }
+        })
+    }
+}
+
+/// Write, verify, and boot into the image that `open` returns; `what` is a
+/// non-sensitive name for progress messages and persisted notes ("0.3.3",
+/// "custom image").
 ///
 /// Streaming pauses for the duration and resumes if the install fails; a
 /// successful install reboots, which resumes it in the new image.
 fn install_and_reboot(
-    url: &str,
-    sha256: &str,
     what: &str,
+    open: impl FnOnce() -> Result<Image>,
     progress: &OtaProgress,
     store: Option<&Mutex<ConfigStore>>,
 ) -> Result<Phase, String> {
     progress.set_phase(Phase::Downloading);
+    progress.set_message(&format!("installing {what}"));
     // Written before the download so a crash mid-install still leaves evidence;
-    // overwritten by the final outcome below. The slot is the one
-    // `initiate_update` writes.
+    // overwritten by the final outcome below. The slot is the one that
+    // `EspOta` writes.
     // SAFETY: a null start selects the slot after the running one.
     let slot =
         partition_label(unsafe { sys::esp_ota_get_next_update_partition(core::ptr::null()) });
     record_install(store, &InstallRecord::Started(slot.clone()));
     note_outcome(store, &format!("installing {what} (did not finish)"));
-    if let Err(error) = install(url, sha256, progress) {
+    if let Err(error) = open().and_then(|image| image.install(progress)) {
         let message = format!("install {what} failed: {error:#}");
         record_install(store, &InstallRecord::Failed);
         note_outcome(store, &message);
@@ -399,119 +440,5 @@ fn note_outcome(store: Option<&Mutex<ConfigStore>>, outcome: &str) {
             }
         }
         Err(_) => log::warn!("could not persist OTA outcome: store lock poisoned"),
-    }
-}
-
-fn download_url(asset: &str) -> String {
-    format!("https://github.com/{REPO}/releases/latest/download/{asset}")
-}
-
-/// Fetch and parse the latest release's `SHA256SUMS` to learn the OTA image's
-/// filename and expected digest.
-fn fetch_checksums() -> Result<String> {
-    let url = download_url("SHA256SUMS");
-    // PCM is paused; release each record allocation after consuming it.
-    let mut response = HttpGet::get(&url, TlsRxBuffer::PerRecord)?;
-    let status = response.status();
-    if status != 200 {
-        bail!("checksum fetch returned HTTP {status}");
-    }
-
-    let mut body = Vec::new();
-    let mut chunk = [0_u8; 512];
-    loop {
-        let read = response.read(&mut chunk)?;
-        if read == 0 {
-            break;
-        }
-        body.extend_from_slice(&chunk[..read]);
-        if body.len() > MAX_SUMS_BYTES {
-            bail!("checksum listing is implausibly large");
-        }
-    }
-
-    let text = std::str::from_utf8(&body).context("checksum listing is not UTF-8")?;
-    Ok(text.to_owned())
-}
-
-/// Stream the application image into the inactive slot, verifying its SHA-256
-/// before committing the boot pointer.
-///
-/// The verifying-download logic lives in [`update::install_verified`]; this only
-/// wires the HTTP response and the flash slot into it and commits or discards
-/// the slot on the outcome.
-fn install(url: &str, sha256: &str, progress: &OtaProgress) -> Result<()> {
-    // Streaming is quiesced and the handshake just freed its burst: the held
-    // receive buffer claims its one contiguous block at the best moment.
-    let mut response = HttpGet::get(url, TlsRxBuffer::Held).context("download request failed")?;
-    let status = response.status();
-    if status != 200 {
-        bail!("download returned HTTP {status}");
-    }
-    let total = response.content_length().unwrap_or(0) as u32;
-    progress.set_progress(0, total);
-
-    let mut ota = EspOta::new().context("cannot open OTA partition set")?;
-    let mut slot = ota.initiate_update().context("cannot begin OTA write")?;
-
-    let outcome = {
-        let mut source = ResponseSource(&mut response);
-        let mut sink = SlotSink(&mut slot);
-        let mut reporter = Reporter { progress, total };
-        update::install_verified(&mut source, &mut sink, sha256, &mut reporter)
-    };
-    match outcome {
-        // `complete()` runs esp_ota_end, which verifies the appended RSA
-        // signature against the running app's public key when signed updates are
-        // enforced. A forged or unsigned image fails here with
-        // ESP_ERR_OTA_VALIDATE_FAILED; name that so the failure is legible in
-        // status and diagnostics rather than a bare error code.
-        Ok(()) => slot.complete().map_err(|error| {
-            if error.code() == sys::ESP_ERR_OTA_VALIDATE_FAILED {
-                anyhow!("image signature verification failed: not signed by this device's key")
-            } else {
-                anyhow!("cannot finalize OTA image: {error}")
-            }
-        }),
-        Err(error) => {
-            let _ = slot.abort();
-            Err(anyhow!("{error}"))
-        }
-    }
-}
-
-/// Adapts an HTTP(S) response body to the byte source the installer reads from.
-struct ResponseSource<'a>(&'a mut HttpGet);
-
-impl ImageSource for ResponseSource<'_> {
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, String> {
-        self.0.read(buffer).map_err(|error| format!("{error:#}"))
-    }
-}
-
-/// Adapts an OTA flash slot to the byte sink the installer writes to.
-struct SlotSink<'a, 'b>(&'a mut esp_idf_svc::ota::EspOtaUpdate<'b>);
-
-impl ImageSink for SlotSink<'_, '_> {
-    fn write(&mut self, chunk: &[u8]) -> Result<(), String> {
-        use embedded_svc::io::Write;
-        self.0
-            .write_all(chunk)
-            .map_err(|error| format!("{error:?}"))
-    }
-}
-
-/// Surfaces installer lifecycle events on the shared [`OtaProgress`].
-struct Reporter<'a> {
-    progress: &'a OtaProgress,
-    total: u32,
-}
-
-impl InstallProgress for Reporter<'_> {
-    fn downloaded(&mut self, bytes: u32) {
-        self.progress.set_progress(bytes, self.total);
-    }
-    fn verifying(&mut self) {
-        self.progress.set_phase(Phase::Verifying);
     }
 }

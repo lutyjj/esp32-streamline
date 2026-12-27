@@ -49,8 +49,8 @@ host. ESP-IDF, the network, and flash live in `streamline-firmware`, whose
 `main.rs` is the composition root and whose `runtime.rs` wires device tasks. New
 logic goes in the core; adapters stay thin wiring. When the core must reach
 hardware, define a small trait it owns and implement that trait in the adapter —
-never call a concrete driver from the core. `update::install_verified` and its
-adapter in the firmware's `ota.rs` are the pattern to copy.
+never call a concrete driver from the core. `transport::KeyVerifier` and its
+adapter in the firmware's `tcp.rs` are the pattern to copy.
 
 The console follows the same rule: behavior lives in each console's `lib`
 and `state` modules (`web/src/device/` and `web/src/bridge/`, with
@@ -161,10 +161,10 @@ on a device, because nothing in QEMU reproduces a megabyte of real TLS records
 landing on a fragmented heap.
 
 Install a hardware proof over the custom OTA path: the console's developer
-install under Maintenance → Updates, or `POST /api/ota/update` with `url` and
-`sha256`. Serial flashing is for repartitioning, bootloader work, and
-recovery. Your device's address and admin key live in the gitignored root
-`.env` (see `.env.example`).
+install under Maintenance → Updates, or `POST /api/ota/update` with `url`.
+Serial flashing is for repartitioning, bootloader work, and recovery. Your
+device's address and admin key live in the gitignored root `.env` (see
+`.env.example`).
 
 ## Keep lab details out of public artifacts
 

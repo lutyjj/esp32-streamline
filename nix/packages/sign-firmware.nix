@@ -1,11 +1,9 @@
 {
-  lib,
   writeShellApplication,
   esp-idf,
 }:
 
 let
-  inherit ((lib.importTOML ../../Cargo.toml).workspace.package) version;
   partitionTool = "python ${esp-idf}/components/partition_table";
 in
 # Makes the files of a release from a build of the device program: the image that a device
@@ -21,8 +19,8 @@ writeShellApplication {
     fi
     build=$1
     key=$2
-    ota=$3/streamline-${version}-ota.bin
-    full=$3/streamline-${version}-full.bin
+    ota=$3/streamline-ota.bin
+    full=$3/streamline-full.bin
     work=$(mktemp --directory)
     trap 'rm -r "$work"' EXIT
     flash=(--flash-mode dio --flash-freq 40m --flash-size 4MB)
@@ -37,9 +35,7 @@ writeShellApplication {
       0x1000 "$build/bootloader.bin" \
       0x8000 "$work/partitions.bin" \
       0x20000 "$ota"
-    install -m 644 "$build/streamline-firmware" "$3/streamline-${version}.elf"
-    cd "$3"
-    sha256sum "streamline-${version}"{-full.bin,-ota.bin,.elf} > SHA256SUMS
+    install -m 644 "$build/streamline-firmware" "$3/streamline.elf"
   '';
   meta.description = "Sign a build of the device program";
   meta.platforms = esp-idf.meta.platforms;

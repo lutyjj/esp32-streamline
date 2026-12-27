@@ -192,17 +192,16 @@ impl From<crate::config::AutoUpdateSchedule> for AutoUpdateScheduleRequest {
 #[derive(Default, Deserialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
-/// Empty installs the latest release. A custom install requires both fields.
+/// Empty installs the latest release if it is newer.
 pub struct OtaUpdateRequest {
-    /// HTTP(S) download URL. Query parameters are preserved; userinfo and
-    /// fragments are rejected.
+    /// Address of a custom image to install instead, whatever its version. It
+    /// needs a signature of the key that the device trusts. Query parameters
+    /// are preserved; userinfo and fragments are rejected.
     #[cfg_attr(
         feature = "contract",
         schema(pattern = r"^https?://[^/?#@\s]+(?:[/?][^#\s]*)?$")
     )]
     pub url: Option<String>,
-    #[cfg_attr(feature = "contract", schema(pattern = r"^[0-9A-Fa-f]{64}$"))]
-    pub sha256: Option<String>,
 }
 
 #[cfg(test)]

@@ -34,7 +34,6 @@ pub mod field {
     pub const CATALOG: &str = "catalog";
     pub const PROFILE_ID: &str = "profile_id";
     pub const URL: &str = "url";
-    pub const SHA256: &str = "sha256";
 
     pub const ALL: &[&str] = &[
         SSID,
@@ -53,7 +52,6 @@ pub mod field {
         CATALOG,
         PROFILE_ID,
         URL,
-        SHA256,
     ];
 }
 

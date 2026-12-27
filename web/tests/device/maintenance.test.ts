@@ -6,12 +6,7 @@ import { FakeDevice, MOCK_ADMIN_KEY } from '../../src/device/mocks/device';
 import { coredumpImage, coredumpQuery, eraseCoredump } from '../../src/device/state/coredump';
 import { connection, refresh, status } from '../../src/device/state/device';
 import { resetToSetup } from '../../src/device/state/handoff';
-import {
-  checkForUpdate,
-  imageDigestProblem,
-  imageUrlProblem,
-  scheduleUpdates,
-} from '../../src/device/state/ota';
+import { checkForUpdate, imageUrlProblem, scheduleUpdates } from '../../src/device/state/ota';
 import { settingsQuery } from '../../src/device/state/queries';
 import { queryClient } from '../../src/shared/queries';
 import { answering } from './answering';
@@ -52,11 +47,9 @@ describe('updates', () => {
   });
 
   it('refuse a custom image the contract refuses, before it is sent', () => {
-    expect(imageUrlProblem('http://192.0.2.5:8000/streamline-dev-ota.bin')).toBeNull();
+    expect(imageUrlProblem('http://192.0.2.5:8000/streamline-ota.bin')).toBeNull();
     expect(imageUrlProblem('http://user@192.0.2.5/image.bin')).not.toBeNull();
     expect(imageUrlProblem('http://192.0.2.5/image.bin#top')).not.toBeNull();
-    expect(imageDigestProblem('A'.repeat(64))).toBeNull();
-    expect(imageDigestProblem('a'.repeat(63))).not.toBeNull();
   });
 });
 

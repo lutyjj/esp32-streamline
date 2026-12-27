@@ -7,8 +7,8 @@ linker = "ldproxy"
 # program, and not one that it installed over the air. Its settings stay.
 runner = "espflash flash --chip esp32 --erase-parts otadata --monitor"
 # sha2's compact SHA-256 is 8 KB smaller than its default unrolled one. The
-# device hashes OTA downloads, digest-auth inputs, and NVS state checksums,
-# none of them on a hot path.
+# device hashes digest-auth inputs and NVS state checksums, neither of them on a
+# hot path.
 rustflags = ["--cfg", "espidf_time64", "--cfg", 'sha2_backend_soft="compact"']
 
 [unstable]

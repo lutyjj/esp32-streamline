@@ -259,10 +259,9 @@ def test_coredump_status_names_a_coherent_state(authed_device_api: DeviceApi) ->
     authed_device_api.post("/api/coredump/erase")
 
 
-def test_ota_rejects_a_partial_custom_image_request(authed_device_api: DeviceApi) -> None:
-    # A custom install pins content by digest, so a URL without its sha256 must
-    # be refused outright — never silently downgraded to a latest-release pull.
-    authed_device_api.post("/api/ota/update", {"url": "http://198.51.100.9/streamline.bin"}, status=400)
+def test_ota_refuses_an_address_that_it_cannot_use(authed_device_api: DeviceApi) -> None:
+    # The latest release is for a request without an address only.
+    authed_device_api.post("/api/ota/update", {"url": "ftp://198.51.100.9/streamline.bin"}, status=400)
 
 
 def test_rollback_is_refused_when_no_slot_is_available(authed_device_api: DeviceApi) -> None:

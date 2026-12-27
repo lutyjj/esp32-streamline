@@ -40,8 +40,8 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 # burned, so it stays reversible by a serial reflash). The running app's
 # embedded public key verifies the next OTA image, so an image the vendor did
 # not sign is rejected at commit and a device cannot be downgraded to an
-# unsigned image over the air. Trust is the signing key, not just TLS-to-GitHub
-# plus a SHA-256. This guards the network/OTA path; it is not boot-time or
+# unsigned image over the air. Trust is the signing key, not TLS to GitHub
+# alone. This guards the network/OTA path; it is not boot-time or
 # physical-flash verification (that needs Secure Boot, roadmap #340), because
 # SECURE_SIGNED_ON_BOOT is unavailable for the RSA scheme without Secure Boot.
 # `sign-firmware` pads the image and appends the signature block after the

@@ -57,9 +57,8 @@ jobs:
           tag="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
           gh release download "$tag" \
             --repo "$GITHUB_REPOSITORY" \
-            --pattern 'streamline-[0-9]*-full.bin' \
-            --dir site --clobber
-          mv site/streamline-[0-9]*-full.bin site/streamline-full.bin
+            --pattern '*-full.bin' \
+            --output site/streamline-full.bin --clobber
           # Surface the real version in the install dialog instead of "latest".
           jq --arg v "${tag#v}" '.version = $v' site/manifest.json > site/manifest.json.tmp
           mv site/manifest.json.tmp site/manifest.json

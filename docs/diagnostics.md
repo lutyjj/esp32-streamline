@@ -184,7 +184,7 @@ Download the dump and read it with ESP-IDF's `espcoredump.py`, using the
 ```sh
 curl -s --digest -u "admin:$STREAMLINE_ADMIN_KEY" \
   -o crash.bin http://192.0.2.10/api/coredump/image
-espcoredump.py info_corefile -t raw -c crash.bin streamline-X.Y.Z.elf
+espcoredump.py info_corefile -t raw -c crash.bin streamline.elf
 ```
 
 Firmware verifies only the checksum its own ESP-IDF line writes: SHA-256 on

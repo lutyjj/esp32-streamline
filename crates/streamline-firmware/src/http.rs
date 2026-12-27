@@ -8,11 +8,12 @@ mod writes;
 
 use std::{
     ffi::{CStr, CString},
+    io,
     net::Ipv4Addr,
     sync::{Arc, Mutex, MutexGuard, OnceLock},
 };
 
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use embedded_svc::http::Method;
 use esp_idf_svc::{
     handle::RawHandle,
@@ -37,7 +38,7 @@ use streamline_core::{
     update::progress::OtaProgress,
 };
 
-use crate::{codec::DeviceCodec, mdns::Mdns, nvs::ConfigStore};
+use crate::{codec::DeviceCodec, download::Download, mdns::Mdns, nvs::ConfigStore};
 
 // Stored gzipped (build.rs compresses them into OUT_DIR) and served with
 // `Content-Encoding: gzip`.
@@ -73,38 +74,16 @@ pub struct ApiState {
     pub auth: Mutex<streamline_core::auth::DigestAuthenticator>,
 }
 
+/// Read `endpoint` through the HTTP server, as a client does.
 pub fn probe(endpoint: Endpoint) -> Result<()> {
-    use crate::download::{HttpGet, TlsRxBuffer};
-
     let path = if cfg!(feature = "qemu-fail-management") {
         "/api/missing-management-probe"
     } else {
         endpoint.path
     };
-    let mut response = HttpGet::get(&format!("http://127.0.0.1{path}"), TlsRxBuffer::PerRecord)?;
-    if response.status() != 200 {
-        bail!(
-            "management probe {} returned HTTP {}",
-            endpoint.path,
-            response.status()
-        );
-    }
-    let mut buffer = [0_u8; 512];
-    let mut received = 0;
-    let started = std::time::Instant::now();
-    loop {
-        let read = response.read(&mut buffer)?;
-        received += read;
-        if received > 65_536 || started.elapsed() > std::time::Duration::from_secs(10) {
-            bail!(
-                "management probe {} exceeded its response budget",
-                endpoint.path
-            );
-        }
-        if read == 0 {
-            break;
-        }
-    }
+    Download::open(&format!("http://127.0.0.1{path}"))
+        .and_then(|mut answer| Ok(io::copy(&mut answer, &mut io::sink())?))
+        .with_context(|| format!("management probe {}", endpoint.path))?;
     Ok(())
 }
 

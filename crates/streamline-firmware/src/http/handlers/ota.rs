@@ -24,21 +24,20 @@ pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
     })?;
 
     // Flash an image to the inactive OTA slot. An empty body pulls the latest
-    // GitHub release; `url` + `sha256` form fields install that exact pinned
-    // image instead (development installs, see docs/ota.md). The work runs on a
-    // background task; clients poll `/api/status` (the `ota` field) for
+    // GitHub release; `url` installs the image at that address instead
+    // (development installs, see docs/ota.md). The work runs on a background
+    // task; clients poll `/api/status` (the `ota` field) for
     // progress, and the device reboots into the new image on success.
     server.handler(api::OTA_UPDATE, move |mut request, state| {
         let form: api::OtaUpdateRequest = match form(&mut request) {
             Ok(form) => form,
             Err(error) => return mutation_error(request, error),
         };
-        let source =
-            match update::custom_image_from_form(form.url.as_deref(), form.sha256.as_deref()) {
-                Ok(None) => ota_adapter::Source::LatestRelease,
-                Ok(Some(image)) => ota_adapter::Source::Custom(image),
-                Err(error) => return mutation_error(request, error),
-            };
+        let source = match update::custom_image_url(form.url.as_deref()) {
+            Ok(None) => ota_adapter::Source::LatestRelease,
+            Ok(Some(url)) => ota_adapter::Source::Custom(url.to_owned()),
+            Err(error) => return mutation_error(request, error),
+        };
         ota_accepted(
             request,
             ota_adapter::spawn_update(

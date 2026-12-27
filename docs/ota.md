@@ -30,19 +30,20 @@ for idle audio and respecting the disabled schedule.
 2. HTTPS requires a usable wall clock. A clock at or after January 1, 2025 skips
    the SNTP wait; certificate validity dates remain enforced by mbedTLS. An unset
    clock waits up to 45 seconds for synchronization. Plain HTTP skips this step.
-3. The worker fetches `releases/latest/download/SHA256SUMS`. The `-ota.bin` entry
-   supplies the release version and expected digest. A redirect to the same host
-   reuses the open connection, so the lookup performs one TLS handshake with
-   GitHub and one with its asset host. A failed fetch retries once after one
-   second, with the failed connection released.
-4. A check reports `up-to-date` or `update-available` and resumes audio. An install
-   proceeds only if the release is newer than the running firmware.
-5. The image streams into the inactive slot while SHA-256 is calculated. The TLS
-   receive buffer is allocated once after the handshake and held until download
-   finishes, avoiding repeated large allocations on a fragmenting heap.
-6. The image must match its expected SHA-256 and the running firmware's signing
-   key. Only then does the installer select the new boot slot and restart.
-   A failure resumes streaming and reports its cause.
+3. The worker starts the download of
+   `releases/latest/download/streamline-ota.bin` and reads the version in the
+   image header, before anything is written to flash. An attempt that fails here
+   repeats once after one second, with the failed connection released.
+4. A check ends the download, reports `up-to-date` or `update-available` and
+   resumes audio. An install goes on only if the release is newer than the
+   running firmware.
+5. The image streams into the inactive slot. The TLS receive buffer is allocated
+   once after the handshake and held until the download finishes, avoiding
+   repeated large allocations on a fragmenting heap. A server that sends nothing
+   for five seconds ends the install.
+6. The image must have a signature of the key that signed the running firmware.
+   Only then does the installer select the new boot slot and restart. A failure
+   resumes streaming and reports its cause.
 
 `GET /api/status` reports progress under `ota`, and `ota.last_result` says how
 the last install ended:
@@ -65,9 +66,9 @@ or `weekly` without a reboot.
 
 ## Custom image installs (development)
 
-`POST /api/ota/update` with form fields `url` and `sha256` installs that exact
-image regardless of version. A custom install uses the same signature and
-checksum verification as a release install.
+`POST /api/ota/update` with the form field `url` installs the image at that
+address regardless of version. A custom install uses the same signature
+verification as a release install.
 
 1. Build and sign the image with the [key that the device trusts](#signing-keys-and-development-builds):
 
@@ -76,16 +77,15 @@ checksum verification as a release install.
    nix run .#sign-firmware -- result crates/streamline-firmware/.dev_signing_key.pem dist
    ```
 
-   This writes `dist/streamline-<ver>-ota.bin` and `dist/SHA256SUMS`. In the
+   This writes `dist/streamline-ota.bin`. In the
    [firmware's development shell](../CONTRIBUTING.md#firmware), `sign-firmware` also takes
    Cargo's `target/xtensa-esp32-espidf/release`.
 2. Serve the image on the LAN using an HTTP server.
-3. Submit the image URL and its digest through the API or Maintenance → Updates →
-   Install a custom image.
+3. Submit the image URL through the API or Maintenance → Updates → Install a
+   custom image.
 
 A plain HTTP URL works on an offline bench because the signature authenticates
-the image and the admin-supplied digest pins its bytes. Signed query parameters
-remain in the request; status, logs, and diagnostics identify the source only as
+the image. Signed query parameters remain in the request; status, logs, and diagnostics identify the source only as
 "custom image". URLs with userinfo or fragments are rejected.
 
 ### Signing keys and development builds
@@ -128,8 +128,8 @@ the image and consume the inactive slot before signature verification rejects it
 
 A maintainer with the current signing key can also authorize a one-time
 enrollment firmware. Such an image must pin exactly one destination image's
-SHA-256 before opening its download or flash slot, retain admin authentication
-and checksum verification, and boot back into signature-enforcing firmware.
+SHA-256 before opening its download or flash slot, retain admin authentication,
+and boot back into signature-enforcing firmware.
 This requires a separately reviewed, signed bootstrap build; the normal
 firmware exposes no signature-bypass setting. Returning to release trust needs
 the same authorization from the development key or a serial flash.
@@ -225,7 +225,7 @@ espsecure generate-signing-key --version 2 --scheme rsa3072 crates/streamline-fi
 ```
 
 To enroll a device with it, sign a build and write the full image over USB:
-`espflash write-bin --chip esp32 0x0 dist/streamline-<ver>-full.bin`. See
+`espflash write-bin --chip esp32 0x0 dist/streamline-full.bin`. See
 [signing-key constraints](#signing-keys-and-development-builds).
 
 ## Security
@@ -234,12 +234,11 @@ To enroll a device with it, sign a build and write the full image over USB:
 |---|---|
 | RSA-3072 signature | Rejects images not signed by the running image's trusted key |
 | Digest authentication | Requires the admin key for checks, installs, and rollback |
-| SHA-256 | Pins image bytes before signature verification and boot selection |
 | HTTPS certificate validation | Authenticates release download servers |
 | Bootloader rollback | Reverts an image that resets before management confirmation |
 
-Image authenticity rests on the signing key. A matching checksum or HTTPS
-connection alone cannot authorize an image signed by a different key. See the
+Image authenticity rests on the signing key. An HTTPS connection alone cannot
+authorize an image signed by a different key. See the
 [security reference](security.md) for the trusted-LAN boundary.
 
 ## Partition layout
@@ -258,12 +257,13 @@ flash time, not by OTA.
 
 ## Build artifacts
 
-`nix run .#sign-firmware` creates signed images and lists their digests in
-`SHA256SUMS`:
+`nix run .#sign-firmware` creates the files of a release. Their names are the same
+in every release, because devices find the newest image by its name:
 
-- `streamline-<ver>-full.bin`: partition table, rollback-enabled bootloader, and
+- `streamline-full.bin`: partition table, rollback-enabled bootloader, and
   signed application for serial flashing.
-- `streamline-<ver>-ota.bin`: signed application for OTA.
+- `streamline-ota.bin`: signed application for OTA.
+- `streamline.elf`: the program with its symbols, for [crash dumps](diagnostics.md).
 
 ## Migrating existing devices
 

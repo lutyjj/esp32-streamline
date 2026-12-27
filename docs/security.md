@@ -24,8 +24,8 @@ staying cloud-free.
 | Device log (`/api/logs`) | Admin-key gated; open in setup mode, which serves only its own boot's lines | Owner-only; returns the network name, bridge host, and addresses the firmware logged. Never contains keys. See [diagnostics](diagnostics.md). |
 | Crash dump (`/api/coredump`, `/api/coredump/image`) | Admin-key gated; open in setup mode, which has no key | A dump copies task memory at a panic and can contain secrets. In setup mode anyone on the setup network can download the stored one. Factory reset erases it, so a dump read there comes from a panic during setup, such as one while a Wi-Fi password was being commissioned, or from a boot whose stored settings the device could no longer read. See [diagnostics](diagnostics.md#crash-dumps). |
 | Setup AP | WPA2 with a per-device password minted at first boot; writes open only until an admin key is set | Joining needs the password from the device's serial log, the flasher, or its label. The password is device identity: no reset changes it, no read API returns it, and the factory-reset response is its only API appearance. A button held at power-on starts the AP open for one boot, providing physical recovery from a lost password. |
-| OTA update (`/api/ota/update`) | Admin-key gated; vendor RSA-3072 signature verified before commit, plus SHA-256 and auto-rollback | Owner-only; only firmware signed by the trusted key installs |
-| Custom-image OTA (`/api/ota/update` with `url`+`sha256`) | Admin-key gated; pinned by the admin SHA-256 and verified against the trusted signing key | Owner-only; a forged image is rejected even when its digest matches, so the URL may be plain HTTP |
+| OTA update (`/api/ota/update`) | Admin-key gated; vendor RSA-3072 signature verified before commit, plus auto-rollback | Owner-only; only firmware signed by the trusted key installs |
+| Custom-image OTA (`/api/ota/update` with `url`) | Admin-key gated; verified against the trusted signing key | Owner-only; a forged image is rejected, so the URL may be plain HTTP. On plain HTTP, someone on the network path can still replace the image with another one that the same key signed, such as an older release |
 | PCM stream (`:39000`) | Explicit cleartext TCP or TLS 1.3 PSK mode | Cleartext permits LAN capture and impersonation; TLS authenticates the source and protects audio |
 | Wi-Fi credentials | Plaintext in NVS, write-only via API | Recoverable with physical flash access until factory reset purges them |
 | PCM device PSK | Plaintext in NVS, write-only and independently random | Recoverable with physical flash access until factory reset purges it; never returned by a read API |
@@ -93,12 +93,12 @@ The device verifies a vendor RSA-3072 signature on every over-the-air image
 before it commits, so only firmware signed by the trusted key installs. This
 makes the OTA path authenticity-against-forgery, not only
 integrity-against-corruption: a swapped release asset, a redirected
-custom-install URL, or a man-in-the-middle past TLS is rejected even when its
-SHA-256 matches. Release images are signed with the maintainer's key, held only
-in a CI secret; a developer signs local builds with a key of their own in a gitignored
-file, so no signing key lives in the repository. Without hardware Secure Boot
-the guarantee covers the network path, not boot-time or physical-flash tampering;
-Secure Boot v2 is the roadmap step that closes that gap.
+custom-install URL, or a man-in-the-middle past TLS is rejected. Release images
+are signed with the maintainer's key, held only in a CI secret; a developer signs
+local builds with a key of their own in a gitignored file, so no signing key lives
+in the repository. Without hardware Secure Boot the guarantee covers the network
+path, not boot-time or physical-flash tampering; Secure Boot v2 is the roadmap
+step that closes that gap.
 [docs/ota.md](ota.md#firmware-signing) owns the mechanism and the key model.
 
 ## PCM transport
@@ -132,14 +132,14 @@ Neither side logs or reads back PSKs.
 
 Every published release asset and container image carries signed provenance
 recorded by GitHub attestations, and each release ships an SPDX SBOM
-(`streamline-<version>.spdx.json` beside the firmware binaries; image SBOMs
+(`streamline.spdx.json` beside the firmware binaries; image SBOMs
 are attached as attestations on the digest of each architecture's image, which the
 multi-architecture image refers to). Verify any artifact with
 one command:
 
 ```sh
-# Any release asset: firmware images, ELF, SHA256SUMS, or the SBOM itself
-gh attestation verify streamline-<version>-ota.bin --repo lutyjj/esp32-streamline
+# Any release asset: firmware images, ELF, or the SBOM itself
+gh attestation verify streamline-ota.bin --repo lutyjj/esp32-streamline
 
 # Any published container image
 gh attestation verify oci://ghcr.io/lutyjj/esp32-streamline-bridge:<version> --repo lutyjj/esp32-streamline
@@ -147,8 +147,7 @@ gh attestation verify oci://ghcr.io/lutyjj/esp32-streamline-bridge:<version> --r
 
 Publication verifies every attestation before the release goes public and
 fails closed on mismatch. The device's own OTA update keeps its independent
-check: it validates the image against the `sha256` the caller supplies from
-`SHA256SUMS`.
+check: the image needs a signature of the key that the device trusts.
 
 ## Tracked items
 

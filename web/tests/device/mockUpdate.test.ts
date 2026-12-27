@@ -40,7 +40,7 @@ describe('mock firmware update', () => {
     const restarting = restartingOperations();
     expect(restarting).toEqual(expect.arrayContaining(['/api/restart', '/api/factory-reset']));
 
-    await otaUpdate({ url: 'http://192.0.2.30/streamline-ota.bin', sha256: 'a'.repeat(64) });
+    await otaUpdate({ url: 'http://192.0.2.30/streamline-ota.bin' });
     for (const path of restarting) {
       await expect(deviceFetch(path, { method: 'POST' }), path).rejects.toMatchObject({
         status: 409,

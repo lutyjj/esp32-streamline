@@ -33,7 +33,6 @@ import { status } from '../../state/device';
 import {
   checkForUpdate,
   INSTALL_RESULT_WORDS,
-  imageDigestProblem,
   imageUrlProblem,
   install,
   installProgress,
@@ -195,15 +194,15 @@ function ScheduleRow() {
   );
 }
 
-/** A developer's image, pinned by its digest and signed with the key this firmware trusts. */
+/** A developer's image, signed with the key this firmware trusts. */
 function CustomImageCard({ signingKey, busy }: { signingKey: string; busy: boolean }) {
-  const [image, setImage] = useState({ url: '', sha256: '' });
+  const [url, setUrl] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
   const start = useMutation(
     {
-      mutationFn: () => install({ url: image.url.trim(), sha256: image.sha256.trim() }),
+      mutationFn: () => install(url.trim()),
       onSuccess: () => setErrors({}),
-      onError: (error) => setErrors(fieldErrors(error, ['url', 'sha256'])),
+      onError: (error) => setErrors(fieldErrors(error, ['url'])),
     },
     queryClient,
   );
@@ -211,7 +210,7 @@ function CustomImageCard({ signingKey, busy }: { signingKey: string; busy: boole
     <Card>
       <CardHead
         title="Install a custom image"
-        description="For development: an image signed with the key this firmware trusts, pinned by its SHA-256. A different key needs a serial flash."
+        description="For development: an image signed with the key this firmware trusts. A different key needs a serial flash."
       />
       <Form errors={errors} onSubmit={() => start.mutateAsync().catch(() => undefined)}>
         <CardBody>
@@ -230,21 +229,11 @@ function CustomImageCard({ signingKey, busy }: { signingKey: string; busy: boole
             width={FIELD_WIDTH}
             autoComplete="off"
             spellCheck={false}
-            placeholder="http://192.0.2.5:8000/streamline-dev-ota.bin"
-            value={image.url}
+            placeholder="http://192.0.2.5:8000/streamline-ota.bin"
+            value={url}
             readOnly={start.isPending}
             validate={(value) => imageUrlProblem(String(value ?? ''))}
-            onChange={(event) => setImage({ ...image, url: event.currentTarget.value })}
-          />
-          <TextField
-            label="SHA-256"
-            name="sha256"
-            autoComplete="off"
-            spellCheck={false}
-            value={image.sha256}
-            readOnly={start.isPending}
-            validate={(value) => imageDigestProblem(String(value ?? ''))}
-            onChange={(event) => setImage({ ...image, sha256: event.currentTarget.value })}
+            onChange={(event) => setUrl(event.currentTarget.value)}
           />
           {start.error && Object.keys(errors).length === 0 && (
             <WriteFailure failed="The device did not start the install." error={start.error} />

@@ -100,7 +100,7 @@ const BOOT_LOG = [
 /** How the boot before this one ended, so the previous-boot view has content. */
 const PREVIOUS_BOOT_TAIL = [
   'ota: install requested for 0.9.0',
-  'ota: downloaded 1904832 bytes, sha256 verified',
+  'ota: downloaded 1904832 bytes',
   'ota: signature verified, boot slot set',
   'system: restarting into the new image',
 ];
@@ -746,13 +746,9 @@ export class FakeDevice {
 
   /**
    * Play the install out over the next status polls, ending on the new image.
-   * Like the firmware, an empty request installs the latest release, and a
-   * custom image needs its URL and digest together.
+   * Like the firmware, an empty request installs the latest release.
    */
-  private startUpdate(body: v.InferOutput<typeof rules.OtaUpdateRequest>): JsonBodyType | Response {
-    if (Boolean(body.url) !== Boolean(body.sha256)) {
-      return reject(400, 'url and sha256 must be provided together');
-    }
+  private startUpdate(body: v.InferOutput<typeof rules.OtaUpdateRequest>): JsonBodyType {
     const ota = this.status.ota;
     const from = this.status.firmware_version;
     const release = ota.latest_version && ota.latest_version !== from ? ota.latest_version : '';

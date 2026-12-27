@@ -9,7 +9,11 @@ from requests.auth import HTTPDigestAuth
 
 # The one account that a device has.
 _USERNAME = "admin"
-_REQUEST_TIMEOUT = 10.0
+# An emulated device is as slow as the load of this computer makes it. Alone, the
+# slowest request takes 1.6 s.
+REQUEST_TIMEOUT = 60.0
+# A request that arrives before the device is ready can stay without an answer.
+_PROBE_TIMEOUT = 10.0
 _POLL_INTERVAL = 0.5
 
 
@@ -34,13 +38,15 @@ class DeviceApi:
         """Erase what `path` names. It must answer with `status`."""
         return self._expect(status, self.request("DELETE", path))
 
-    def request(self, method: str, path: str, body: object = None) -> requests.Response:
+    def request(
+        self, method: str, path: str, body: object = None, timeout: float = REQUEST_TIMEOUT
+    ) -> requests.Response:
         return requests.request(
             method,
             self.base_url + path,
             json=body,
             auth=HTTPDigestAuth(_USERNAME, self.admin_key) if self.admin_key else None,
-            timeout=_REQUEST_TIMEOUT,
+            timeout=timeout,
             # The setup console's own address is for clients of the setup network.
             allow_redirects=False,
         )
@@ -51,7 +57,7 @@ class DeviceApi:
         while True:
             check_running()
             try:
-                self.get("/api/status")
+                self._expect(200, self.request("GET", "/api/status", timeout=_PROBE_TIMEOUT))
                 return
             except AssertionError, requests.RequestException:
                 if time.monotonic() >= deadline:

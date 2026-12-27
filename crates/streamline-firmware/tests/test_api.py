@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 import pytest
 import requests
-from device_api import DeviceApi
+from device_api import REQUEST_TIMEOUT, DeviceApi
 
 _MODES = ("setup", "recovery", "provisioned")
 _LED_ROLES = ("off", "on", "status")
@@ -69,7 +69,9 @@ def test_requests_a_client_gets_wrong_leave_the_log_alone(
         stranger.post("/api/no-such-endpoint", status=404)
         stranger.get(post_only, status=405)
         stranger.get("/" + "u" * 1024, status=414)
-        response = requests.get(authed_device_api.base_url + "/api/status", headers={"X-Probe": "h" * 2048}, timeout=10)
+        response = requests.get(
+            authed_device_api.base_url + "/api/status", headers={"X-Probe": "h" * 2048}, timeout=REQUEST_TIMEOUT
+        )
         assert response.status_code == 431
         _drop_mid_response(authed_device_api.base_url, "/")
     after = _current_log(authed_device_api)
@@ -88,7 +90,8 @@ def test_requests_a_client_gets_wrong_leave_the_log_alone(
 def _drop_mid_response(base_url: str, path: str) -> None:
     """Request `path`, then reset the connection before the response ends."""
     address = urlsplit(base_url)
-    with socket.create_connection((str(address.hostname), int(address.port or 80)), timeout=10) as connection:
+    server = (str(address.hostname), int(address.port or 80))
+    with socket.create_connection(server, timeout=REQUEST_TIMEOUT) as connection:
         connection.sendall(f"GET {path} HTTP/1.1\r\nHost: device\r\nAccept-Encoding: gzip\r\n\r\n".encode())
         connection.recv(1024)
         connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
@@ -224,8 +227,7 @@ def test_unlock_accepts_the_key_and_rejects_the_rest(authed_device_api: DeviceAp
 def test_writes_challenge_with_a_sha256_digest(authed_device_api: DeviceApi) -> None:
     # The posture: the admin key never rides a request. A bare write gets the
     # RFC 7616 challenge any standard client (curl --digest, requests) answers.
-    response = requests.post(f"{authed_device_api.base_url}/api/unlock", timeout=10)
-    assert response.status_code == 401, f"a bare unlock answered HTTP {response.status_code}"
+    response = dataclasses.replace(authed_device_api, admin_key=None).post("/api/unlock", status=401)
     challenge = response.headers.get("WWW-Authenticate", "")
     assert challenge.startswith("Digest "), challenge
     assert 'realm="streamline"' in challenge and "SHA-256" in challenge, challenge

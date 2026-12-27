@@ -73,8 +73,8 @@ Two pins of the firmware are updated by hand. `nix/esp-idf.nix` pins ESP-IDF, wh
 list of tools names the compiler for the C code and its hash, and the components that the
 firmware takes from Espressif's registry. `nix/esp-rust.nix` pins Espressif's build of Rust, the only
 one that compiles for the ESP32. Cargo pins the Rust bindings for ESP-IDF. Validate
-these pins together with `nix flake check`; network, TLS, and audio changes also need the
-hardware proof in `AGENTS.md`.
+these pins together with `nix flake check`; network, TLS, and audio changes also need a
+[hardware proof](../AGENTS.md#hardware-proof).
 
 ## Firmware boundaries
 

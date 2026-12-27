@@ -447,8 +447,8 @@ board resolution, HTTP API, and embedded console.
 The [firmware tests](../CONTRIBUTING.md#firmware-tests) run it.
 
 Two limits bound what emulation can prove. Radio, capture, and codec behavior
-exist only on hardware, so a change to them needs the hardware proof in
-[AGENTS.md](../AGENTS.md#prove-firmware-where-it-can-fail). And a
+exist only on hardware, so a change to them needs a
+[hardware proof](../AGENTS.md#hardware-proof). And a
 software restart is out of contract under QEMU: the emulated NIC survives a
 warm CPU reset that real hardware would clear, and its stale interrupt
 crashes the next boot. The tests run QEMU with `-no-reboot` and

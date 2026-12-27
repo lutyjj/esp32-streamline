@@ -85,7 +85,7 @@ The device and the bridge speak plain HTTP and belong on a trusted LAN; read the
 
 ## Development
 
-You need Nix with flakes, and Docker or Podman. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, flashing and releases, and [AGENTS.md](AGENTS.md) holds the engineering rules for people and agents alike.
+You need Nix with flakes. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, flashing and releases, and [AGENTS.md](AGENTS.md) holds the engineering rules for people and agents alike.
 
 ## License
 

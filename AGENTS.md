@@ -1,204 +1,63 @@
 # AGENTS.md
 
-Rules for AI coding agents in this repository. Humans follow them too — see
-[CONTRIBUTING.md](CONTRIBUTING.md) for setup and the PR flow.
+StreamLine makes an ESP32 audio board a network source for Home Assistant and Music
+Assistant. [Architecture](docs/architecture.md) explains its parts and names the document
+that owns each fact. [CONTRIBUTING.md](CONTRIBUTING.md) has the commands. These rules hold
+for people and agents.
 
-## Understand before changing
+## Rules
 
-Read [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md), and `docs/` first. Do not re-derive decisions
-already documented there.
+- **No backward compatibility.** Nothing outside this repository depends on it, no release,
+  no flashed device and no stored state. A change moves every caller and deletes the old
+  shape. A device that cannot read its stored state is set up again. Only the owner decides
+  to support an old shape.
+- Prefer the standard library, a maintained dependency or a feature of ESP-IDF to code of
+  our own. Accept a workaround only for a fault of ESP-IDF, and say which one it is for.
+- Audio must not get worse. Buffer and queue sizes, Wi-Fi options, task priorities and
+  codec levels come from measurements. Change one only with a real stream measured before
+  and after.
+- Decisions live in `streamline-core`, whose tests run on any computer.
+  `streamline-firmware` only binds them to ESP-IDF. When the core needs the hardware, it
+  owns a small trait that the firmware implements, as `transport::KeyVerifier` shows.
+- The web consoles split the same way: behavior in `lib` and `state` with tests, and
+  components that only render it.
+- Whatever a person can do in a console is an operation of the API first.
+- Define a contract once and generate the rest with `nix run .#generate`. Never edit its
+  output. The PCM frame is the one exception, with two implementations that
+  [conformance vectors](docs/pcm-frame-vectors.json) hold together.
+- One concept has one name, in code, API, consoles and documents. Use the name that is
+  there, or rename it everywhere.
+- Judge a change to a console by the [user journey](docs/user-journey.md): no dead end, and
+  no state that a person cannot leave or understand.
+- Documents and comments state what is true now, never what changed. Each fact stands once,
+  in the document that owns it, and a change corrects every document it makes stale.
 
-## Value engineering time
+## Before a push
 
-Say what you want to say with the fewest words. Good engineers don't talk
-much; they do.
+- `nix flake check` passes. A flake sees only the files that git tracks, so `git add` new
+  ones first.
+- A change to a console was looked at on a phone, a foldable folded and open, and a desk.
+- A change that the emulator cannot fail has its hardware proof.
 
-## Write docs people can read
+### Hardware proof
 
-Lead with the point. Use active voice and simple sentences. State every fact
-once, in the document that owns it, and link to it from everywhere else.
-Assume readers range from firmware engineers to someone flashing their first
-board.
+The [firmware tests](CONTRIBUTING.md#firmware-tests) are enough for the boot, the setup, the
+API and its login, the stored state, and updates. Prove these on a device: audio, Wi-Fi and
+its fallback, lights and buttons, the stream to a bridge, and everything about memory, TLS
+or timing. An update that ran out of memory during its download passed every emulated test.
 
-## Write for the present, not the past
+Install the build [over the network](docs/ota.md#custom-image-installs-development). The
+serial port is for a new partition table, a new bootloader and recovery. `.env` holds the
+address and the admin key of the device, as [.env.example](.env.example) shows. A restart,
+an update and a check for updates interrupt the stream, so look at `metrics.playing` in
+`/api/status` first.
 
-Document and comment the current state only. Never frame things as history —
-no "previously X, now Y", "was/now", "changed from", or changelog narration in
-docs or code comments. Write as if the code was always this way. History
-lives in git.
+## Publishing
 
-## Build for the present, carry no legacy
-
-Prefer a clean break to a compatibility layer: a shim, deprecated alias,
-path-preserving re-export, dual-format reader, or version fallback is a second
-definition that obscures which shape is current and tends to outlive its
-purpose. Change every caller and delete the old shape in one change. The
-project has no external users, so nothing creates a compatibility obligation:
-not a published release, not a flashed device, not stored state. Delete the
-old shape outright; whatever still holds it re-commissions or gets reflashed,
-and a device whose stored state no reader accepts is unconfigured. No
-dual-format readers, no deprecation aliases, no versioned migrations. Taking
-on a real compatibility obligation is the owner's explicit decision once
-external users exist, not a default this file grants. This is the code
-counterpart to "Write for the present, not the past".
-
-## Keep logic testable; push hardware to the edges
-
-Application logic lives in the `streamline-core` crate and its tests run on the
-host. ESP-IDF, the network, and flash live in `streamline-firmware`, whose
-`main.rs` is the composition root and whose `runtime.rs` wires device tasks. New
-logic goes in the core; adapters stay thin wiring. When the core must reach
-hardware, define a small trait it owns and implement that trait in the adapter —
-never call a concrete driver from the core. `transport::KeyVerifier` and its
-adapter in the firmware's `tcp.rs` are the pattern to copy.
-
-The console follows the same rule: behavior lives in each console's `lib`
-and `state` modules (`web/src/device/` and `web/src/bridge/`, with
-what the consoles share in `web/src/shared/`) and is tested with vitest
-on the host; components
-stay thin renderers over that state. A console behavior change ships with
-its test. To exercise a console without hardware, use `pnpm mock` or the
-journeys in `web/tests/e2e`, which run the fake device in
-`web/src/device/mocks` beside a real bridge that a source streams to, instead of
-a throwaway harness. Handlers
-Orval generates from the contract answer every device operation the fake
-keeps no state for, so a new endpoint whose answer depends on state needs a
-handler in the fake.
-
-## Write meaningful unit tests
-
-Unit tests are design pressure, not coverage accounting. Test behavior at the
-smallest useful unit, with hardware, sockets, clocks, and files replaced by
-fakes or narrow interfaces. A useful unit test proves a contract, edge case, or
-failure mode that can break independently; it does not just execute lines,
-mirror implementation details, or exist to raise a coverage number. If logic
-cannot be unit tested without a real device or service, move that logic inward
-until it has a testable boundary.
-
-## One module, one job
-
-Each module does its own thing. Transport, parsing, orchestration, and
-persistence do not share a file. A reader should learn what a module does
-from its name and the first line of its doc comment.
-
-## Simple, with seams
-
-Write the simplest thing that works; do not add abstraction on speculation.
-But isolate what changes — URLs, transports, sinks, clocks — behind a narrow
-interface so it can be swapped or faked in a test. Abstract when it removes
-duplication or unlocks a test, not before.
-
-## Design for the whole journey
-
-The console is one user journey, from first boot to steady streaming.
-[docs/user-journey.md](docs/user-journey.md) defines its stages and promises;
-judge any UI change against them: no dead ends, no unexplained interruptions,
-no state the user cannot leave or understand. A change that fixes one screen
-but opens a seam elsewhere in the journey is not done.
-
-## Every capability is an API first
-
-Machines are users too: scripts, tests, AI agents, and future clients (CLI,
-MCP) must be able to drive the device end to end without a browser. Anything
-a person can do in the console exists first as a clean HTTP endpoint that the
-console merely calls. If a change adds behavior only a human clicking a UI
-can reach, put the API in first and the UI on top.
-
-## Derive cross-boundary contracts
-
-When components share a wire format or API shape, define it once and derive
-every representation that tooling supports. The Rust `api` module generates
-`docs/openapi.json`; the firmware adapter uses its routes and DTOs, and the
-console generates its client types from the artifact, which also carries the
-canonical example device (the `StatusResponse` and `SettingsResponse` schema
-examples) that client fixtures derive from instead of hand-writing device
-state. Run `nix run .#generate` after a contract change. `docs/pcm-protocol.md` owns the
-PCM frame that `streamline-core`'s `protocol.rs` and the bridge's `protocol.py`
-implement byte-exactly; its two implementations remain a deliberate exception
-until that protocol has generation tooling.
-
-## The flake builds and checks
-
-The flake builds, formats, lints and tests every component, builds the container
-images, signs the firmware, and generates the contracts in `docs/`, the icons and the
-pages' API clients. Each package and check is one file in `nix/packages` or
-`nix/checks`, and a new component starts there.
-[`docs/architecture.md`](docs/architecture.md#components) says who updates which pin.
-
-## No unchecked code
-
-Every language passes a strict, pinned check in `nix flake check`: Rust through rustfmt
-and `clippy -D warnings`, Python through ruff and `mypy --strict` (tests included), the
-web pages through Biome and `tsc`. A Python program for developers lives in `tools/`,
-never as a loose script. If you add a file type, add its check to the flake.
-
-## A change is ready only when it is clean
-
-A change is ready to commit only when the changed components build, pass tests,
-and pass formatting and lint. Run `nix flake check`.
-
-A change also updates any documentation it makes stale, in the same change. If
-the diff alters behavior a doc, comment, or example describes, correct that
-prose too — a `README.md`, `docs/` page, or contract table that now describes
-the old behavior is part of the change, not a follow-up. Grep the docs for the
-names and paths the change touches before calling it ready.
-
-## Prove firmware where it can fail
-
-Prove a firmware change on the target that can actually show it failing, and
-prefer the cheaper one. The [firmware tests](CONTRIBUTING.md#firmware-tests), which run in
-an emulator, are sufficient when the changed behavior runs there, which covers boot and mode selection,
-provisioning and factory reset, the HTTP API and its authentication, NVS
-persistence across reboots, and OTA install, rollback, and signature
-rejection. A change that one of those exercises does not need hardware.
-
-Real hardware is required when the change depends on what the emulator does
-not have: the audio codec and I2S capture, Wi-Fi and its fallback, LEDs and
-buttons, the PCM transport to a bridge, or heap and timing behavior under a
-live network. Memory and TLS faults are the clearest case. The OTA download
-that exhausted the heap mid-transfer passed every emulated run and failed only
-on a device, because nothing in QEMU reproduces a megabyte of real TLS records
-landing on a fragmented heap.
-
-Install a hardware proof over the custom OTA path: the console's developer
-install under Maintenance → Updates, or `POST /api/ota/update` with `url`.
-Serial flashing is for repartitioning, bootloader work, and recovery. Your
-device's address and admin key live in the gitignored root `.env` (see
-`.env.example`).
-
-## Keep lab details out of public artifacts
-
-Real device addresses, hostnames, network names, and keys belong only in the
-gitignored `.env`. Never put them in code, tests, docs, commits, issues, or
-pull requests — use documentation addresses (`192.0.2.x`) and neutral
-hostnames in examples. Check the artifact before publishing, not after.
-
-## Keep tools out of the host
-
-Tools come from the flake, never from the host. `nix develop` has cargo for the core, and `nix develop .#firmware` has
-Espressif's toolchain and `espflash`.
-
-## Use branches and pull requests
-
-Do not push directly to `mainline`. Make changes on a feature branch and open
-a pull request on GitHub.
-
-## Use Conventional Commits
-
-Use **Conventional Commits** (`feat:`, `fix:`, `ci:`, `docs:`, `refactor:`, …).
-
-## Do not commit generated or local-only files
-
-Build outputs (`dist/`, `target/`), captures
-(`captures/`, `analysis-data/`), and secrets (`.env`) stay out of git. See `.gitignore`; extend it if needed.
-
-## Releases are release-please's job
-
-Never bump version files or edit `ha-addon/CHANGELOG.md` by hand: land a
-Conventional Commit and let the release PR carry it. The
-[release steps](CONTRIBUTING.md#releases) own the flow.
-
-## Docs win on conflict
-
-If anything here conflicts with `README.md`, `CONTRIBUTING.md`, or `docs/`, the docs win and this
-file is stale — update it.
+- This repository is public. Addresses, host names, network names and keys of a real setup
+  stay in `.env`. Examples use `192.0.2.x` and invented names, in commits and issues too.
+- Work for the owner goes to `mainline`, one finished change at a time. Everyone else opens
+  a pull request.
+- Commits follow [Conventional Commits](https://www.conventionalcommits.org), whose types
+  decide the releases, and carry no attribution trailers.
+- Release Please writes the versions and `ha-addon/CHANGELOG.md`. Never edit them by hand.

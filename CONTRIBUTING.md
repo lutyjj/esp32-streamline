@@ -114,12 +114,8 @@ version of the flake's `playwright-driver`, whose browser it drives.
 
 ## Pull requests
 
-- Branch from `mainline`; do not push to it directly.
-- Use [Conventional Commits](https://www.conventionalcommits.org)
-  (`feat:`, `fix:`, `ci:`, `docs:`, `refactor:`, …).
-- `nix flake check` must pass. The Check workflow runs it too.
-- Follow the component contract in [AGENTS.md](AGENTS.md). It binds humans
-  and AI agents alike.
+Open a pull request against `mainline`. The Check workflow runs `nix flake check` on it.
+[AGENTS.md](AGENTS.md) says what a change needs before that.
 
 ## Releases
 
@@ -130,7 +126,5 @@ To release, merge the release PR that
 and signs the firmware with the `FIRMWARE_SIGNING_KEY` secret
 ([firmware signing](docs/ota.md#firmware-signing)). If publication is
 interrupted, rerun **Actions → Release** with the same tag; every step
-converges. Never edit the version files or changelog by hand: land a
-Conventional Commit and let the release PR carry it.
-[Artifact verification](docs/security.md#release-artifact-verification) shows
+converges. [Artifact verification](docs/security.md#release-artifact-verification) shows
 how to check what a release published.

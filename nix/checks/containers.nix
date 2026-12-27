@@ -92,7 +92,7 @@ testers.runNixOSTest {
         return json.loads(machine.succeed(f"{CURL} -X {method} {data} {BRIDGE}{path}"))
 
     def streams(machine):
-        machine.wait_until_succeeds(f"{CURL} {BRIDGE}/status | grep -q '\"127.0.0.1\"'")
+        machine.wait_until_succeeds(f"{CURL} {BRIDGE}/api/status | grep -q '\"127.0.0.1\"'")
 
     def record(machine):
         recording = api(machine, "POST", "/api/recordings", {"source": "127.0.0.1", "title": "Test"})["recording"]["id"]

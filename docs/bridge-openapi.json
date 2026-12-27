@@ -1539,10 +1539,34 @@
   },
   "info": {
     "title": "StreamLine bridge API",
-    "version": "1.0.0"
+    "version": "2.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/health": {
+      "get": {
+        "operationId": "get_health",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "text/plain": {}
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Check bridge health"
+      }
+    },
     "/api/recordings": {
       "get": {
         "operationId": "list_recordings",
@@ -2101,6 +2125,24 @@
         "summary": "Replace a source's Sendspin pairing secret and return its pairing token"
       }
     },
+    "/api/status": {
+      "get": {
+        "operationId": "get_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BridgeStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read bridge and source status"
+      }
+    },
     "/api/transport": {
       "get": {
         "operationId": "get_transport",
@@ -2393,48 +2435,6 @@
           }
         ],
         "summary": "Check the bridge API token"
-      }
-    },
-    "/health": {
-      "get": {
-        "operationId": "get_health",
-        "responses": {
-          "200": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "503": {
-            "content": {
-              "text/plain": {}
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "summary": "Check bridge health"
-      }
-    },
-    "/status": {
-      "get": {
-        "operationId": "get_status",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BridgeStatus"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Read bridge and source status"
       }
     },
     "/streamline.wav": {

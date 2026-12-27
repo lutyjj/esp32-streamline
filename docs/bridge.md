@@ -17,8 +17,8 @@ locks all of those controls together.
 | --- | --- |
 | `/streamline.wav` | Live WAV from the sole source, or a pending pipeline before a source connects. |
 | `/streamline.wav?source=<source>` | Live WAV from an IPv4 cleartext source or authenticated TLS key id. |
-| `/status` | Bridge version, per-source playout/client statistics, latest PCM levels, and lifecycle state. |
-| `/health` | `200 OK` with `ok` while the required PCM listener is ready; `503` after a listener failure. |
+| `/api/status` | Bridge version, per-source playout/client statistics, latest PCM levels, and lifecycle state. |
+| `/api/health` | `200 OK` with `ok` while the required PCM listener is ready; `503` after a listener failure. |
 | `/api/openapi.json` | OpenAPI 3.1 contract generated from the running bridge routes and Pydantic models. |
 | `/` | Bridge console: sources, recordings, and settings at hash addresses such as `/#/recordings`. It requests everything relative to its own page, so the Home Assistant app serves it through ingress. |
 | `/api/recordings/*` | Recording capabilities and authenticated file/session operations. |
@@ -98,7 +98,7 @@ The bridge retains an inactive dynamic source for
 that interval reuses its playout pipeline. An active TCP connection, HTTP
 client, recording session, or Sendspin stream prevents eviction. Eviction and bridge shutdown
 stop and join the source's playout worker, so churned sources never accumulate
-threads. The `/status` lifecycle block reports the state, admission policy,
+threads. The `/api/status` lifecycle block reports the state, admission policy,
 consumer counts, current idle duration, and eviction interval.
 
 Each playout buffer admits at most one second of audio beyond
@@ -266,7 +266,7 @@ external players can reach. Include the published HTTP port and any reverse-prox
 do not include credentials, a query, or a fragment. Restart the bridge after
 changing a setting.
 
-`GET /status` reports this address as `public_url`. The console makes its
+`GET /api/status` reports this address as `public_url`. The console makes its
 requests relative to its own page, so they stay on the ingress path, but builds
 playback links from the advertised address. Without one, a console served at
 the bridge's root uses its HTTP origin; a console under a path prefix, such as

@@ -9,7 +9,7 @@ export async function liveSource(page: Page): Promise<string> {
   await expect
     .poll(
       async () => {
-        const answer = await page.request.get('/status').catch(() => null);
+        const answer = await page.request.get('/api/status').catch(() => null);
         if (!answer?.ok()) return '';
         const status = (await answer.json()) as {
           sources: Record<string, { lifecycle: { state: string } }>;

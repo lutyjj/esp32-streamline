@@ -12,7 +12,7 @@ from streamline_bridge.http.services import ServicesDep
 router = APIRouter()
 
 
-@router.get("/status", summary="Read bridge and source status")
+@router.get("/api/status", summary="Read bridge and source status")
 def get_status(services: ServicesDep) -> BridgeStatus:
     return BridgeStatus(
         bridge_version=services.version,
@@ -25,7 +25,7 @@ def get_status(services: ServicesDep) -> BridgeStatus:
 
 
 @router.get(
-    "/health",
+    "/api/health",
     summary="Check bridge health",
     response_class=PlainTextResponse,
     responses={503: {"content": {"text/plain": {}}}},

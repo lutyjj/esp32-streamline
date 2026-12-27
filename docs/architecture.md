@@ -271,8 +271,8 @@ The device always runs the embedded console and API. A bridge runs separately in
 - The standalone container shares the host's network. It serves PCM TCP `39000` in one configured mode and HTTP `8088`, and advertises the PCM listener over mDNS.
 - The Home Assistant app runs the same bridge package on the host network with Supervisor-owned options, private transport-key storage, and the same ports and advertisement.
 
-HTTP clients read `/streamline.wav`; `/status` exposes per-source bridge state;
-`/health` is the bridge readiness probe for its required PCM listener. A deployment with writable
+HTTP clients read `/streamline.wav`; `/api/status` exposes per-source bridge state;
+`/api/health` is the bridge readiness probe for its required PCM listener. A deployment with writable
 recording storage also serves the authenticated recordings API. A
 deployment with a Sendspin server URL dials Music Assistant from the bridge.
 Music Assistant, Snapcast, Icecast, editors, and media libraries remain

@@ -108,12 +108,12 @@ class HttpServerTests(unittest.TestCase):
 
     def test_a_connection_over_the_limit_is_rejected_until_one_ends(self) -> None:
         player = self.open_player()
-        self.assertEqual(self.request("GET", "/health")[0], 503)
+        self.assertEqual(self.request("GET", "/api/health")[0], 503)
 
         player.close()
         self.assert_source_released()
 
-        self.assertEqual(self.request("GET", "/health")[0], 200)
+        self.assertEqual(self.request("GET", "/api/health")[0], 200)
 
     def test_a_player_does_not_hold_up_the_shutdown(self) -> None:
         self.open_player()

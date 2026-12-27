@@ -62,7 +62,7 @@ describe('bridge requests', () => {
     answer(() => Response.json(bridgeStatus()));
     await getStatus();
 
-    expect(new URL(sent[0]?.url ?? '').pathname).toBe('/api/hassio_ingress/abc/status');
+    expect(new URL(sent[0]?.url ?? '').pathname).toBe('/api/hassio_ingress/abc/api/status');
   });
 
   it('report a refusal in the bridge’s words, on the field it names', async () => {

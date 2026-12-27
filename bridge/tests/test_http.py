@@ -32,8 +32,8 @@ class HttpContractTests(AppTestCase):
         self.client = self.make_client()
 
     def test_health_status_and_errors_have_stable_contracts(self) -> None:
-        health = self.client.get("/health")
-        status = self.client.get("/status")
+        health = self.client.get("/api/health")
+        status = self.client.get("/api/status")
         malformed = self.client.get("/streamline.wav?source=bridge.local")
         missing = self.client.get("/streamline.wav?source=192.0.2.10")
 
@@ -60,7 +60,7 @@ class HttpContractTests(AppTestCase):
     def test_health_fails_when_the_required_pcm_listener_is_unavailable(self) -> None:
         client = self.make_client(healthy=lambda: False)
 
-        response = client.get("/health")
+        response = client.get("/api/health")
 
         self.assertEqual((response.status_code, response.text), (503, "unhealthy\n"))
 
@@ -68,7 +68,7 @@ class HttpContractTests(AppTestCase):
         source = self.connect(self.sources, "192.0.2.10").source
         source.pipeline.ingest(1, bytes.fromhex("10270000f0d80080"))
 
-        response = self.client.get("/status")
+        response = self.client.get("/api/status")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
@@ -89,7 +89,7 @@ class HttpContractTests(AppTestCase):
         document = self.client.get("/api/openapi.json").json()
 
         self.assertEqual(document["info"]["title"], "StreamLine bridge API")
-        self.assertEqual(document["paths"]["/status"]["get"]["operationId"], "get_status")
+        self.assertEqual(document["paths"]["/api/status"]["get"]["operationId"], "get_status")
         self.assertEqual(document["paths"]["/api/recordings"]["post"]["operationId"], "start_recording")
         self.assertEqual(document["paths"]["/api/transport/keys/{key_id}"]["put"]["operationId"], "set_transport_key")
         self.assertEqual(document["paths"]["/api/unlock"]["post"]["operationId"], "unlock_bridge")
@@ -143,8 +143,8 @@ class HttpContractTests(AppTestCase):
             },
         )
         expected_responses = {
-            ("/status", "get"): {"200"},
-            ("/health", "get"): {"200", "503"},
+            ("/api/status", "get"): {"200"},
+            ("/api/health", "get"): {"200", "503"},
             ("/api/transport", "get"): {"200"},
             ("/api/unlock", "post"): {"200", "401", "503"},
             ("/api/transport/mode", "put"): {"200", "400", "401", "413", "503"},
@@ -176,7 +176,7 @@ class HttpContractTests(AppTestCase):
 
     def test_public_player_address_is_available_without_console_credentials(self) -> None:
         client = self.make_client(api_token="a" * 16, public_url="http://192.0.2.20:8099")
-        response = client.get("/status", headers={"X-Ingress-Path": "/api/hassio_ingress/session"})
+        response = client.get("/api/status", headers={"X-Ingress-Path": "/api/hassio_ingress/session"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["public_url"], "http://192.0.2.20:8099")
 
@@ -273,7 +273,7 @@ class SendspinApiTests(AppTestCase):
         client = self.make_client(api_token=self.token)
 
         snapshot = client.get("/api/sendspin")
-        status = client.get("/status")
+        status = client.get("/api/status")
         pairing = client.post(
             "/api/sendspin/sources/192.0.2.10/pairing-token", headers={"Authorization": f"Bearer {self.token}"}
         )

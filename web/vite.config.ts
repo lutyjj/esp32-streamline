@@ -32,9 +32,7 @@ function proxy({
   if (!bridge) return { '/api': { target: `http://${device || '192.168.71.1'}` } };
   const target = `http://${bridge}`;
   return {
-    ...Object.fromEntries(
-      ['/api', '/status', '/health', '/streamline.wav'].map((path) => [path, { target }]),
-    ),
+    ...Object.fromEntries(['/api', '/streamline.wav'].map((path) => [path, { target }])),
     // The bridge's own page behind a path prefix, which the proxy strips as
     // Home Assistant's ingress does (tests/e2e/bridge.spec.ts).
     '/ingress/': { target, rewrite: (path) => path.slice('/ingress'.length) },

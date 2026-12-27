@@ -58,7 +58,7 @@ validates immediately.
 - `http://<home-assistant-host>:8088/streamline.wav?source=<source-id>` selects one
   IPv4 cleartext source or authenticated key id when several devices feed the
   bridge.
-- `http://<home-assistant-host>:8088/status` reports per-source JSON stats.
+- `http://<home-assistant-host>:8088/api/status` reports per-source JSON stats.
 - **Open Web UI** opens the bridge console through Home Assistant ingress. On the LAN,
   `http://<home-assistant-host>:8088/` serves the same page.
 

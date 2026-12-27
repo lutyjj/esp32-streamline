@@ -48,7 +48,7 @@ def operation_id(route: APIRoute) -> str:
 def make_app(services: Services) -> FastAPI:
     app = BridgeApi(
         title="StreamLine bridge API",
-        version="1.0.0",
+        version="2.0.0",
         docs_url=None,
         redoc_url=None,
         openapi_url="/api/openapi.json",

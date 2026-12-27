@@ -43,7 +43,7 @@ function bridgeRequest(url: string, options: RequestInit, token: string): Reques
     ...options,
     signal:
       options.signal ??
-      AbortSignal.timeout(path === '/status' ? STATUS_WITHIN_MS : ANSWER_WITHIN_MS),
+      AbortSignal.timeout(path === '/api/status' ? STATUS_WITHIN_MS : ANSWER_WITHIN_MS),
   });
   if (token) request.headers.set('Authorization', `Bearer ${token}`);
   return request;

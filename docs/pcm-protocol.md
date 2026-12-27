@@ -132,7 +132,7 @@ records contain silence; the receiver never guesses that absent audio was quiet.
 
 ## Quality measurements
 
-Each source in bridge `GET /status` exposes lifetime `missing_packets` and
+Each source in bridge `GET /api/status` exposes lifetime `missing_packets` and
 `silence_packets` counters plus a `quality` object for the last minute.
 `missing_packets` counts absent positions at the playout deadline, not lost
 Wi-Fi frames. Late packets remain late even if TCP eventually delivers them.

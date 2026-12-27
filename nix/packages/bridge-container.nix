@@ -51,7 +51,7 @@ dockerTools.streamLayeredImage {
         "CMD"
         (lib.getExe python)
         "-Ic"
-        "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8088/health', timeout=2)"
+        "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8088/api/health', timeout=2)"
       ];
       # In nanoseconds.
       Interval = 30 * 1000000000;

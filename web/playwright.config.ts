@@ -35,7 +35,7 @@ export default defineConfig({
   webServer: [
     {
       command: 'demo-bridge',
-      url: `http://${demoBridge.address}/health`,
+      url: `http://${demoBridge.address}/api/health`,
       env: { STREAMLINE_API_TOKEN: demoBridge.token },
       gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
     },

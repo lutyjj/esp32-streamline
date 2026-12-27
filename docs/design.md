@@ -162,7 +162,7 @@ nix run .#bridge
 Home Assistant OS can run the same bridge as the Home Assistant app in
 `ha-app/`. The app exposes TCP `39000` for
 cleartext or authenticated TLS 1.3 PCM and HTTP `8088` for `/streamline.wav`,
-`/status`, and `/health`.
+`/api/status`, and `/api/health`.
 
 Set each ESP32 target to the bridge host and port `39000`; the bridge and device
 select cleartext or TLS for that same destination. Point an HTTP player at

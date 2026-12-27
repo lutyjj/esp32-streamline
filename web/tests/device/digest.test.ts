@@ -9,7 +9,7 @@ import {
 
 describe('digest response', () => {
   // The SHA-256 example from RFC 7616 section 3.9.1 pins the hash chain to
-  // the standard, the same vector the firmware's own tests pin.
+  // the standard.
   it('matches the RFC 7616 SHA-256 vector', () => {
     expect(
       digestResponse(
@@ -62,6 +62,8 @@ describe('digest session', () => {
       expect(fields?.get('username')).toBe(DIGEST_USERNAME);
       expect(fields?.get('realm')).toBe('streamline');
       expect(fields?.get('uri')).toBe('/api/restart');
+      expect(fields?.get('algorithm')).toBe('SHA-256');
+      expect(fields?.get('qop')).toBe('auth');
       expect(fields?.get('nc')).toBe(expectedNc);
       expect(fields?.get('response')).toBe(
         digestResponse(

@@ -1,14 +1,13 @@
-//! RFC 7616 digest authentication for mutating HTTP requests.
+//! RFC 7616 digest authentication of HTTP requests.
 //!
 //! The admin key never crosses the wire: a client proves possession by
 //! hashing it with a challenge nonce (SHA-256, `qop=auth`), and the device
 //! tracks each nonce's count so a captured exchange authorizes nothing.
-//! This module owns the protocol state machine and is host-tested; the
-//! HTTP adapter feeds it requests and a clock.
 
+use http_auth::ChallengeParser;
+use rand::{RngExt, rand_core::UnwrapErr, rngs::SysRng};
 use sha2::{Digest, Sha256};
-
-use crate::{hex, random::RandomBytes};
+use subtle::ConstantTimeEq;
 
 /// The one account this single-owner device has.
 pub const USERNAME: &str = "admin";
@@ -43,7 +42,7 @@ struct Nonce {
     issued_at_ms: u64,
     /// Highest accepted nonce count; a request must exceed it, so replaying
     /// a captured exchange fails even byte-identical.
-    last_nc: u32,
+    last_count: u32,
 }
 
 /// Server-side digest state: the live nonce table.
@@ -56,26 +55,22 @@ impl DigestAuthenticator {
     /// Mint a fresh nonce and return the `WWW-Authenticate` header value for
     /// a 401 response. `stale` tells a client its key is still right and
     /// only the nonce needs renewing.
-    pub fn challenge(&mut self, random: &mut impl RandomBytes, now_ms: u64, stale: bool) -> String {
+    pub fn challenge(&mut self, now_ms: u64, stale: bool) -> String {
         self.nonces
             .retain(|nonce| now_ms.saturating_sub(nonce.issued_at_ms) < NONCE_TTL_MS);
-        let mut bytes = [0_u8; NONCE_BYTES];
-        random.fill(&mut bytes);
-        let value = hex::encode(&bytes);
         if self.nonces.len() >= MAX_NONCES {
             self.nonces.remove(0);
         }
+        let nonce = hex::encode(UnwrapErr(SysRng).random::<[u8; NONCE_BYTES]>());
         self.nonces.push(Nonce {
-            value: value.clone(),
+            value: nonce.clone(),
             issued_at_ms: now_ms,
-            last_nc: 0,
+            last_count: 0,
         });
-        let mut header =
-            format!("Digest realm=\"{REALM}\", qop=\"auth\", algorithm=SHA-256, nonce=\"{value}\"");
-        if stale {
-            header.push_str(", stale=true");
-        }
-        header
+        let stale = if stale { ", stale=true" } else { "" };
+        format!(
+            "Digest realm=\"{REALM}\", qop=\"auth\", algorithm=SHA-256, nonce=\"{nonce}\"{stale}"
+        )
     }
 
     /// Check a request against the admin key. An empty key authorizes
@@ -94,166 +89,94 @@ impl DigestAuthenticator {
             return Verdict::Authorized;
         }
         let denied = Verdict::Denied { stale: false };
-        let Some(fields) = authorization.and_then(parse_digest_fields) else {
-            return denied;
-        };
-        let (Some(username), Some(realm), Some(nonce), Some(client_uri), Some(response)) = (
-            fields.get("username"),
-            fields.get("realm"),
-            fields.get("nonce"),
-            fields.get("uri"),
-            fields.get("response"),
-        ) else {
-            return denied;
-        };
-        let (Some(qop), Some(nc), Some(cnonce)) =
-            (fields.get("qop"), fields.get("nc"), fields.get("cnonce"))
+        // Credentials share the grammar of a challenge (RFC 9110, section 11.4).
+        let Some(Ok(credentials)) =
+            authorization.and_then(|header| ChallengeParser::new(header).next())
         else {
             return denied;
         };
-        if username.as_str() != USERNAME
-            || realm.as_str() != REALM
-            || client_uri.as_str() != uri
-            || qop.as_str() != "auth"
-            || fields
-                .get("algorithm")
-                .is_some_and(|algorithm| algorithm.as_str() != "SHA-256")
+        let given = |name: &str| {
+            let mut parameters = credentials.params.iter();
+            parameters
+                .find(|(parameter, _)| parameter.eq_ignore_ascii_case(name))
+                .map_or_else(String::new, |(_, value)| value.to_unescaped())
+        };
+        if !credentials.scheme.eq_ignore_ascii_case("Digest")
+            || given("username") != USERNAME
+            || given("realm") != REALM
+            || given("uri") != uri
+            || given("qop") != "auth"
+            || given("algorithm") != "SHA-256"
         {
             return denied;
         }
-        let Ok(count) = u32::from_str_radix(nc, 16) else {
+        let Ok(count) = u32::from_str_radix(&given("nc"), 16) else {
             return denied;
         };
 
-        let Some(entry) = self.nonces.iter_mut().find(|entry| entry.value == *nonce) else {
+        let Some(nonce) = self.nonces.iter_mut().find(|nonce| {
+            nonce.value == given("nonce")
+                && now_ms.saturating_sub(nonce.issued_at_ms) < NONCE_TTL_MS
+                && nonce.last_count < count
+        }) else {
             return Verdict::Denied { stale: true };
         };
-        if now_ms.saturating_sub(entry.issued_at_ms) >= NONCE_TTL_MS {
-            return Verdict::Denied { stale: true };
-        }
-        if count <= entry.last_nc {
-            return Verdict::Denied { stale: true };
-        }
-        let expected = response_hash(USERNAME, REALM, secret, method, uri, nonce, nc, cnonce);
-        if !constant_time_eq(expected.as_bytes(), response.as_bytes()) {
+        let ha1 = sha256_hex(&format!("{USERNAME}:{REALM}:{secret}"));
+        let ha2 = sha256_hex(&format!("{method}:{uri}"));
+        let expected = sha256_hex(&format!(
+            "{ha1}:{}:{}:{}:auth:{ha2}",
+            nonce.value,
+            given("nc"),
+            given("cnonce")
+        ));
+        if !bool::from(expected.as_bytes().ct_eq(given("response").as_bytes())) {
             return denied;
         }
-        entry.last_nc = count;
+        nonce.last_count = count;
         Verdict::Authorized
     }
 }
 
-/// The RFC 7616 `response` value for `algorithm=SHA-256, qop=auth`.
-/// `nc` is hashed exactly as the client sent it.
-#[allow(clippy::too_many_arguments)]
-fn response_hash(
-    username: &str,
-    realm: &str,
-    secret: &str,
-    method: &str,
-    uri: &str,
-    nonce: &str,
-    nc: &str,
-    cnonce: &str,
-) -> String {
-    let ha1 = sha256_hex(&format!("{username}:{realm}:{secret}"));
-    let ha2 = sha256_hex(&format!("{method}:{uri}"));
-    sha256_hex(&format!("{ha1}:{nonce}:{nc}:{cnonce}:auth:{ha2}"))
-}
-
-/// Parse a `Digest` authorization header into its fields. Values may be
-/// quoted (commas inside quotes do not split) or bare tokens; `None` for a
-/// non-Digest scheme or malformed syntax.
-fn parse_digest_fields(header: &str) -> Option<std::collections::HashMap<String, String>> {
-    let params = header.strip_prefix("Digest ")?;
-    let mut fields = std::collections::HashMap::new();
-    let mut rest = params.trim_start();
-    while !rest.is_empty() {
-        let (name, after_name) = rest.split_once('=')?;
-        let name = name.trim().to_ascii_lowercase();
-        let (value, remainder) = if let Some(quoted) = after_name.strip_prefix('"') {
-            let end = quoted.find('"')?;
-            (quoted[..end].to_owned(), &quoted[end + 1..])
-        } else {
-            match after_name.split_once(',') {
-                Some((token, remainder)) => (token.trim().to_owned(), remainder),
-                None => (after_name.trim().to_owned(), ""),
-            }
-        };
-        fields.insert(name, value);
-        rest = remainder.trim_start().trim_start_matches(',').trim_start();
-    }
-    Some(fields)
-}
-
-fn sha256_hex(input: &str) -> String {
-    hex::encode(&Sha256::digest(input.as_bytes()))
-}
-
-/// Length-checked constant-time byte comparison so response validation does
-/// not leak through timing.
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut diff = 0_u8;
-    for (x, y) in a.iter().zip(b) {
-        diff |= x ^ y;
-    }
-    diff == 0
+fn sha256_hex(text: &str) -> String {
+    hex::encode(Sha256::digest(text))
 }
 
 #[cfg(test)]
 mod tests {
+    use digest_auth::{Algorithm, AlgorithmType, AuthContext, HttpMethod, WwwAuthenticateHeader};
+
     use super::*;
-    use crate::random::RandomBytes;
 
-    struct Scripted(u8);
+    const SECRET: &str = "console-secret";
+    const MD5: Algorithm = Algorithm {
+        algo: AlgorithmType::MD5,
+        sess: false,
+    };
+    const DENIED: Verdict = Verdict::Denied { stale: false };
+    const STALE: Verdict = Verdict::Denied { stale: true };
 
-    impl RandomBytes for Scripted {
-        fn fill(&mut self, output: &mut [u8]) {
-            output.fill(self.0);
-            self.0 = self.0.wrapping_add(1);
+    /// A client that took one challenge.
+    struct Client(WwwAuthenticateHeader);
+
+    impl Client {
+        fn challenged_by(auth: &mut DigestAuthenticator, now_ms: u64) -> Self {
+            Self(digest_auth::parse(&auth.challenge(now_ms, false)).expect("a valid challenge"))
+        }
+
+        /// The header of the next request, which counts one higher.
+        fn sign(&mut self, secret: &str, method: &str, uri: &str) -> String {
+            let method = HttpMethod(method.into());
+            let context =
+                AuthContext::new_with_method(USERNAME, secret, uri, None::<&[u8]>, method);
+            self.0
+                .respond(&context)
+                .expect("a valid answer")
+                .to_string()
         }
     }
 
-    const SECRET: &str = "console-secret";
-
-    fn challenge_nonce(header: &str) -> String {
-        let fields = parse_digest_fields(header).expect("challenge parses");
-        fields
-            .get("nonce")
-            .expect("challenge carries nonce")
-            .clone()
-    }
-
-    fn authorization(method: &str, uri: &str, nonce: &str, nc: &str, secret: &str) -> String {
-        let response = response_hash(USERNAME, REALM, secret, method, uri, nonce, nc, "cnonce1");
-        format!(
-            "Digest username=\"{USERNAME}\", realm=\"{REALM}\", nonce=\"{nonce}\", \
-             uri=\"{uri}\", response=\"{response}\", qop=auth, nc={nc}, \
-             cnonce=\"cnonce1\", algorithm=SHA-256"
-        )
-    }
-
-    /// The SHA-256 example from RFC 7616 section 3.9.1, so the hash chain is
-    /// pinned to the standard rather than to this implementation.
-    #[test]
-    fn response_hash_matches_the_rfc_7616_vector() {
-        let response = response_hash(
-            "Mufasa",
-            "http-auth@example.org",
-            "Circle of Life",
-            "GET",
-            "/dir/index.html",
-            "7ypf/xlj9XXwfDPEoM4URrv/xwf94BcCAzFZH4GiTo0v",
-            "00000001",
-            "f2/wE4q74E6zIJEtWaHKaf5wv/H5QzzpXusqGemxURZJ",
-        );
-        assert_eq!(
-            response,
-            "753927fa0e85d155564e2e272a28d1802ca10daf4496794697cf8db5856cb6c1"
-        );
+    fn restart(auth: &mut DigestAuthenticator, header: &str, now_ms: u64) -> Verdict {
+        auth.authorize(SECRET, "POST", "/api/restart", Some(header), now_ms)
     }
 
     #[test]
@@ -271,7 +194,7 @@ mod tests {
         for header in [None, Some("Bearer console-secret"), Some("Digest")] {
             assert_eq!(
                 auth.authorize(SECRET, "POST", "/api/restart", header, 0),
-                Verdict::Denied { stale: false }
+                DENIED
             );
         }
     }
@@ -279,19 +202,13 @@ mod tests {
     #[test]
     fn a_correct_response_authorizes_and_a_wrong_key_does_not() {
         let mut auth = DigestAuthenticator::default();
-        let nonce = challenge_nonce(&auth.challenge(&mut Scripted(1), 0, false));
+        let mut client = Client::challenged_by(&mut auth, 0);
 
-        let wrong = authorization("POST", "/api/restart", &nonce, "00000001", "wrong-key");
-        assert_eq!(
-            auth.authorize(SECRET, "POST", "/api/restart", Some(&wrong), 10),
-            Verdict::Denied { stale: false }
-        );
+        let wrong = client.sign("wrong-key", "POST", "/api/restart");
+        assert_eq!(restart(&mut auth, &wrong, 10), DENIED);
 
-        let right = authorization("POST", "/api/restart", &nonce, "00000001", SECRET);
-        assert_eq!(
-            auth.authorize(SECRET, "POST", "/api/restart", Some(&right), 10),
-            Verdict::Authorized
-        );
+        let right = client.sign(SECRET, "POST", "/api/restart");
+        assert_eq!(restart(&mut auth, &right, 10), Verdict::Authorized);
     }
 
     /// The replay defense: a captured exchange reuses a nonce count, and the
@@ -299,89 +216,78 @@ mod tests {
     #[test]
     fn a_replayed_nonce_count_is_stale() {
         let mut auth = DigestAuthenticator::default();
-        let nonce = challenge_nonce(&auth.challenge(&mut Scripted(1), 0, false));
-        let header = authorization("POST", "/api/restart", &nonce, "00000001", SECRET);
+        let mut client = Client::challenged_by(&mut auth, 0);
+        let header = client.sign(SECRET, "POST", "/api/restart");
 
-        assert_eq!(
-            auth.authorize(SECRET, "POST", "/api/restart", Some(&header), 10),
-            Verdict::Authorized
-        );
-        assert_eq!(
-            auth.authorize(SECRET, "POST", "/api/restart", Some(&header), 20),
-            Verdict::Denied { stale: true }
-        );
+        assert_eq!(restart(&mut auth, &header, 10), Verdict::Authorized);
+        assert_eq!(restart(&mut auth, &header, 20), STALE);
 
-        let next = authorization("POST", "/api/restart", &nonce, "00000002", SECRET);
-        assert_eq!(
-            auth.authorize(SECRET, "POST", "/api/restart", Some(&next), 30),
-            Verdict::Authorized
-        );
+        let next = client.sign(SECRET, "POST", "/api/restart");
+        assert_eq!(restart(&mut auth, &next, 30), Verdict::Authorized);
     }
 
     /// The response hash binds method and URI, so a captured credential
     /// cannot be redirected at a different endpoint.
     #[test]
-    fn a_response_for_one_uri_does_not_authorize_another() {
+    fn a_response_authorizes_only_its_own_method_and_uri() {
         let mut auth = DigestAuthenticator::default();
-        let nonce = challenge_nonce(&auth.challenge(&mut Scripted(1), 0, false));
-        let header = authorization("POST", "/api/restart", &nonce, "00000001", SECRET);
-        assert_eq!(
-            auth.authorize(SECRET, "POST", "/api/factory-reset", Some(&header), 10),
-            Verdict::Denied { stale: false }
-        );
+        let mut client = Client::challenged_by(&mut auth, 0);
+
+        for (method, uri) in [("GET", "/api/restart"), ("POST", "/api/factory-reset")] {
+            let header = client.sign(SECRET, method, uri);
+            assert_eq!(restart(&mut auth, &header, 10), DENIED, "{method} {uri}");
+            let redirected = header.replace(uri, "/api/restart");
+            assert_eq!(restart(&mut auth, &redirected, 10), DENIED);
+        }
+    }
+
+    /// RFC 7616 lets a client that names no algorithm use MD5.
+    #[test]
+    fn a_weaker_algorithm_or_protection_is_denied() {
+        let mut auth = DigestAuthenticator::default();
+        let mut client = Client::challenged_by(&mut auth, 0);
+
+        let sha256 = std::mem::replace(&mut client.0.algorithm, MD5);
+        let md5 = client.sign(SECRET, "POST", "/api/restart");
+        assert_eq!(restart(&mut auth, &md5, 10), DENIED);
+        let unnamed = md5.replace(", algorithm=MD5", "");
+        assert_ne!(unnamed, md5);
+        assert_eq!(restart(&mut auth, &unnamed, 10), DENIED);
+
+        client.0.algorithm = sha256;
+        client.0.qop = None;
+        let without_count = client.sign(SECRET, "POST", "/api/restart");
+        assert_eq!(restart(&mut auth, &without_count, 10), DENIED);
     }
 
     #[test]
     fn an_unknown_or_expired_nonce_is_stale() {
         let mut auth = DigestAuthenticator::default();
-        let unknown = authorization("POST", "/api/restart", "feedface", "00000001", SECRET);
-        assert_eq!(
-            auth.authorize(SECRET, "POST", "/api/restart", Some(&unknown), 0),
-            Verdict::Denied { stale: true }
-        );
+        let mut stranger = Client::challenged_by(&mut DigestAuthenticator::default(), 0);
+        let unknown = stranger.sign(SECRET, "POST", "/api/restart");
+        assert_eq!(restart(&mut auth, &unknown, 0), STALE);
 
-        let nonce = challenge_nonce(&auth.challenge(&mut Scripted(1), 0, false));
-        let header = authorization("POST", "/api/restart", &nonce, "00000001", SECRET);
-        assert_eq!(
-            auth.authorize(SECRET, "POST", "/api/restart", Some(&header), NONCE_TTL_MS),
-            Verdict::Denied { stale: true }
-        );
+        let mut client = Client::challenged_by(&mut auth, 0);
+        let header = client.sign(SECRET, "POST", "/api/restart");
+        assert_eq!(restart(&mut auth, &header, NONCE_TTL_MS), STALE);
     }
 
     #[test]
     fn the_nonce_table_stays_bounded_and_evicts_the_oldest() {
         let mut auth = DigestAuthenticator::default();
-        let first = challenge_nonce(&auth.challenge(&mut Scripted(1), 0, false));
+        let mut first = Client::challenged_by(&mut auth, 0);
         for _ in 0..MAX_NONCES {
-            auth.challenge(&mut Scripted(2), 1, false);
+            auth.challenge(1, false);
         }
         assert_eq!(auth.nonces.len(), MAX_NONCES);
-        let header = authorization("POST", "/api/restart", &first, "00000001", SECRET);
-        assert_eq!(
-            auth.authorize(SECRET, "POST", "/api/restart", Some(&header), 2),
-            Verdict::Denied { stale: true }
-        );
+        let header = first.sign(SECRET, "POST", "/api/restart");
+        assert_eq!(restart(&mut auth, &header, 2), STALE);
     }
 
     #[test]
     fn a_stale_challenge_says_so_and_a_fresh_one_does_not() {
         let mut auth = DigestAuthenticator::default();
-        assert!(
-            auth.challenge(&mut Scripted(1), 0, true)
-                .ends_with("stale=true")
-        );
-        assert!(!auth.challenge(&mut Scripted(1), 0, false).contains("stale"));
-    }
-
-    #[test]
-    fn digest_fields_parse_quoted_and_bare_values() {
-        let fields = parse_digest_fields(
-            "Digest username=\"admin\", nc=00000001, uri=\"/api/x,y\", qop=auth",
-        )
-        .expect("header parses");
-        assert_eq!(fields.get("username").map(String::as_str), Some("admin"));
-        assert_eq!(fields.get("nc").map(String::as_str), Some("00000001"));
-        assert_eq!(fields.get("uri").map(String::as_str), Some("/api/x,y"));
-        assert_eq!(fields.get("qop").map(String::as_str), Some("auth"));
+        assert!(auth.challenge(0, true).contains("stale=true"));
+        assert!(!auth.challenge(0, false).contains("stale"));
     }
 }

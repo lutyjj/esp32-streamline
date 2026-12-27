@@ -120,7 +120,6 @@ impl From<TransportError> for MutationError {
             // The current key state forbids the operation: a client should back
             // out or finish the prior step, not resend different values.
             TransportError::PendingKeyExists
-            | TransportError::DuplicateKeyId
             | TransportError::NoPendingKey
             | TransportError::PendingKeyUnverified
             | TransportError::NoActiveKey => Self::Conflict(message),
@@ -201,7 +200,6 @@ mod tests {
         // from "finish or abandon the prior step".
         for error in [
             TransportError::PendingKeyExists,
-            TransportError::DuplicateKeyId,
             TransportError::NoPendingKey,
             TransportError::PendingKeyUnverified,
             TransportError::NoActiveKey,

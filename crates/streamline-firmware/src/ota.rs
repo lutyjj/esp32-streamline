@@ -71,7 +71,7 @@ pub fn signing_key_sha256() -> &'static str {
             sys::esp_secure_boot_get_signature_blocks_for_running_app(true, &raw mut digests)
         };
         if result == sys::ESP_OK && digests.num_digests > 0 {
-            streamline_core::hex::encode(&digests.key_digests[0])
+            hex::encode(digests.key_digests[0])
         } else {
             String::new()
         }

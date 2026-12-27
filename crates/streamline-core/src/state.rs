@@ -262,8 +262,9 @@ impl<S: GenerationStorage> StateStore<S> {
 }
 
 fn checksum(value: &str) -> String {
-    crate::hex::encode(&Sha256::digest(value.as_bytes()))
+    hex::encode(Sha256::digest(value))
 }
+
 #[cfg(test)]
 mod tests {
     use std::{cell::RefCell, collections::BTreeMap};
@@ -273,21 +274,9 @@ mod tests {
         board,
         config::{AudioSettings, AutoUpdateSchedule},
         profiles::{AUDIO_PROFILE_SCHEMA_VERSION, AudioProfile},
-        random::RandomBytes,
         transport::TransportMode,
         transport::TransportSettings,
     };
-
-    struct Sequence(u8);
-
-    impl RandomBytes for Sequence {
-        fn fill(&mut self, output: &mut [u8]) {
-            for byte in output {
-                *byte = self.0;
-                self.0 = self.0.wrapping_add(1);
-            }
-        }
-    }
 
     #[derive(Default)]
     struct FakeStorage {
@@ -444,7 +433,7 @@ mod tests {
             .expect("config")
             .transport
             .keys
-            .stage(&mut Sequence(0))
+            .stage()
             .expect("stage first key");
         let mut verified = staged.clone();
         verified
@@ -470,7 +459,7 @@ mod tests {
             .expect("config")
             .transport
             .keys
-            .stage(&mut Sequence(64))
+            .stage()
             .expect("stage rotation key");
         let mut rotation_verified = rotation_staged.clone();
         rotation_verified
@@ -498,7 +487,7 @@ mod tests {
             .expect("config")
             .transport
             .keys
-            .recover(&mut Sequence(128))
+            .recover()
             .expect("recover key");
 
         let mut discarded = rotation_staged.clone();

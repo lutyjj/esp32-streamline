@@ -12,7 +12,6 @@ use streamline_core::{
     board::{self, Board},
     config::{ConfigError, RuntimeConfig},
     profiles::AudioProfileCatalog,
-    random::RandomBytes,
     setup_network,
     state::{GenerationStorage, PersistentState, ResolvedState, StateStore},
     update::outcome::InstallRecord,
@@ -215,7 +214,7 @@ impl ConfigStore {
     /// The stored setup-AP password, or mint and persist a fresh one when the
     /// stored value is absent or malformed. Only a full flash erase removes
     /// the stored value.
-    pub fn ensure_setup_network_password(&self, random: &mut impl RandomBytes) -> Result<String> {
+    pub fn ensure_setup_network_password(&self) -> Result<String> {
         // A read failure must not look like an absent key. `optional_string`
         // collapses both to empty, which is right for a diagnostic note and
         // wrong for a credential: regenerating on a transient error would
@@ -229,14 +228,14 @@ impl ConfigStore {
             Some(password) if setup_network::is_valid_password(password) => Ok(password.to_owned()),
             Some(_) => {
                 log::warn!("stored setup-network password is malformed; generating a new one");
-                self.generate_setup_network_password(random)
+                self.generate_setup_network_password()
             }
-            None => self.generate_setup_network_password(random),
+            None => self.generate_setup_network_password(),
         }
     }
 
-    fn generate_setup_network_password(&self, random: &mut impl RandomBytes) -> Result<String> {
-        let password = setup_network::generate_password(random);
+    fn generate_setup_network_password(&self) -> Result<String> {
+        let password = setup_network::generate_password();
         self.nvs.set_str(KEY_SETUP_AP_PASSWORD, &password)?;
         Ok(password)
     }

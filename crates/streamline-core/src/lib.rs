@@ -28,7 +28,6 @@ pub mod conformance;
 #[cfg(test)]
 mod fragmented_heap;
 pub mod health;
-pub mod hex;
 pub mod identity;
 pub mod indicator;
 pub mod join_failure;
@@ -42,7 +41,6 @@ pub mod packet;
 pub mod play;
 pub mod profiles;
 pub mod protocol;
-pub mod random;
 pub mod reconnect;
 pub mod recovery;
 pub mod restart;

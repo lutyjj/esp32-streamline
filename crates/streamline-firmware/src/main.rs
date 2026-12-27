@@ -24,7 +24,6 @@ mod nvs;
 mod openeth;
 mod ota;
 mod pins;
-mod random;
 mod runtime;
 mod startup;
 mod status_light;
@@ -58,7 +57,7 @@ use streamline_core::{
 
 use crate::{
     buttons::Buttons, device::Device, main_loop::MainLoop, mdns::Mdns, nvs::ConfigStore,
-    random::EspRandom, status_light::StatusLight, supervisor::Supervisor,
+    status_light::StatusLight, supervisor::Supervisor,
 };
 
 fn main() {
@@ -132,10 +131,11 @@ fn start_device(
     // The setup network's credentials exist in every mode: the AP serves them
     // when it runs, and the factory-reset response shows them. Minted once at
     // first boot and kept in NVS for the device's life, so a pre-flashed
-    // unit's label stays true; only a full flash erase mints a fresh one.
+    // unit's label stays true; only a full flash erase mints a fresh one. The
+    // radio is still off, so the entropy is what the bootloader gathered.
     let setup_network = SetupNetwork {
         ssid: identity::setup_ssid(&wifi::device_suffix()?),
-        password: store.ensure_setup_network_password(&mut EspRandom)?,
+        password: store.ensure_setup_network_password()?,
     };
 
     let started = startup::start(

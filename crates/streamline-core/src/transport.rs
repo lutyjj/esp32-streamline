@@ -2,9 +2,8 @@
 
 use core::fmt;
 
+use rand::{RngExt, rand_core::UnwrapErr, rngs::SysRng};
 use serde::{Deserialize, Serialize};
-
-use crate::{hex, random::RandomBytes};
 
 pub const CONTRACT_VERSION: u8 = 1;
 pub const DEFAULT_PORT: u16 = 39_000;
@@ -30,41 +29,22 @@ serde_plain::derive_display_from_serialize!(TransportMode);
 
 /// Serializes as 64 lowercase hex characters — the one PSK representation
 /// shared by the stage response, the bridge key file, and the NVS record.
-#[derive(Clone, Eq, PartialEq)]
-pub struct TransportPsk([u8; PSK_BYTES]);
+#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+pub struct TransportPsk(#[serde(with = "hex")] [u8; PSK_BYTES]);
 
 impl TransportPsk {
-    pub const fn new(bytes: [u8; PSK_BYTES]) -> Self {
-        Self(bytes)
-    }
-
     pub const fn as_bytes(&self) -> &[u8; PSK_BYTES] {
         &self.0
     }
 
     pub fn hex(&self) -> String {
-        hex::encode(&self.0)
+        hex::encode(self.0)
     }
 }
 
 impl fmt::Debug for TransportPsk {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("<redacted transport PSK>")
-    }
-}
-
-impl Serialize for TransportPsk {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.hex())
-    }
-}
-
-impl<'de> Deserialize<'de> for TransportPsk {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        decode_hex(&text)
-            .map(Self)
-            .ok_or_else(|| serde::de::Error::custom("expected 64 lowercase hex characters"))
     }
 }
 
@@ -127,22 +107,17 @@ impl TransportKeys {
         self.pending_verified
     }
 
-    pub fn stage(&mut self, random: &mut impl RandomBytes) -> Result<TransportKey, TransportError> {
+    pub fn stage(&mut self) -> Result<TransportKey, TransportError> {
         if self.pending.is_some() {
             return Err(TransportError::PendingKeyExists);
         }
         let slot = self.active.map_or(KeySlot::A, KeySlot::other);
-        let mut id_random = [0_u8; KEY_ID_RANDOM_BYTES];
-        let mut psk = [0_u8; PSK_BYTES];
-        random.fill(&mut id_random);
-        random.fill(&mut psk);
+        let mut random = UnwrapErr(SysRng);
+        let id: [u8; KEY_ID_RANDOM_BYTES] = random.random();
         let key = TransportKey {
-            id: format!("{KEY_ID_PREFIX}{}", hex::encode(&id_random)),
-            psk: TransportPsk::new(psk),
+            id: format!("{KEY_ID_PREFIX}{}", hex::encode(id)),
+            psk: TransportPsk(random.random()),
         };
-        if self.active().is_some_and(|active| active.id() == key.id()) {
-            return Err(TransportError::DuplicateKeyId);
-        }
         self.set(slot, Some(key.clone()));
         self.pending = Some(slot);
         self.pending_verified = false;
@@ -151,12 +126,9 @@ impl TransportKeys {
 
     /// Stage a key in place of one that was lost: it overwrites an abandoned
     /// pending key and leaves the active one until activation.
-    pub fn recover(
-        &mut self,
-        random: &mut impl RandomBytes,
-    ) -> Result<TransportKey, TransportError> {
+    pub fn recover(&mut self) -> Result<TransportKey, TransportError> {
         self.pending = None;
-        self.stage(random)
+        self.stage()
     }
 
     pub fn mark_pending_verified(&mut self) -> Result<(), TransportError> {
@@ -216,14 +188,6 @@ impl TransportKeys {
             if !valid_key_id(key.id()) {
                 return Err(TransportError::InvalidKeyId);
             }
-        }
-        if self
-            .slot_a
-            .as_ref()
-            .zip(self.slot_b.as_ref())
-            .is_some_and(|(a, b)| a.id() == b.id())
-        {
-            return Err(TransportError::DuplicateKeyId);
         }
         Ok(())
     }
@@ -419,7 +383,6 @@ pub enum TransportError {
     UnsupportedVersion,
     InvalidKeyState,
     InvalidKeyId,
-    DuplicateKeyId,
     PendingKeyExists,
     NoPendingKey,
     PendingKeyUnverified,
@@ -432,7 +395,6 @@ impl fmt::Display for TransportError {
             Self::UnsupportedVersion => "unsupported PCM transport contract version",
             Self::InvalidKeyState => "invalid PCM transport key state",
             Self::InvalidKeyId => "invalid PCM transport key id",
-            Self::DuplicateKeyId => "PCM transport key ids must be unique",
             Self::PendingKeyExists => "a pending PCM transport key already exists",
             Self::NoPendingKey => "no pending PCM transport key exists",
             Self::PendingKeyUnverified => "pending PCM transport key has not been verified",
@@ -451,40 +413,11 @@ fn valid_key_id(value: &str) -> bool {
             .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
 }
 
-fn decode_hex(text: &str) -> Option<[u8; PSK_BYTES]> {
-    fn nibble(byte: u8) -> Option<u8> {
-        match byte {
-            b'0'..=b'9' => Some(byte - b'0'),
-            b'a'..=b'f' => Some(byte - b'a' + 10),
-            _ => None,
-        }
-    }
-    if text.len() != PSK_BYTES * 2 {
-        return None;
-    }
-    let mut decoded = [0_u8; PSK_BYTES];
-    for (slot, &[high, low]) in decoded.iter_mut().zip(text.as_bytes().as_chunks().0) {
-        *slot = (nibble(high)? << 4) | nibble(low)?;
-    }
-    Some(decoded)
-}
-
 #[cfg(test)]
 mod tests {
     use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
     use super::*;
-
-    struct Sequence(u8);
-
-    impl RandomBytes for Sequence {
-        fn fill(&mut self, output: &mut [u8]) {
-            for byte in output {
-                *byte = self.0;
-                self.0 = self.0.wrapping_add(1);
-            }
-        }
-    }
 
     struct Verifier(Result<(), &'static str>);
 
@@ -673,15 +606,14 @@ mod tests {
     #[test]
     fn activating_a_replacement_forgets_the_key_it_replaces() {
         let mut keys = TransportKeys::default();
-        let first = keys.stage(&mut Sequence(0)).expect("first key");
-        assert_eq!(first.id(), "eli1-000102030405060708090a0b0c0d0e0f");
-        assert_eq!(first.psk().as_bytes()[0], 16);
+        let first = keys.stage().expect("first key");
+        assert_eq!(keys.validate(), Ok(()), "a new key has a valid id");
         assert_eq!(keys.activate(), Err(TransportError::PendingKeyUnverified));
         keys.mark_pending_verified().expect("verified");
         keys.activate().expect("activated");
         assert_eq!(keys.active().map(TransportKey::id), Some(first.id()));
 
-        let second = keys.stage(&mut Sequence(64)).expect("rotation key");
+        let second = keys.stage().expect("rotation key");
         assert_eq!(keys.active().map(TransportKey::id), Some(first.id()));
         keys.mark_pending_verified().expect("verified");
         keys.activate().expect("replaced");
@@ -690,19 +622,19 @@ mod tests {
         assert!(!stored.contains(&first.psk().hex()));
         assert_eq!(keys.validate(), Ok(()));
 
-        keys.stage(&mut Sequence(128)).expect("another replacement");
+        keys.stage().expect("another replacement");
     }
 
     #[test]
     fn recovery_replaces_the_pending_key_and_keeps_the_active_one() {
         let mut keys = TransportKeys::default();
-        keys.stage(&mut Sequence(0)).expect("first");
+        keys.stage().expect("first");
         keys.mark_pending_verified().expect("verified");
         keys.activate().expect("active");
-        let abandoned = keys.stage(&mut Sequence(64)).expect("pending");
+        let abandoned = keys.stage().expect("pending");
         keys.mark_pending_verified().expect("verified");
 
-        let recovered = keys.recover(&mut Sequence(128)).expect("recovered");
+        let recovered = keys.recover().expect("recovered");
 
         assert_ne!(recovered.id(), abandoned.id());
         assert_eq!(keys.pending().map(TransportKey::id), Some(recovered.id()));
@@ -729,7 +661,7 @@ mod tests {
     #[test]
     fn persisted_psks_are_their_64_character_hex_form() {
         let mut keys = TransportKeys::default();
-        let key = keys.stage(&mut Sequence(0)).expect("key");
+        let key = keys.stage().expect("key");
         let encoded = serde_json::to_string(&keys).expect("encodable");
         assert!(encoded.contains(&format!(r#""psk":"{}""#, key.psk().hex())));
         let decoded: TransportKeys = serde_json::from_str(&encoded).expect("decodable");
@@ -745,15 +677,15 @@ mod tests {
         let mut keys = TransportKeys::default();
         assert_eq!(keys.discard_pending(), Err(TransportError::NoPendingKey));
 
-        keys.stage(&mut Sequence(0)).expect("first");
+        keys.stage().expect("first");
         keys.discard_pending().expect("discarded");
         assert_eq!(keys, TransportKeys::default());
 
-        keys.stage(&mut Sequence(0)).expect("first again");
+        keys.stage().expect("first again");
         keys.mark_pending_verified().expect("verified");
         keys.activate().expect("active");
         let active = keys.active().map(TransportKey::id).map(str::to_owned);
-        keys.stage(&mut Sequence(64)).expect("rotation");
+        keys.stage().expect("rotation");
         keys.discard_pending().expect("rotation abandoned");
         assert_eq!(
             keys.active().map(TransportKey::id).map(str::to_owned),
@@ -766,7 +698,7 @@ mod tests {
     #[test]
     fn persisted_psks_are_not_exposed_by_debug_output() {
         let mut keys = TransportKeys::default();
-        let key = keys.stage(&mut Sequence(0)).expect("key");
+        let key = keys.stage().expect("key");
         let debug = format!("{keys:?}");
         assert!(!debug.contains(&key.psk().hex()));
         assert!(debug.contains("redacted"));
@@ -775,7 +707,7 @@ mod tests {
     #[test]
     fn a_target_change_voids_a_pending_verification() {
         let mut keys = TransportKeys::default();
-        keys.stage(&mut Sequence(0)).expect("key");
+        keys.stage().expect("key");
         keys.mark_pending_verified().expect("verified");
 
         keys.reset_pending_verification();
@@ -788,7 +720,7 @@ mod tests {
     #[test]
     fn pending_verification_changes_state_only_after_the_probe_succeeds() {
         let mut settings = TransportSettings::default();
-        settings.keys.stage(&mut Sequence(0)).expect("key");
+        settings.keys.stage().expect("key");
 
         let rejected = verify_pending(
             &mut settings,

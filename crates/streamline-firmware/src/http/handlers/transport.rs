@@ -8,7 +8,7 @@ use streamline_core::{
 };
 
 use super::super::{Request, requests::form, responses::Answer};
-use crate::{device::Device, random::EspRandom};
+use crate::device::Device;
 
 pub(super) fn set_transport_mode(
     request: &mut Request<'_, '_>,
@@ -32,9 +32,7 @@ pub(super) fn stage_transport_key(
     _: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {
-    update_keys(device, |next| {
-        key_answer(&next.transport.keys.stage(&mut EspRandom)?)
-    })
+    update_keys(device, |next| key_answer(&next.transport.keys.stage()?))
 }
 
 pub(super) fn verify_transport_key(
@@ -84,7 +82,7 @@ pub(super) fn recover_transport(
 ) -> Result<Answer, MutationError> {
     update_keys(device, |next| {
         next.transport.mode = TransportMode::Cleartext;
-        key_answer(&next.transport.keys.recover(&mut EspRandom)?)
+        key_answer(&next.transport.keys.recover()?)
     })
 }
 

@@ -281,12 +281,6 @@ mod tests {
 
     #[test]
     fn wifi_target_edits_invalidate_only_changed_endpoints() {
-        struct Random;
-        impl crate::random::RandomBytes for Random {
-            fn fill(&mut self, output: &mut [u8]) {
-                output.fill(7);
-            }
-        }
         for (host, port, changed) in [
             (None, None, false),
             (Some("bridge.local"), Some(39_000), false),
@@ -296,7 +290,7 @@ mod tests {
             (Some(""), None, true),
         ] {
             let mut current = configured();
-            current.transport.keys.stage(&mut Random).unwrap();
+            current.transport.keys.stage().unwrap();
             current.transport.keys.mark_pending_verified().unwrap();
             let mut next = replace_wifi(
                 current,

@@ -8,7 +8,6 @@ use streamline_core::{
 };
 
 use super::Request;
-use crate::random::EspRandom;
 
 /// Authorize a request against the configured admin key, RFC 7616 digest.
 ///
@@ -39,7 +38,7 @@ pub(super) fn authorize(
     );
     match verdict {
         Verdict::Authorized => Ok(()),
-        Verdict::Denied { stale } => Err(authenticator.challenge(&mut EspRandom, now_ms(), stale)),
+        Verdict::Denied { stale } => Err(authenticator.challenge(now_ms(), stale)),
     }
 }
 

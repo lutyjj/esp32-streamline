@@ -461,6 +461,8 @@ export class FakeDevice {
       fields.get('username') !== DIGEST_USERNAME ||
       fields.get('realm') !== DIGEST_REALM ||
       fields.get('uri') !== uri ||
+      fields.get('algorithm') !== 'SHA-256' ||
+      fields.get('qop') !== 'auth' ||
       !this.nonce ||
       fields.get('nonce') !== this.nonce.value ||
       !Number.isFinite(count) ||

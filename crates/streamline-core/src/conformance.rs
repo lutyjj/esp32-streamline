@@ -10,12 +10,9 @@
 
 use serde::Serialize;
 
-use crate::{
-    hex,
-    protocol::{
-        BITS_PER_SAMPLE, BYTES_PER_FRAME, CHANNELS, FRAMES_PER_PACKET, HEADER_LEN, MAGIC,
-        PAYLOAD_BYTES, PacketHeader, SAMPLE_RATE_HZ, VERSION,
-    },
+use crate::protocol::{
+    BITS_PER_SAMPLE, BYTES_PER_FRAME, CHANNELS, FRAMES_PER_PACKET, HEADER_LEN, MAGIC,
+    PAYLOAD_BYTES, PacketHeader, SAMPLE_RATE_HZ, VERSION,
 };
 
 /// Wire constants both implementations must share.
@@ -100,7 +97,7 @@ fn valid_frames() -> Vec<ValidFrame> {
         sequence: 123,
         frames: FRAMES_PER_PACKET,
         payload_bytes: 0,
-        frame_hex: hex::encode(&PacketHeader::silence(123).encode()),
+        frame_hex: hex::encode(PacketHeader::silence(123).encode()),
     }])
     .collect()
 }

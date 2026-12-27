@@ -56,8 +56,8 @@ describe('hardware writes', () => {
   });
 
   it('carry a new name to the status the rail reads', async () => {
-    await renameDevice('  Turntable  ');
-    expect(status.value?.device_name).toBe('Turntable');
+    await renameDevice('  Cafe\u0301  ');
+    expect(status.value?.device_name).toBe('Café');
   });
 
   it('refuse a name past the contract limit before it is sent', () => {

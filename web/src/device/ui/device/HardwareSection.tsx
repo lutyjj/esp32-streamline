@@ -36,7 +36,13 @@ import { BUTTON_ACTIONS, type ButtonRow, buttonRows, DESTRUCTIVE_ACTION } from '
 import { LED_ROLES, type LedRow, ledRows } from '../../lib/leds';
 import { withRestart } from '../../state/access';
 import { status } from '../../state/device';
-import { assignButton, assignLed, nameProblem, renameDevice } from '../../state/hardware';
+import {
+  assignButton,
+  assignLed,
+  cleanName,
+  nameProblem,
+  renameDevice,
+} from '../../state/hardware';
 import { updateLock } from '../../state/ota';
 import { boardsQuery, settingsQuery } from '../../state/queries';
 
@@ -77,7 +83,7 @@ function NameCard({ saved }: { saved: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
   const name = draft ?? saved;
-  const unsaved = draft !== null && draft.trim() !== saved;
+  const unsaved = draft !== null && cleanName(draft) !== saved;
   const save = useMutation(
     {
       mutationFn: () => renameDevice(name),

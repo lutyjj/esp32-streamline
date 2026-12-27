@@ -146,6 +146,8 @@ pub struct ActiveAudioProfileRequest {
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct NameSettingsRequest {
+    /// The name in mDNS too, which expects Unicode normalization form C there
+    /// (RFC 6763). The device keeps the text as sent.
     #[serde(default)]
     #[cfg_attr(feature = "contract", schema(max_length = 32))]
     pub name: String,

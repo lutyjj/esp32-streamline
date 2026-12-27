@@ -23,9 +23,6 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 backon = { version = "1.6", default-features = false }
-# ICU4X ships NFC data apart from the compatibility forms, which keeps the DNS-SD
-# name normalizer in identity.rs about 67 KB smaller than unicode-normalization.
-icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 log.workspace = true
 serde.workspace = true
 serde_json.workspace = true

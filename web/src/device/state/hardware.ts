@@ -34,14 +34,17 @@ export function assignLed(id: string, role: LedRole): Promise<Ack | null> {
   return settingsWrite(() => setLed({ id, role }));
 }
 
+/** The device repeats its name in mDNS, which expects composed characters. */
+export const cleanName = (value: string) => value.trim().normalize();
+
 /** Why the contract refuses `value` as the device's name, or null. */
 export function nameProblem(value: string): string | null {
-  return v.is(nameRule.entries.name, value.trim()) ? null : 'A name has at most 32 characters.';
+  return v.is(nameRule.entries.name, cleanName(value)) ? null : 'A name has at most 32 characters.';
 }
 
 /** The status carries the name to the rail and the tab, so the write reads it back. */
 export async function renameDevice(name: string): Promise<Ack | null> {
-  const done = await withAccess(() => setName({ name: name.trim() }));
+  const done = await withAccess(() => setName({ name: cleanName(name) }));
   if (done) await readBack();
   return done;
 }

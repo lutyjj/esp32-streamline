@@ -162,7 +162,8 @@ class TransportControl:
     the HTTP adapter drives mode and key mutations through it. Every mutation
     persists first, then disconnects the producers it invalidates: a mode
     change drops all of them so exactly one protocol is ever admitted, and a
-    key replacement or deletion drops only that key's live TLS sessions.
+    key replacement or deletion drops that key's live TLS sessions and every
+    connection that still authenticates.
     """
 
     def __init__(self, store: TransportStateStore, *, port: int) -> None:

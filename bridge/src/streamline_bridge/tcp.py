@@ -5,8 +5,10 @@ import logging
 import math
 import socket
 import threading
+import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from socketserver import BaseRequestHandler, ThreadingTCPServer
+from typing import TYPE_CHECKING, Any, Protocol
 
 from streamline_bridge.protocol import HEADER, parse_header
 from streamline_bridge.sources import SourceAdmissionError, SourceLease, SourceRegistry
@@ -18,6 +20,10 @@ if TYPE_CHECKING:
     from streamline_bridge.pipeline import AudioPipeline
 
 logger = logging.getLogger(__name__)
+
+# How long the listener waits after a failed accept, as asyncio does. The connection stays in
+# the kernel's queue, so without a pause the listener would try again at once.
+ACCEPT_RETRY_SECONDS = 1.0
 
 
 @dataclass(frozen=True)
@@ -31,65 +37,9 @@ class ConnectionAuthenticator(Protocol):
     def authenticate(self, conn: socket.socket, addr: tuple[str, int]) -> AuthenticatedConnection: ...
 
 
-class AuthenticatorSource(Protocol):
-    """Supplies the authenticator matching the transport mode at accept time."""
-
-    def producer_authenticator(self) -> ConnectionAuthenticator: ...
-
-
 class CleartextAuthenticator:
     def authenticate(self, conn: socket.socket, addr: tuple[str, int]) -> AuthenticatedConnection:
         return AuthenticatedConnection(conn, addr[0], "cleartext")
-
-
-class _FixedAuthenticatorSource:
-    def __init__(self, authenticator: ConnectionAuthenticator) -> None:
-        self._authenticator = authenticator
-
-    def producer_authenticator(self) -> ConnectionAuthenticator:
-        return self._authenticator
-
-
-class _LiveConnections:
-    """Track live producer sockets and their authenticated identities.
-
-    A mode switch drops every socket; a key mutation drops only the sockets
-    that authenticated with that key.
-    """
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._sockets: dict[socket.socket, AuthenticatedConnection | None] = {}
-
-    def add(self, sock: socket.socket) -> None:
-        with self._lock:
-            self._sockets[sock] = None
-
-    def replace(self, old: socket.socket, authenticated: AuthenticatedConnection) -> None:
-        with self._lock:
-            self._sockets.pop(old, None)
-            self._sockets[authenticated.socket] = authenticated
-
-    def discard(self, sock: socket.socket) -> None:
-        with self._lock:
-            self._sockets.pop(sock, None)
-
-    def shutdown_matching(self, source_key: str | None) -> None:
-        """Shut down every socket, or only TLS sockets holding ``source_key``."""
-        with self._lock:
-            live = tuple(
-                sock
-                for sock, authenticated in self._sockets.items()
-                if source_key is None
-                or (
-                    authenticated is not None
-                    and authenticated.transport == "tls-psk"
-                    and authenticated.source_key == source_key
-                )
-            )
-        for sock in live:
-            with contextlib.suppress(OSError):
-                sock.shutdown(socket.SHUT_RDWR)
 
 
 def recv_exact(conn: socket.socket, size: int, *, allow_eof: bool = False, allow_idle: bool = False) -> bytes | None:
@@ -148,8 +98,47 @@ def receive_source(
             logger.info("source %s:%s disconnected", addr[0], addr[1])
 
 
-class TcpIngestServer:
-    """Accept TCP producers and attach each to its source lifecycle."""
+@dataclass
+class LiveConnection:
+    """A connection of the listener, from its accept until its thread ends."""
+
+    socket: socket.socket
+    # The key of an authenticated TLS session.
+    key_id: str | None = None
+    authenticating: bool = True
+    dropped: bool = False
+
+
+class ProducerHandler(BaseRequestHandler):
+    """Authenticate the connection of a device, then receive its packets until it ends."""
+
+    server: TcpIngestServer
+
+    def handle(self) -> None:
+        self.request.settimeout(self.server.idle_timeout_seconds)
+        try:
+            connection = self.server.authenticator().authenticate(self.request, self.client_address)
+            with connection.socket as stream:
+                self.server.note_authenticated(self.request, connection)
+                lease = self.server.sources.lease_producer(
+                    connection.source_key, stream, peer_ip=self.client_address[0], transport=connection.transport
+                )
+                logger.info("source %s connected over %s", lease.key, connection.transport)
+                receive_source(lease, stream, self.client_address)
+        except (OSError, ValueError, SourceAdmissionError) as exc:
+            logger.warning("rejected producer connection from %s: %s", self.client_address[0], exc)
+
+
+class TcpIngestServer(ThreadingTCPServer):
+    """Accept the connections of the devices, and receive each in its own thread.
+
+    ``authenticator`` names what authenticates a connection that arrives now.
+    """
+
+    allow_reuse_address = True
+    request_queue_size = socket.SOMAXCONN
+    # `close` waits for the connections, not for threads: one that failed to start never ends.
+    daemon_threads = True
 
     def __init__(
         self,
@@ -158,206 +147,88 @@ class TcpIngestServer:
         port: int,
         idle_timeout_seconds: float,
         max_connections: int,
-        authenticators: AuthenticatorSource | None = None,
-        connection_slots: threading.BoundedSemaphore | None = None,
-        listener_factory: Callable[[], socket.socket] | None = None,
+        authenticator: Callable[[], ConnectionAuthenticator],
     ) -> None:
-        if max_connections < 1:
-            raise ValueError("TCP connection limit must be positive")
-        self._sources = sources
-        self._bind = bind
-        self._port = port
-        self._idle_timeout_seconds = idle_timeout_seconds
-        self._connection_slots = connection_slots or threading.BoundedSemaphore(max_connections)
-        self._authenticators = authenticators or _FixedAuthenticatorSource(CleartextAuthenticator())
-        self._live = _LiveConnections()
-        self._listener_factory = listener_factory or (lambda: socket.socket(socket.AF_INET, socket.SOCK_STREAM))
-        self._state_lock = threading.Lock()
-        self._listener: socket.socket | None = None
-        self._listener_thread: threading.Thread | None = None
-        self._workers: set[threading.Thread] = set()
-        self._stopping = threading.Event()
-        self._failure: Exception | None = None
-        self._on_failure: Callable[[Exception], None] | None = None
+        super().__init__((bind, port), ProducerHandler, bind_and_activate=False)
+        self.sources = sources
+        self.idle_timeout_seconds = idle_timeout_seconds
+        self.authenticator = authenticator
+        self._max_connections = max_connections
+        self._connections: dict[socket.socket, LiveConnection] = {}
+        self._changed = threading.Condition()
+        self._accepting = threading.Thread(target=self.serve_forever, name="pcm-listener", daemon=True)
 
     @property
     def healthy(self) -> bool:
-        with self._state_lock:
-            return self._listener is not None and self._failure is None and not self._stopping.is_set()
+        return self._accepting.is_alive()
 
-    @property
-    def failure(self) -> Exception | None:
-        with self._state_lock:
-            return self._failure
-
-    @property
-    def bound_port(self) -> int:
-        with self._state_lock:
-            if self._listener is None:
-                raise RuntimeError("TCP listener has not started")
-            return int(self._listener.getsockname()[1])
-
-    def start(self, on_failure: Callable[[Exception], None] | None = None) -> None:
-        """Bind synchronously, then start the owned accept loop."""
-        with self._state_lock:
-            if self._stopping.is_set():
-                raise RuntimeError("TCP listener is closed")
-            if self._listener is not None or self._listener_thread is not None:
-                raise RuntimeError("TCP listener already started")
-        listener = self._listener_factory()
-        try:
-            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            listener.bind((self._bind, self._port))
-            listener.listen()
-        except BaseException:
-            listener.close()
-            raise
-        thread = threading.Thread(target=self._serve, name="pcm-listener", daemon=True)
-        try:
-            with self._state_lock:
-                if self._stopping.is_set():
-                    raise RuntimeError("TCP listener is closed")
-                self._listener = listener
-                self._listener_thread = thread
-                self._on_failure = on_failure
-                try:
-                    thread.start()
-                except BaseException:
-                    self._listener = None
-                    self._listener_thread = None
-                    raise
-        except BaseException:
-            listener.close()
-            raise
-        logger.info("listening for ESP32 TCP on %s:%s", self._bind, self.bound_port)
-
-    def _serve(self) -> None:
-        with self._state_lock:
-            listener = self._listener
-        if listener is None:
-            return
-        try:
-            while not self._stopping.is_set():
-                conn, addr = listener.accept()
-                try:
-                    self.accept(conn, addr)
-                except Exception:
-                    with contextlib.suppress(OSError):
-                        conn.close()
-                    raise
-        except Exception as exc:
-            if not self._stopping.is_set():
-                self._fail(exc)
-
-    def _fail(self, exc: Exception) -> None:
-        with self._state_lock:
-            if self._stopping.is_set() or self._failure is not None:
-                return
-            self._failure = exc
-            callback = self._on_failure
-        logger.error("PCM listener failed: %s", exc)
-        self.close_producers()
-        if callback is not None:
-            callback(exc)
-
-    def accept(self, conn: socket.socket, addr: tuple[str, int]) -> None:
-        if not self._connection_slots.acquire(blocking=False):
-            logger.warning("rejected TCP source %s:%s: connection limit reached", addr[0], addr[1])
-            conn.close()
-            return
-        rejected = False
-        try:
-            worker = threading.Thread(
-                target=self._worker,
-                args=(conn, addr),
-                name=f"pcm-source-{addr[0]}:{addr[1]}",
-                daemon=True,
-            )
-            with self._state_lock:
-                if self._stopping.is_set():
-                    rejected = True
-                else:
-                    self._workers.add(worker)
-                    try:
-                        worker.start()
-                    except BaseException:
-                        self._workers.discard(worker)
-                        raise
-        except BaseException:
-            conn.close()
-            self._connection_slots.release()
-            raise
-        if rejected:
-            conn.close()
-            self._connection_slots.release()
-
-    def _worker(self, conn: socket.socket, addr: tuple[str, int]) -> None:
-        try:
-            self._authenticate_and_receive(conn, addr)
-        finally:
-            self._connection_slots.release()
-            with self._state_lock:
-                self._workers.discard(threading.current_thread())
-
-    def close_producers(self, source_key: str | None = None) -> None:
-        """Drop live producers: all of them, or only one key's TLS sessions."""
-        self._live.shutdown_matching(source_key)
+    def start(self) -> None:
+        """Bind the address, so that a caller learns of a failure, then accept connections."""
+        self.server_bind()
+        self.server_activate()
+        self._accepting.start()
+        logger.info("listening for ESP32 TCP on %s:%s", *self.server_address[:2])
 
     def close(self) -> None:
-        """Close the listener and producers, then join every owned worker."""
-        self._stopping.set()
-        with self._state_lock:
-            listener = self._listener
-            listener_thread = self._listener_thread
-            self._listener = None
-        if listener is not None:
-            with contextlib.suppress(OSError):
-                listener.shutdown(socket.SHUT_RDWR)
-            with contextlib.suppress(OSError):
-                listener.close()
+        """Close the listener and the connections, and wait until each has released its source."""
+        if self._accepting.is_alive():
+            self.shutdown()
+            self._accepting.join()
         self.close_producers()
-        if listener_thread is not None and listener_thread is not threading.current_thread():
-            listener_thread.join()
-        while True:
-            with self._state_lock:
-                workers = tuple(worker for worker in self._workers if worker is not threading.current_thread())
-            if not workers:
-                break
-            for worker in workers:
-                worker.join()
+        with self._changed:
+            self._changed.wait_for(lambda: not self._connections)
+        self.server_close()
 
-    def _authenticate_and_receive(self, conn: socket.socket, addr: tuple[str, int]) -> None:
-        self._live.add(conn)
-        stream = conn
+    def close_producers(self, source_key: str | None = None) -> None:
+        """Drop the live connections: all of them, or only the TLS sessions of one key.
+
+        A connection that still authenticates may use that key, so it goes too.
+        """
+        with self._changed:
+            for connection in self._connections.values():
+                if source_key is None or connection.authenticating or connection.key_id == source_key:
+                    connection.dropped = True
+                    with contextlib.suppress(OSError):
+                        connection.socket.shutdown(socket.SHUT_RDWR)
+
+    def note_authenticated(self, request: socket.socket, authenticated: AuthenticatedConnection) -> None:
+        """Take over the socket of the TLS session, unless the connection was dropped meanwhile."""
+        with self._changed:
+            connection = self._connections[request]
+            if connection.dropped:
+                raise ValueError("the bridge dropped the connection during its authentication")
+            connection.socket = authenticated.socket
+            connection.key_id = authenticated.source_key if authenticated.transport == "tls-psk" else None
+            connection.authenticating = False
+
+    def server_bind(self) -> None:
+        """Bind the listener, whose options every connection inherits."""
+        keepalive_seconds = max(1, math.ceil(self.idle_timeout_seconds))
+        self.socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        self.socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, keepalive_seconds)
+        self.socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, keepalive_seconds)
+        self.socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 3)
+        super().server_bind()
+
+    def get_request(self) -> tuple[socket.socket, Any]:
         try:
-            conn.settimeout(self._idle_timeout_seconds)
-            authenticated = self._authenticators.producer_authenticator().authenticate(conn, addr)
-            stream = authenticated.socket
-            self._live.replace(conn, authenticated)
-            stream.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            keepalive_seconds = max(1, math.ceil(self._idle_timeout_seconds))
-            stream.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-            stream.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, keepalive_seconds)
-            stream.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, keepalive_seconds)
-            stream.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 3)
-            stream.settimeout(self._idle_timeout_seconds)
-            try:
-                lease = self._sources.lease_producer(
-                    authenticated.source_key,
-                    stream,
-                    peer_ip=addr[0],
-                    transport=authenticated.transport,
-                )
-            except SourceAdmissionError as exc:
-                logger.warning("rejected %s source: %s", authenticated.transport, exc)
-                stream.close()
-                return
-            logger.info("source %s connected over %s", lease.key, authenticated.transport)
-            receive_source(lease, stream, addr)
-        except (OSError, ValueError) as exc:
-            conn.close()
-            logger.warning("rejected producer connection: %s", exc)
-        finally:
-            self._live.discard(stream)
-            self._live.discard(conn)
-            stream.close()
+            return super().get_request()
+        except OSError as exc:
+            logger.warning("cannot accept a connection: %s", exc)
+            time.sleep(ACCEPT_RETRY_SECONDS)
+            raise
+
+    def verify_request(self, request: Any, client_address: Any) -> bool:
+        with self._changed:
+            if len(self._connections) < self._max_connections:
+                self._connections[request] = LiveConnection(request)
+                return True
+        logger.warning("rejected TCP source %s:%s: connection limit reached", *client_address)
+        return False
+
+    def close_request(self, request: Any) -> None:
+        super().close_request(request)
+        with self._changed:
+            self._connections.pop(request, None)
+            self._changed.notify_all()

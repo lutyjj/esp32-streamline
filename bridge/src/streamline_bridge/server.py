@@ -69,7 +69,7 @@ def run(settings: Settings) -> int:
         settings.tcp_port,
         settings.source_idle_timeout_seconds,
         max_connections=settings.max_sources * 2,
-        authenticators=transport,
+        authenticator=transport.producer_authenticator,
     )
     transport.bind_producer_disconnect(pcm_server.close_producers)
     server = make_server(
@@ -92,7 +92,7 @@ def run(settings: Settings) -> int:
     result = 0
     advertisement: BridgeAdvertisement | None = None
     try:
-        pcm_server.start(on_failure=lambda _exc: setattr(server, "should_exit", True))
+        pcm_server.start()
         advertisement = advertise(
             settings.bridge_name, settings.tcp_bind, settings.tcp_port, settings.http_bind, settings.http_port
         )
@@ -101,8 +101,6 @@ def run(settings: Settings) -> int:
             logger.info("publishing sources to Sendspin server %s", settings.sendspin_server_url)
         logger.info("serving HTTP WAV on http://%s:%s/streamline.wav", settings.http_bind, settings.http_port)
         serve(server)
-        if pcm_server.failure is not None:
-            result = 1
     except OSError as exc:
         logger.error("cannot start PCM listener on %s:%s: %s", settings.tcp_bind, settings.tcp_port, exc)
         result = 1

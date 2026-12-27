@@ -159,7 +159,9 @@ API lists only key ids. Mode and key mutations require the bridge API token
 credential can be in place before the switch. A mutation persists first and
 then closes the sessions it invalidates: replacing or deleting a key drops
 that key's live TLS producers while unrelated sessions stay connected, so a
-deleted credential cannot keep source control by holding its connection open.
+deleted credential cannot keep source control by holding its connection open. A
+connection that still authenticates is dropped with them, and its device
+connects again.
 
 ## Enable encryption
 

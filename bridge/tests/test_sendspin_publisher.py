@@ -133,13 +133,15 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
         return signals
 
     @staticmethod
-    async def _receive(handle: Any, size: int) -> bytes:
+    async def _receive(handles: asyncio.Queue[Any], size: int) -> bytes:
+        """The first audio the server gets. A stream that a stop overtakes ends without any."""
         received = bytearray()
         async with asyncio.timeout(5):
-            async for chunk, _timestamp in handle:
-                received += chunk
-                if len(received) >= size:
-                    break
+            while len(received) < size:
+                async for chunk, _timestamp in await handles.get():
+                    received += chunk
+                    if len(received) >= size:
+                        break
         return bytes(received[:size])
 
     async def test_unpaired_source_connects_without_an_enabled_input(self) -> None:
@@ -183,14 +185,7 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
         await self._pair()
         await self.publisher.report_signal(SignalState.PRESENT)
         client, role = self._source_role()
-        started: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
-        client.add_event_listener(
-            lambda _client, event: (
-                started.set_result(event)
-                if isinstance(event, SourceStreamStartedEvent) and not started.done()
-                else None
-            )
-        )
+        handles = self._stream_starts(client)
 
         role.request_start()
         await eventually(lambda: self.feeds)
@@ -200,16 +195,9 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
         sent = [b"" if index == 2 else tone(index) for index in range(10)]
         for index, payload in enumerate(sent):
             feed.packets.put_nowait(Packet(41 + index, now + index * 5_333, payload))
-        handle = (await asyncio.wait_for(started, 5)).handle
         expected = b"".join(payload or bytes(PAYLOAD_BYTES) for payload in sent)[: 2 * 1_200 * 4]
-        received = bytearray()
-        async with asyncio.timeout(5):
-            async for chunk, _timestamp in handle:
-                received += chunk
-                if len(received) >= len(expected):
-                    break
 
-        self.assertEqual(bytes(received[: len(expected)]), expected)
+        self.assertEqual(await self._receive(handles, len(expected)), expected)
         self.assertTrue(self.publisher.snapshot()["streaming"])
 
         role.request_stop()
@@ -232,12 +220,9 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
         sent = [tone(100 + index) for index in range(10)]
         for index, payload in enumerate(sent):
             self.feeds[1].packets.put_nowait(Packet(index, now + index * 5_333, payload))
-        handle = await asyncio.wait_for(handles.get(), 5)
-        while not handles.empty():
-            handle = handles.get_nowait()
 
         self.assertTrue(self.feeds[0].closed)
-        self.assertEqual(await self._receive(handle, 1_200 * 4), b"".join(sent)[: 1_200 * 4])
+        self.assertEqual(await self._receive(handles, 1_200 * 4), b"".join(sent)[: 1_200 * 4])
 
     async def test_pairing_again_reports_the_signal_to_the_reactivated_input(self) -> None:
         await self._pair()
@@ -266,9 +251,8 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
         resumed = [tone(500 + index) for index in range(10)]
         for index, payload in enumerate(resumed):
             feed.packets.put_nowait(Packet(188 + index, self.clock.now_us() + index * 5_333, payload))
-        handle = await asyncio.wait_for(handles.get(), 5)
 
-        self.assertEqual(await self._receive(handle, 1_200 * 4), b"".join(resumed)[: 1_200 * 4])
+        self.assertEqual(await self._receive(handles, 1_200 * 4), b"".join(resumed)[: 1_200 * 4])
 
 
 class FakeConnection:

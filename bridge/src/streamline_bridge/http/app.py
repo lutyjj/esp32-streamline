@@ -15,6 +15,7 @@ from streamline_bridge.sources import SourceSelectionError
 
 if TYPE_CHECKING:
     from fastapi.routing import APIRoute
+    from starlette.types import Lifespan
 
     from streamline_bridge.http.services import Services
 
@@ -45,7 +46,7 @@ def operation_id(route: APIRoute) -> str:
     return route.name
 
 
-def make_app(services: Services) -> FastAPI:
+def make_app(services: Services, lifespan: Lifespan[FastAPI] | None = None) -> FastAPI:
     app = BridgeApi(
         title="StreamLine bridge API",
         version="2.0.0",
@@ -53,6 +54,7 @@ def make_app(services: Services) -> FastAPI:
         redoc_url=None,
         openapi_url="/api/openapi.json",
         generate_unique_id_function=operation_id,
+        lifespan=lifespan,
         exception_handlers={
             HTTPException: errors.http_error,
             413: errors.body_too_large,

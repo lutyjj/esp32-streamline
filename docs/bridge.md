@@ -62,11 +62,11 @@ to them. A device browses for the record only when asked, through
 | TXT `txtvers` | `1`, the TXT format version (RFC 6763 section 6.7) |
 | TXT `http_port` | `http_port`, the bridge console and API, when `http_bind` is unspecified or the advertised address |
 
-The bridge announces itself once the PCM listener is bound and sends DNS-SD
-goodbyes when it stops, so browsers drop it at once. It advertises the
-address it has at startup; restart it after that address changes. It does not
-advertise a loopback or hostname `tcp_bind`, or a host without a default
-route. A network that refuses multicast leaves the bridge serving
+The bridge announces itself while its HTTP server runs, which starts once the
+PCM listener is bound. It sends DNS-SD goodbyes when it stops, so browsers drop
+it at once. It advertises the address it has at startup; restart it after that
+address changes. It does not advertise a loopback or hostname `tcp_bind`, or a
+host without a default route. A network that refuses multicast leaves the bridge serving
 unannounced, with a warning in its log.
 
 Multicast reaches the LAN only from the host's own network. The

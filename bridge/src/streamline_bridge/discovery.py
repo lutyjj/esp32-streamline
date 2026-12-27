@@ -1,11 +1,18 @@
 """Advertise the PCM listener over DNS-SD so devices can offer this bridge during setup."""
 
+import asyncio
 import ipaddress
 import logging
 import socket
+from contextlib import asynccontextmanager, suppress
+from typing import TYPE_CHECKING
 
 from zeroconf import Error as ZeroconfError
-from zeroconf import IPVersion, ServiceInfo, Zeroconf
+from zeroconf import IPVersion, ServiceInfo
+from zeroconf.asyncio import AsyncZeroconf
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
 
 logger = logging.getLogger(__name__)
 
@@ -57,48 +64,8 @@ def service_info(name: str, address: str, pcm_port: int, http_port: int | None) 
     )
 
 
-class BridgeAdvertisement:
-    """One registered advertisement; closing it sends DNS-SD goodbyes."""
-
-    def __init__(self, zeroconf: Zeroconf, info: ServiceInfo) -> None:
-        self._zeroconf = zeroconf
-        self.info = info
-
-    @classmethod
-    def register(cls, info: ServiceInfo) -> BridgeAdvertisement | None:
-        """Announce ``info`` on its address's interface, renaming on a name conflict.
-
-        A network that refuses multicast leaves the bridge serving unannounced.
-        """
-        address = info.parsed_addresses()[0]
-        try:
-            zeroconf = Zeroconf(interfaces=[address], ip_version=IPVersion.V4Only)
-        except OSError as exc:
-            logger.warning("not advertising over mDNS on %s: %s", address, exc)
-            return None
-        try:
-            zeroconf.register_service(info, allow_name_change=True)
-        except (OSError, ZeroconfError) as exc:
-            _close(zeroconf)
-            logger.warning("not advertising over mDNS on %s: %s", address, exc)
-            return None
-        logger.info("advertising %r over mDNS at %s:%s", info.name, address, info.port)
-        return cls(zeroconf, info)
-
-    def close(self) -> None:
-        _close(self._zeroconf)
-
-
-def _close(zeroconf: Zeroconf) -> None:
-    """Send goodbyes and close; a failure never blocks startup or shutdown."""
-    try:
-        zeroconf.close()
-    except (OSError, ZeroconfError) as exc:
-        logger.warning("mDNS goodbye failed: %s", exc)
-
-
-def advertise(name: str, tcp_bind: str, tcp_port: int, http_bind: str, http_port: int) -> BridgeAdvertisement | None:
-    """Advertise the PCM listener, when it has an address devices can dial.
+def bridge_service(name: str, tcp_bind: str, tcp_port: int, http_bind: str, http_port: int) -> ServiceInfo | None:
+    """Describe the PCM listener, when it has an address devices can dial.
 
     The console port rides along only when HTTP listens on that address too.
     """
@@ -107,4 +74,35 @@ def advertise(name: str, tcp_bind: str, tcp_port: int, http_bind: str, http_port
         logger.info("not advertising over mDNS: no LAN IPv4 address for PCM bind %s", tcp_bind)
         return None
     http_reachable = http_bind in ("0.0.0.0", address)
-    return BridgeAdvertisement.register(service_info(name, address, tcp_port, http_port if http_reachable else None))
+    return service_info(name, address, tcp_port, http_port if http_reachable else None)
+
+
+@asynccontextmanager
+async def advertised(info: ServiceInfo | None) -> AsyncIterator[None]:
+    """Advertise ``info`` while the block runs, which does not wait for it."""
+    if info is None:
+        yield
+        return
+    advertisement = asyncio.create_task(_advertise(info))
+    try:
+        yield
+    finally:
+        advertisement.cancel()
+        with suppress(asyncio.CancelledError):
+            await advertisement
+
+
+async def _advertise(info: ServiceInfo) -> None:
+    """Advertise ``info`` on its address's interface until cancelled, which sends DNS-SD goodbyes.
+
+    A name conflict renames it. A network that refuses multicast leaves the bridge
+    serving unadvertised.
+    """
+    address = info.parsed_addresses()[0]
+    try:
+        async with AsyncZeroconf(interfaces=[address], ip_version=IPVersion.V4Only) as zeroconf:
+            await (await zeroconf.async_register_service(info, allow_name_change=True))
+            logger.info("advertising %r over mDNS at %s:%s", info.name, address, info.port)
+            await asyncio.Event().wait()
+    except (OSError, ZeroconfError) as exc:
+        logger.warning("the mDNS advertisement on %s failed: %s", address, exc)

@@ -143,6 +143,8 @@ testers.runNixOSTest {
         homeassistant.succeed(f"{python} 'import time; assert time.tzname == (\"CET\", \"CEST\"), time.tzname'")
 
     def identity():
+        # The bridge publishes a source shortly after the source connects.
+        homeassistant.wait_until_succeeds(f"{CURL} {BRIDGE}/api/sendspin | grep -q '\"client_id\"'")
         [source] = api(homeassistant, "GET", "/api/sendspin")["sources"]
         return source["client_id"]
 

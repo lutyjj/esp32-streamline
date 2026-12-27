@@ -1,15 +1,22 @@
 import socket
-from typing import TYPE_CHECKING
+from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi.testclient import TestClient
 
 import streamline_bridge.server as bridge_server
+from streamline_bridge.discovery import SERVICE_TYPE
 from streamline_bridge.settings import Settings
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import AsyncIterator, Callable
     from pathlib import Path
+
+    import uvicorn
+    from fastapi import FastAPI
+    from zeroconf import ServiceInfo
 
 
 @pytest.fixture
@@ -21,13 +28,11 @@ def make_settings(tmp_path: Path) -> Callable[..., Settings]:
 def test_required_pcm_bind_failure_exits_before_http_serving(bind: str, make_settings: Callable[..., Settings]) -> None:
     with (
         socket.create_server(("127.0.0.1", 0)) as blocker,
-        patch.object(bridge_server, "advertise") as advertise,
         patch.object(bridge_server, "serve") as serve,
     ):
         port: int = blocker.getsockname()[1]
         assert bridge_server.run(make_settings(tcp_bind=bind, tcp_port=port)) == 1
 
-    advertise.assert_not_called()
     serve.assert_not_called()
 
 
@@ -44,7 +49,6 @@ def test_recordings_finalize_before_sendspin_publishers_disconnect(make_settings
         patch.object(bridge_server, "RecordingStore"),
         patch.object(bridge_server, "RecordingService", return_value=recordings),
         patch.object(bridge_server, "SendspinService", return_value=sendspin),
-        patch.object(bridge_server, "advertise", return_value=None),
         patch.object(bridge_server, "serve"),
     ):
         assert bridge_server.run(settings) == 0
@@ -57,18 +61,29 @@ def test_the_listener_is_advertised_only_while_it_accepts_connections(make_setti
     pcm = MagicMock()
     pcm.start.side_effect = lambda: calls.append("listen")
     pcm.close.side_effect = lambda: calls.append("close listener")
-    advertisement = MagicMock()
-    advertisement.close.side_effect = lambda: calls.append("withdraw")
 
-    def advertise(name: str, tcp_bind: str, tcp_port: int, http_bind: str, http_port: int) -> MagicMock:
-        calls.append(f"advertise {name} {tcp_bind}:{tcp_port} {http_bind}:{http_port}")
-        return advertisement
+    @asynccontextmanager
+    async def advertised(info: ServiceInfo) -> AsyncIterator[None]:
+        calls.append(f"advertise {info.name} {info.parsed_addresses()} {info.port} {info.decoded_properties}")
+        yield
+        calls.append("withdraw")
+
+    def serve(server: uvicorn.Server) -> None:
+        with TestClient(cast("FastAPI", server.config.app)):
+            calls.append("serve")
 
     with (
         patch.object(bridge_server, "TcpIngestServer", return_value=pcm),
-        patch.object(bridge_server, "advertise", side_effect=advertise),
-        patch.object(bridge_server, "serve", side_effect=lambda _server: calls.append("serve")),
+        patch.object(bridge_server, "advertised", advertised),
+        patch.object(bridge_server, "serve", serve),
     ):
-        assert bridge_server.run(make_settings(bridge_name="Den", tcp_port=39001, http_port=8089)) == 0
+        settings = make_settings(bridge_name="Den", tcp_bind="192.0.2.20", tcp_port=39001, http_port=8089)
+        assert bridge_server.run(settings) == 0
 
-    assert calls == ["listen", "advertise Den 0.0.0.0:39001 0.0.0.0:8089", "serve", "withdraw", "close listener"]
+    assert calls == [
+        "listen",
+        f"advertise Den.{SERVICE_TYPE} ['192.0.2.20'] 39001 {{'txtvers': '1', 'http_port': '8089'}}",
+        "serve",
+        "withdraw",
+        "close listener",
+    ]

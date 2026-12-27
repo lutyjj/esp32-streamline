@@ -5,7 +5,7 @@ from importlib.metadata import PackageNotFoundError, version
 
 from pydantic import ValidationError
 
-from streamline_bridge.discovery import BridgeAdvertisement, advertise
+from streamline_bridge.discovery import advertised, bridge_service
 from streamline_bridge.http import Services, make_app, make_server, serve
 from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.recording import RecordingService, RecordingStore
@@ -72,6 +72,9 @@ def run(settings: Settings) -> int:
         authenticator=transport.current_authenticator,
     )
     transport.bind_drop_connections(pcm_server.drop_connections)
+    service = bridge_service(
+        settings.bridge_name, settings.tcp_bind, settings.tcp_port, settings.http_bind, settings.http_port
+    )
     server = make_server(
         make_app(
             Services(
@@ -83,19 +86,17 @@ def run(settings: Settings) -> int:
                 api_token=settings.api_token.get_secret_value() if settings.api_token else None,
                 public_url=str(settings.public_url or "").rstrip("/"),
                 healthy=lambda: pcm_server.healthy,
-            )
+            ),
+            # Within the time that the server runs, so that a device finds what answers it.
+            lifespan=lambda _app: advertised(service),
         ),
         settings.http_bind,
         settings.http_port,
         max_connections=settings.max_http_connections,
     )
     result = 0
-    advertisement: BridgeAdvertisement | None = None
     try:
         pcm_server.start()
-        advertisement = advertise(
-            settings.bridge_name, settings.tcp_bind, settings.tcp_port, settings.http_bind, settings.http_port
-        )
         if sendspin is not None:
             sendspin.start()
             logger.info("publishing sources to Sendspin server %s", settings.sendspin_server_url)
@@ -107,8 +108,6 @@ def run(settings: Settings) -> int:
     except KeyboardInterrupt:
         logger.info("stopped")
     finally:
-        if advertisement is not None:
-            advertisement.close()
         pcm_server.close()
         recordings.shutdown()
         if sendspin is not None:

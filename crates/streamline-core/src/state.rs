@@ -3,7 +3,11 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::{config::RuntimeConfig, profiles::AudioProfileCatalog};
+use crate::{
+    board::{self, Board, BoardLoadError, BoardSelection},
+    config::RuntimeConfig,
+    profiles::AudioProfileCatalog,
+};
 
 /// Two snapshots, the marker and Wi-Fi state fit the 24 KB NVS partition with spare pages.
 pub const MAX_STATE_BYTES: usize = 3_840;
@@ -28,6 +32,60 @@ impl PersistentState {
             profiles: None,
         }
     }
+
+    /// Checks the state against the board that it selects. What that board
+    /// cannot run is left out, and a device without a configuration opens
+    /// setup.
+    pub fn resolve(self, catalog: &[Board]) -> Result<ResolvedState, BoardLoadError> {
+        let selection = board::select(
+            catalog,
+            self.board_id.as_deref(),
+            self.board_descriptor.as_deref(),
+        )?;
+        let (board, config) = match selection {
+            BoardSelection::BuiltIn(board) | BoardSelection::Custom(board) => (board, self.config),
+            BoardSelection::Unknown { fallback, reason } => {
+                log::warn!("{reason}; opening setup with '{}'", fallback.id);
+                (fallback, None)
+            }
+        };
+        let config = config.filter(|config| {
+            config
+                .validate(&board)
+                .inspect_err(|error| {
+                    log::warn!(
+                        "stored configuration is invalid for board '{}': {error:?}",
+                        board.id
+                    );
+                })
+                .is_ok()
+        });
+        let profiles = self
+            .profiles
+            .filter(|profiles| {
+                profiles
+                    .validate(&board)
+                    .inspect_err(|error| {
+                        log::warn!("ignoring invalid audio profile catalog: {error:?}");
+                    })
+                    .is_ok()
+            })
+            .unwrap_or_else(|| AudioProfileCatalog::empty(&board));
+        Ok(ResolvedState {
+            board,
+            config,
+            profiles,
+        })
+    }
+}
+
+/// What a boot runs on.
+#[derive(Debug)]
+pub struct ResolvedState {
+    pub board: Board,
+    /// `None` opens setup.
+    pub config: Option<RuntimeConfig>,
+    pub profiles: AudioProfileCatalog,
 }
 
 /// Each successful set or remove is durable and atomic, including replacement
@@ -601,6 +659,48 @@ mod tests {
             .borrow_mut()
             .insert("state_b".into(), "{}".into());
         assert_eq!(store.load(), Ok(None));
+    }
+
+    #[test]
+    fn a_boot_runs_on_what_the_selected_board_can_use() {
+        let catalog = board::builtin_catalog().expect("catalog");
+        let stored = state("configured");
+
+        let resolved = stored.clone().resolve(&catalog).expect("resolved");
+
+        assert_eq!(Some(resolved.board.id), stored.board_id);
+        assert_eq!(resolved.config, stored.config);
+        assert_eq!(Some(resolved.profiles), stored.profiles);
+    }
+
+    #[test]
+    fn a_boot_without_its_board_opens_setup_on_the_default_board() {
+        let catalog = board::builtin_catalog().expect("catalog");
+        let mut stored = state("configured");
+        stored.board_id = Some("retired-board".to_owned());
+
+        let resolved = stored.resolve(&catalog).expect("resolved");
+
+        assert_eq!(resolved.board.id, board::DEFAULT_BOARD_ID);
+        assert_eq!(resolved.config, None);
+    }
+
+    #[test]
+    fn a_boot_leaves_out_what_the_board_cannot_run() {
+        let catalog = board::builtin_catalog().expect("catalog");
+        let mut stored = state("configured");
+        stored.config.as_mut().unwrap().audio.input_line = 99;
+        stored.profiles.as_mut().unwrap().profiles[0]
+            .audio
+            .input_line = 99;
+
+        let resolved = stored.resolve(&catalog).expect("resolved");
+
+        assert_eq!(resolved.config, None);
+        assert_eq!(
+            resolved.profiles,
+            AudioProfileCatalog::empty(&resolved.board)
+        );
     }
 
     #[test]

@@ -9,12 +9,12 @@ use esp_idf_svc::{
     sys::{ESP_ERR_NVS_TYPE_MISMATCH, esp, nvs_commit, nvs_purge_all, nvs_set_blob},
 };
 use streamline_core::{
-    board::{self, Board, BoardSelection},
+    board::{self, Board},
     config::{ConfigError, RuntimeConfig},
     profiles::AudioProfileCatalog,
     random::RandomBytes,
     setup_network,
-    state::{GenerationStorage, PersistentState, StateStore},
+    state::{GenerationStorage, PersistentState, ResolvedState, StateStore},
     update::outcome::InstallRecord,
 };
 
@@ -185,32 +185,9 @@ impl ConfigStore {
         })
     }
 
-    pub fn load_board_selection(&self, catalog: &[Board]) -> Result<BoardSelection> {
-        let state = self.current_state()?;
-        let selection = board::select(
-            catalog,
-            state.board_id.as_deref(),
-            state.board_descriptor.as_deref(),
-        )?;
-        if let BoardSelection::Unknown { fallback, reason } = &selection {
-            log::warn!("{reason}; opening setup with '{}'", fallback.id);
-        }
-        Ok(selection)
-    }
-
-    pub fn load(&self, board: &Board) -> Result<Option<RuntimeConfig>> {
-        match self.current_state()?.config {
-            Some(config) if config.validate(board).is_ok() => Ok(Some(config)),
-            Some(config) => {
-                log::warn!(
-                    "stored configuration is invalid for board descriptor '{}': {:?}; re-commissioning",
-                    board.id,
-                    config.validate(board).expect_err("checked above")
-                );
-                Ok(None)
-            }
-            None => Ok(None),
-        }
+    /// The stored state, checked against the board it selects.
+    pub fn load(&self, catalog: &[Board]) -> Result<ResolvedState> {
+        Ok(self.current_state()?.resolve(catalog)?)
     }
 
     pub fn save(&self, config: &RuntimeConfig, board: &Board) -> Result<()> {
@@ -221,20 +198,6 @@ impl ConfigStore {
             state.board_id = Some(board.id.clone());
         }
         self.write_state(&state)
-    }
-
-    pub fn load_audio_profiles(&self, board: &Board) -> Result<AudioProfileCatalog> {
-        match self.current_state()?.profiles {
-            Some(catalog) if catalog.validate(board).is_ok() => Ok(catalog),
-            Some(catalog) => {
-                log::warn!(
-                    "ignoring invalid audio profile catalog: {:?}",
-                    catalog.validate(board).expect_err("checked above")
-                );
-                Ok(AudioProfileCatalog::empty(board))
-            }
-            None => Ok(AudioProfileCatalog::empty(board)),
-        }
     }
 
     pub fn save_audio_profiles(&self, catalog: &AudioProfileCatalog, board: &Board) -> Result<()> {

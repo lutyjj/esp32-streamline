@@ -2,8 +2,7 @@
 //!
 //! The device stores a selected board id and, for a custom board, its
 //! descriptor JSON. Which board actually drives the firmware is precedence
-//! logic kept pure here so the host tests cover it; the NVS adapter only
-//! reads the stored values and logs the outcome.
+//! logic kept pure here so the host tests cover it.
 
 use super::{Board, BoardLoadError, DEFAULT_BOARD_ID, find, parse_descriptor, resolve};
 
@@ -16,19 +15,6 @@ pub enum BoardSelection {
     Custom(Board),
     /// Nothing stored resolves; the device opens setup with the fallback.
     Unknown { fallback: Board, reason: String },
-}
-
-impl BoardSelection {
-    pub fn board(&self) -> &Board {
-        match self {
-            Self::BuiltIn(board) | Self::Custom(board) => board,
-            Self::Unknown { fallback, .. } => fallback,
-        }
-    }
-
-    pub fn is_resolved(&self) -> bool {
-        matches!(self, Self::BuiltIn(_) | Self::Custom(_))
-    }
 }
 
 /// Resolve the stored selection against the built-in catalog.
@@ -96,8 +82,9 @@ mod tests {
 
         let selection = select(&catalog, None, None).expect("selection");
 
-        assert!(matches!(selection, BoardSelection::BuiltIn(_)));
-        assert_eq!(selection.board().id, DEFAULT_BOARD_ID);
+        assert!(
+            matches!(selection, BoardSelection::BuiltIn(board) if board.id == DEFAULT_BOARD_ID)
+        );
     }
 
     #[test]

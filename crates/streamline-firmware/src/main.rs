@@ -46,8 +46,14 @@ use esp_idf_svc::{
     nvs::EspDefaultNvsPartition,
 };
 use streamline_core::{
-    auth::DigestAuthenticator, board, boot_health, identity, mode::Mode, restart::Restart,
-    setup_network::SetupNetwork, update::progress::OtaProgress,
+    auth::DigestAuthenticator,
+    board::{self, Board},
+    boot_health, identity,
+    mode::Mode,
+    restart::Restart,
+    setup_network::SetupNetwork,
+    state::ResolvedState,
+    update::progress::OtaProgress,
 };
 
 use crate::{
@@ -68,8 +74,8 @@ fn main() {
     }
 }
 
-/// Never inlined: its variables take most of the main task's stack, which the
-/// actions of the buttons need after the boot.
+/// Never inlined: its variables would stay on the main task's stack, which the
+/// button actions need after the boot.
 #[inline(never)]
 fn boot(listener: &mut Option<http::Listener>) -> Result<Device> {
     // Required by esp-idf-sys to link runtime patches on an ESP-IDF target.
@@ -81,20 +87,47 @@ fn boot(listener: &mut Option<http::Listener>) -> Result<Device> {
     // Cache image metadata before HTTP requests can trigger flash verification.
     ota::signing_key_sha256();
 
-    let peripherals = Peripherals::take()?;
-    let event_loop = EspSystemEventLoop::take()?;
     let store = ConfigStore::open(EspDefaultNvsPartition::take()?)?;
     let board_catalog = board::builtin_catalog()
         .map_err(|error| anyhow!("invalid built-in board catalog: {error}"))?;
-    let board_selection = store.load_board_selection(&board_catalog)?;
-    let board = board_selection.board().clone();
+    let stored = store.load(&board_catalog)?;
+    // Finish the HTTP callback registry and route table before any interface
+    // accepts connections.
+    let listener =
+        &*listener.insert(http::bind().map_err(|error| management_startup_error(&store, error))?);
+    log::info!("management listener initialized");
+
+    let device = start_device(store, board_catalog, stored)?;
+    let state = &device.state;
+    boot_health::start(
+        state.mode,
+        || http::start(listener, Arc::clone(state)),
+        http::probe,
+        ota::mark_current_valid,
+    )
+    .map_err(|error| management_startup_error(&state.lock_store(), error))?;
+    log::info!(
+        "main task stack minimum free: {} bytes",
+        task::lowest_free_stack()
+    );
+    log::info!("console ready");
+    Ok(device)
+}
+
+/// Never inlined: its variables take a third of the main task's stack, which
+/// reading the stored state and confirming the image need for themselves.
+#[inline(never)]
+fn start_device(
+    store: ConfigStore,
+    board_catalog: Vec<Board>,
+    stored: ResolvedState,
+) -> Result<Device> {
+    let ResolvedState {
+        board,
+        config,
+        profiles: mut audio_profiles,
+    } = stored;
     log::info!("using board descriptor '{}'", board.id);
-    let persisted = if board_selection.is_resolved() {
-        store.load(&board)?
-    } else {
-        None
-    };
-    let mut audio_profiles = store.load_audio_profiles(&board)?;
     let mdns_hostname = wifi::mdns_hostname()?;
     // The setup network's credentials exist in every mode: the AP serves them
     // when it runs, and the factory-reset response shows them. Minted once at
@@ -105,18 +138,12 @@ fn boot(listener: &mut Option<http::Listener>) -> Result<Device> {
         password: store.ensure_setup_network_password(&mut EspRandom)?,
     };
 
-    // Finish the HTTP callback registry and route table before any interface
-    // accepts connections.
-    let listener =
-        &*listener.insert(http::bind().map_err(|error| management_startup_error(&store, error))?);
-    log::info!("management listener initialized");
-
     let started = startup::start(
-        peripherals,
-        event_loop,
+        Peripherals::take()?,
+        EspSystemEventLoop::take()?,
         &store,
         &board,
-        persisted,
+        config,
         &setup_network,
     )?;
     let mode = started.mode;
@@ -158,20 +185,9 @@ fn boot(listener: &mut Option<http::Listener>) -> Result<Device> {
         mdns,
         health: started.health,
         setup_network,
+        setup_address: started.setup_address,
         auth: Mutex::new(DigestAuthenticator::default()),
     });
-    boot_health::start(
-        mode,
-        || http::start(listener, Arc::clone(&state), started.setup_address),
-        http::probe,
-        ota::mark_current_valid,
-    )
-    .map_err(|error| management_startup_error(&state.lock_store(), error))?;
-    log::info!(
-        "main task stack minimum free: {} bytes",
-        task::lowest_free_stack()
-    );
-    log::info!("console ready");
     Ok(Device {
         state,
         buttons,

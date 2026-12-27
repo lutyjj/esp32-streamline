@@ -70,6 +70,8 @@ pub struct ApiState {
     /// [`streamline_core::setup_network`]). Stable for the device's life; the API shows
     /// them only in the factory-reset response.
     pub setup_network: SetupNetwork,
+    /// The device's address on its own setup network, while that runs.
+    pub setup_address: Option<Ipv4Addr>,
     /// Digest-authentication nonce state (see [`streamline_core::auth`]).
     pub auth: Mutex<streamline_core::auth::DigestAuthenticator>,
 }
@@ -271,12 +273,8 @@ pub fn bind() -> Result<Listener> {
 }
 
 /// Serve `state` from the listener's routes.
-pub fn start(
-    listener: &Listener,
-    state: Arc<ApiState>,
-    captive_portal_address: Option<Ipv4Addr>,
-) -> Result<()> {
-    let console_url = captive_portal_address.map(|address| {
+pub fn start(listener: &Listener, state: Arc<ApiState>) -> Result<()> {
+    let console_url = state.setup_address.map(|address| {
         CString::new(streamline_core::captive_portal::console_url(address))
             .expect("a URL has no NUL byte")
     });

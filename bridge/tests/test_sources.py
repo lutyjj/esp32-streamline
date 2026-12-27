@@ -438,6 +438,15 @@ class SourceLifecycleTests(unittest.TestCase):
             self.assertTrue(hub.playout.closed, "eviction closes the evicted pipeline")
         self.assertEqual(live_playout_workers(), baseline, "no playout worker outlives its source")
 
+    def test_a_refused_request_closes_the_pipeline_that_expired(self) -> None:
+        hub = self.churn_one_source("192.0.2.10")
+        self.time.advance(11.0)
+
+        with self.assertRaises(SourceSelectionError):
+            self.registry.lease_http("192.0.2.10")
+
+        self.assertTrue(hub.playout.closed)
+
     def test_registry_close_joins_every_pipeline_worker(self) -> None:
         baseline = live_playout_workers()
         self.churn_one_source("192.0.2.10")

@@ -12,7 +12,7 @@ from streamline_bridge.api_models import SourceLifecycle, SourceSnapshot
 from streamline_bridge.source_identity import parse_source_identity
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Generator, Iterable
 
     from streamline_bridge.api_models import Admission, PipelineSnapshot, SourceState, TransportMode
 
@@ -219,15 +219,12 @@ class SourceRegistry[H: AudioPipeline]:
     ) -> SourceLease[H]:
         """Atomically admit an identity and connect its producer socket."""
         peer = peer_ip or key
-        with self._lock:
-            evicted = self._evict_expired_locked()
+        with self._unexpired_sources():
             source = self._acquire_locked(key, peer, transport)
             generation = source.gate.replace(conn)
             source.connected = True
             source.identified = True
-            lease = SourceLease(self, source, "producer", conn, generation)
-        self._close_hubs(evicted)
-        return lease
+            return SourceLease(self, source, "producer", conn, generation)
 
     def lease_http(self, requested: str | None) -> SourceLease[H]:
         return self._lease_consumer(requested, "http")
@@ -246,8 +243,7 @@ class SourceRegistry[H: AudioPipeline]:
         self._close_hubs(retired)
 
     def _lease_consumer(self, requested: str | None, kind: ConsumerKind) -> SourceLease[H]:
-        with self._lock:
-            evicted = self._evict_expired_locked()
+        with self._unexpired_sources():
             source = self._select_locked(requested)
             if kind == "http":
                 source.http_clients += 1
@@ -257,9 +253,7 @@ class SourceRegistry[H: AudioPipeline]:
                 source.recording_sessions += 1
             else:
                 source.sendspin_streams += 1
-            lease = SourceLease(self, source, kind, identity_pinned=requested is not None)
-        self._close_hubs(evicted)
-        return lease
+            return SourceLease(self, source, kind, identity_pinned=requested is not None)
 
     def _release(self, lease: SourceLease[H]) -> None:
         with self._lock:
@@ -299,17 +293,13 @@ class SourceRegistry[H: AudioPipeline]:
         return self._snapshot(identified_only=True)
 
     def _snapshot(self, *, identified_only: bool) -> dict[str, SourceSnapshot]:
-        with self._lock:
-            evicted = self._evict_expired_locked()
-            sources = tuple(
-                sorted(
-                    (key, source) for key, source in self._sources.items() if source.identified or not identified_only
-                )
-            )
+        with self._unexpired_sources():
             now = self._now()
-            data = {key: self._snapshot_source(source, now) for key, source in sources}
-        self._close_hubs(evicted)
-        return data
+            return {
+                key: self._snapshot_source(source, now)
+                for key, source in sorted(self._sources.items())
+                if source.identified or not identified_only
+            }
 
     def _acquire_locked(self, key: str, peer: str, transport: TransportMode) -> Source[H]:
         if self._allowed and peer not in self._allowed:
@@ -404,8 +394,19 @@ class SourceRegistry[H: AudioPipeline]:
             )
         return source
 
+    @contextlib.contextmanager
+    def _unexpired_sources(self) -> Generator[None]:
+        """Hold the lock on the sources, and close those that have expired after it."""
+        evicted: list[Source[H]] = []
+        try:
+            with self._lock:
+                evicted = self._evict_expired_locked()
+                yield
+        finally:
+            self._close_hubs(evicted)
+
     def _evict_expired_locked(self) -> list[Source[H]]:
-        """Drop expired sources; the caller closes their hubs outside the lock.
+        """Drop expired sources.
 
         A source that adopted an allowlisted address hands its slot back.
         """

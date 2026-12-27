@@ -37,8 +37,8 @@ async def body_too_large(_request: Request, exc: StarletteHTTPException) -> Plai
 async def invalid_request(_request: Request, exc: RequestValidationError) -> JSONResponse:
     first = exc.errors()[0]
     location = first["loc"]
-    # ("body", "title") or ("path", "key_id") names a field; a malformed body names none.
-    field = str(location[1]) if len(location) == 2 and location[0] in ("body", "path") else None
+    # ("body", "title") or ("query", "source") names a field; ("body", 12) is a place in malformed JSON.
+    field = location[1] if len(location) == 2 and isinstance(location[1], str) else None
     return _response(400, first["msg"], field)
 
 

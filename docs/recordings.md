@@ -105,9 +105,8 @@ one-use ticket.
 | `DELETE /api/recordings/{id}` | Delete an inactive WAV and its manifest. |
 
 The service returns named states: `waiting-for-audio`, `recording`,
-`finalizing`, `complete`, `interrupted`, and `empty`. Errors use a stable code
-and a message, plus the request field they refuse when there is one. The
-message of a refused operation names the next action.
+`finalizing`, `complete`, `interrupted`, and `empty`. The reason of a
+[refused request](bridge.md#endpoints) names the next action.
 
 ## Deployment and security
 

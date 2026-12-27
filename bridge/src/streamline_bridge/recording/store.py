@@ -269,4 +269,4 @@ class RecordingStore:
 
 
 def _not_found() -> RefusedError:
-    return RefusedError(HTTPStatus.NOT_FOUND, "Recording not found. Refresh the recording list.")
+    return RefusedError(HTTPStatus.NOT_FOUND, "Recording not found. Refresh the recording list.", "recording_id")

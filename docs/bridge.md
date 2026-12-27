@@ -29,6 +29,10 @@ locks all of those controls together.
 | `/api/transport/keys/<key-id>` | Authenticated `PUT` and `DELETE` key mutations, available in either mode. |
 | `/api/unlock` | Authenticated no-op the console uses to check the bridge API token. |
 
+A refused request answers with the reason in `error`, and with the request field at
+fault in `field`, as the device does. `field` is `null` when no single field is at
+fault.
+
 When more than one source exists, an unqualified `/streamline.wav` request
 returns `409` and lists the available source ids. Invalid source values return
 `400`; unknown source ids return `404`.
@@ -117,9 +121,7 @@ open JSON contract once per second and renders the values as a live meter.
 The bridge owns [its OpenAPI artifact](bridge-openapi.json). Console checks use
 that artifact to generate a typed client; do not edit generated client files.
 Its `BridgeStatus`, `RecordingCapabilities`, and `RecordingList` examples are
-the canonical payloads console test fixtures derive from. A refused request answers
-with the reason in `error`, and with the request field at fault in `field` when there
-is one, as the device does.
+the canonical payloads console test fixtures derive from.
 
 ## Settings
 

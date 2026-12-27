@@ -1,11 +1,14 @@
 """Publishing of the sources to Music Assistant over Sendspin."""
 
+from http import HTTPStatus
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from streamline_bridge.api_models import SendspinPairingToken, SendspinSnapshot, SourceIdentity
 from streamline_bridge.http.auth import require_token
 from streamline_bridge.http.errors import error_responses
 from streamline_bridge.http.services import ServicesDep
+from streamline_bridge.refusal import RefusedError
 
 router = APIRouter()
 
@@ -34,7 +37,7 @@ def create_sendspin_pairing_token(source: SourceIdentity, services: ServicesDep)
     try:
         return services.sendspin.create_pairing_token(source)
     except LookupError as exc:
-        raise HTTPException(404, str(exc)) from exc
+        raise RefusedError(HTTPStatus.NOT_FOUND, str(exc), "source") from exc
     except TimeoutError as exc:
         raise HTTPException(
             503,

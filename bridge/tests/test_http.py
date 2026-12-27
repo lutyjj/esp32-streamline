@@ -269,6 +269,34 @@ def test_disabled_publishing_reports_itself_and_refuses_pairing(make_client: Mak
     assert "sendspin_server_url" in pairing.json()["error"]
 
 
+@pytest.mark.parametrize(
+    ("method", "path", "content", "status", "field"),
+    [
+        ("GET", "/streamline.wav?source=bridge.local", None, 400, "source"),
+        ("GET", "/streamline.wav?source=192.0.2.11", None, 404, "source"),
+        ("DELETE", "/api/transport/keys/eli1-short", None, 400, "key_id"),
+        ("DELETE", f"/api/transport/keys/eli1-{'12' * 16}", None, 404, "key_id"),
+        ("POST", "/api/sendspin/sources/bridge.local/pairing-token", None, 400, "source"),
+        ("POST", "/api/sendspin/sources/192.0.2.11/pairing-token", None, 404, "source"),
+        ("DELETE", "/api/recordings/side%20a", None, 400, "recording_id"),
+        ("DELETE", "/api/recordings/side-a", None, 404, "recording_id"),
+        ("PUT", "/api/transport/mode", '{"mode": "tls"}', 400, "mode"),
+        ("PUT", "/api/transport/mode", '{"mode": ', 400, None),
+    ],
+)
+def test_a_refusal_names_the_field_at_fault(
+    method: str, path: str, content: str | None, status: int, field: str | None, make_client: MakeClient
+) -> None:
+    client = make_client(api_token=TOKEN, sendspin=FakeSendspin())
+
+    refused = client.request(
+        method, path, headers={"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}, content=content
+    )
+
+    assert refused.status_code == status
+    assert refused.json()["field"] == field
+
+
 def test_pairing_token_is_an_authenticated_mutation_for_a_published_source(make_client: MakeClient) -> None:
     sendspin = FakeSendspin()
     client = make_client(api_token=TOKEN, sendspin=sendspin)

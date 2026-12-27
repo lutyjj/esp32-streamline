@@ -79,12 +79,12 @@ or the bounded writer queue fills. An interrupted recording remains
 downloadable and states why it stopped.
 
 The store writes `.<id>.wav.part`, repairs the finite WAV lengths, syncs the
-file, and atomically renames it to `<id>.wav`. A versioned JSON manifest records
-the title, canonical IPv4 or TLS key source identity, timestamps, audio frames,
-gap counters, and outcome. Startup
+file, and atomically renames it to `<id>.wav`. Its manifest, `<id>.json`, holds
+the recording as the API lists it: the title, the canonical IPv4 or TLS key
+source identity, timestamps, audio frames, gap counters, and outcome. Startup
 recovers a leftover part as an interrupted WAV instead of discarding captured
-audio. The WAV file remains the primary artifact; the store can rebuild a
-missing manifest from it.
+audio. The WAV file remains the primary artifact: at its start, the store
+rebuilds a missing or damaged manifest from it.
 
 At 192,000 bytes per second, a recording uses about 11 MiB per minute or
 659 MiB per hour before filesystem overhead.
@@ -106,8 +106,8 @@ one-use ticket.
 
 The service returns named states: `waiting-for-audio`, `recording`,
 `finalizing`, `complete`, `interrupted`, and `empty`. Errors use a stable code
-and a message that names the next action, plus the request field they refuse
-when there is one.
+and a message, plus the request field they refuse when there is one. The
+message of a refused operation names the next action.
 
 ## Deployment and security
 

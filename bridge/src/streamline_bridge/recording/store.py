@@ -1,30 +1,19 @@
 """Own one pinned recording directory and its untrusted artifact lifecycle."""
 
 import contextlib
-import json
 import os
 import secrets
 import stat
-import wave
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, BinaryIO
 
+from streamline_bridge.api_models import RecordingSnapshot
 from streamline_bridge.protocol import DEFAULT_FORMAT, PcmFormat
-from streamline_bridge.recording.model import (
-    DEFAULT_MAX_DURATION_SECONDS,
-    MAX_MANIFEST_BYTES,
-    WAV_HEADER_BYTES,
-    RecordingError,
-    RecordingManifest,
-    RecordingSnapshot,
-    isoformat,
-    slug,
-    title_from_id,
-    utc_now,
-    validate_id,
-)
-from streamline_bridge.recording.wav import wav_header
+from streamline_bridge.recording.model import RecordingError, slug, title_from_id, utc_now, validate_id
+from streamline_bridge.recording.wav import complete_wav
+from streamline_bridge.source_identity import RECOVERY_SOURCE_ID
+from streamline_bridge.wav import WAV_HEADER, wav_header
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -32,6 +21,9 @@ if TYPE_CHECKING:
 
 MAX_STORE_SCAN_ENTRIES = 10_000
 MAX_LISTED_RECORDINGS = 1_000
+MAX_MANIFEST_BYTES = 64 * 1024
+# What the name, the file and the content of an entry that this store did not write can raise.
+UNREADABLE = (OSError, RecordingError, ValueError)
 
 
 @dataclass(frozen=True)
@@ -109,9 +101,9 @@ class RecordingStore:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(paths.part.name, dir_fd=self._directory)
 
-    def save_manifest(self, manifest: RecordingManifest) -> None:
-        paths = self.paths(manifest.id)
-        temporary_name = f".{manifest.id}.{secrets.token_hex(16)}.json.part"
+    def save_manifest(self, recording: RecordingSnapshot) -> None:
+        paths = self.paths(recording.id)
+        temporary_name = f".{recording.id}.{secrets.token_hex(16)}.json.part"
         descriptor = self._open(
             temporary_name,
             os.O_WRONLY | os.O_CREAT | os.O_EXCL,
@@ -121,8 +113,7 @@ class RecordingStore:
             output = os.fdopen(descriptor, "w", encoding="utf-8")
             descriptor = -1
             with output:
-                json.dump(asdict(manifest), output, ensure_ascii=False, sort_keys=True)
-                output.write("\n")
+                output.write(recording.model_dump_json())
                 output.flush()
                 os.fsync(output.fileno())
             os.replace(
@@ -143,15 +134,8 @@ class RecordingStore:
         for manifest_name in sorted(self._entry_names(suffix=".json"), reverse=True):
             if len(recordings) >= MAX_LISTED_RECORDINGS:
                 break
-            try:
-                raw = self._read_small_regular(manifest_name, MAX_MANIFEST_BYTES)
-                manifest = RecordingManifest.from_dict(json.loads(raw), self._format)
-                wav_stat = self._regular_stat(f"{manifest.id}.wav")
-                if wav_stat.st_size != WAV_HEADER_BYTES + manifest.bytes:
-                    continue
-                recordings.append(manifest.snapshot())
-            except OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError, RecordingError:
-                continue
+            with contextlib.suppress(*UNREADABLE):
+                recordings.append(self._read_manifest(manifest_name.removesuffix(".json")))
         return recordings
 
     def open_file(self, recording_id: str) -> OpenedRecording:
@@ -167,13 +151,6 @@ class RecordingStore:
         opened = self.open_file(recording_id)
         opened.source.close()
 
-    def has_file(self, recording_id: str) -> bool:
-        try:
-            self._regular_stat(self.paths(recording_id).wav.name)
-        except OSError, RecordingError:
-            return False
-        return True
-
     def delete(self, recording_id: str) -> None:
         paths = self.paths(recording_id)
         try:
@@ -186,95 +163,66 @@ class RecordingStore:
         self._sync()
 
     def recover(self) -> None:
+        """Publish what a stopped bridge left unfinished, and describe every WAV that no manifest describes."""
         for part_name in self._entry_names(prefix=".", suffix=".wav.part"):
-            recording_id = part_name[1:-9]
-            try:
-                paths = self.paths(recording_id)
-                descriptor = self._open(part_name, os.O_RDWR)
-                with os.fdopen(descriptor, "r+b") as output:
-                    size = os.fstat(output.fileno()).st_size
-                    data_bytes = max(0, size - WAV_HEADER_BYTES)
-                    frame_bytes = self._format.channels * self._format.bits // 8
-                    data_bytes -= data_bytes % frame_bytes
-                    if data_bytes == 0:
-                        output.close()
-                        os.unlink(part_name, dir_fd=self._directory)
-                        continue
-                    output.truncate(WAV_HEADER_BYTES + data_bytes)
-                    output.seek(0)
-                    output.write(wav_header(data_bytes, self._format))
-                    output.flush()
-                    os.fsync(output.fileno())
-                self.publish_part(paths)
-                frames = data_bytes // frame_bytes
-                finished = isoformat(self._now())
-                self.save_manifest(
-                    RecordingManifest(
-                        1,
-                        recording_id,
-                        title_from_id(recording_id),
-                        "unknown",
-                        "interrupted",
-                        finished,
-                        None,
-                        finished,
-                        self._format.rate,
-                        self._format.channels,
-                        self._format.bits,
-                        frames,
-                        data_bytes,
-                        frames / self._format.rate,
-                        0,
-                        0,
-                        "The bridge stopped before this recording finalized. Check the audio before using it.",
-                        paths.wav.name,
-                    )
-                )
-            except OSError, RecordingError, ValueError:
-                continue
+            with contextlib.suppress(*UNREADABLE):
+                self._publish_unfinished(self.paths(part_name.removeprefix(".").removesuffix(".wav.part")))
         for wav_name in self._entry_names(suffix=".wav"):
-            recording_id = wav_name[:-4]
-            try:
-                paths = self.paths(recording_id)
-                if self._is_regular(paths.manifest.name):
-                    continue
-                descriptor = self._open(wav_name, os.O_RDONLY)
-                with os.fdopen(descriptor, "rb") as source, wave.open(source, "rb") as recording:
-                    if (
-                        recording.getframerate(),
-                        recording.getnchannels(),
-                        recording.getsampwidth() * 8,
-                    ) != (self._format.rate, self._format.channels, self._format.bits):
-                        continue
-                    frames = recording.getnframes()
-                    modified_at = os.fstat(source.fileno()).st_mtime
-                if frames <= 0 or frames > self._format.rate * DEFAULT_MAX_DURATION_SECONDS:
-                    continue
-                finished = isoformat(datetime.fromtimestamp(modified_at, UTC))
-                self.save_manifest(
-                    RecordingManifest(
-                        1,
-                        recording_id,
-                        title_from_id(recording_id),
-                        "unknown",
-                        "interrupted",
-                        finished,
-                        None,
-                        finished,
-                        self._format.rate,
-                        self._format.channels,
-                        self._format.bits,
-                        frames,
-                        frames * self._format.channels * self._format.bits // 8,
-                        frames / self._format.rate,
-                        0,
-                        0,
-                        "The recording manifest was missing. Check the audio before using it.",
-                        wav_name,
-                    )
-                )
-            except EOFError, OSError, RecordingError, RuntimeError, ValueError, wave.Error:
-                continue
+            with contextlib.suppress(*UNREADABLE):
+                self._restore_manifest(wav_name.removesuffix(".wav"))
+
+    def _publish_unfinished(self, paths: RecordingPaths) -> None:
+        with os.fdopen(self._open(paths.part.name, os.O_RDWR), "r+b") as output:
+            data_bytes = complete_wav(output, self._format)
+        if data_bytes:
+            self.publish_part(paths)
+        else:
+            self.discard_part(paths)
+
+    def _restore_manifest(self, recording_id: str) -> None:
+        try:
+            self._read_manifest(recording_id)
+        except FileNotFoundError, ValueError:
+            self.save_manifest(self._describe_wav(recording_id))
+
+    def _read_manifest(self, recording_id: str) -> RecordingSnapshot:
+        """Read what the manifest says about a recording, and check it against the WAV file."""
+        paths = self.paths(recording_id)
+        body = self._read_small_regular(paths.manifest.name, MAX_MANIFEST_BYTES)
+        # Another version of the bridge may have written more fields.
+        recording = RecordingSnapshot.model_validate_json(body, strict=True, extra="ignore")
+        wav_bytes = self._regular_stat(paths.wav.name).st_size
+        if (recording.id, recording.file_name, recording.bytes) != (
+            recording_id,
+            paths.wav.name,
+            wav_bytes - WAV_HEADER.size,
+        ) or recording.state not in {"complete", "interrupted"}:
+            raise ValueError("the manifest does not describe its recording")
+        return recording
+
+    def _describe_wav(self, recording_id: str) -> RecordingSnapshot:
+        """Build the manifest of a recording from its intact WAV file."""
+        paths = self.paths(recording_id)
+        with os.fdopen(self._open(paths.wav.name, os.O_RDONLY), "rb") as audio:
+            details = os.fstat(audio.fileno())
+            header = audio.read(WAV_HEADER.size)
+        frames, rest = divmod(details.st_size - WAV_HEADER.size, self._format.frame_bytes)
+        if frames <= 0 or rest or header != wav_header(frames * self._format.frame_bytes, self._format):
+            raise ValueError("the WAV file is not a finished recording of this bridge")
+        written = datetime.fromtimestamp(int(details.st_mtime), UTC)
+        return RecordingSnapshot(
+            id=recording_id,
+            title=title_from_id(recording_id),
+            source=RECOVERY_SOURCE_ID,
+            state="interrupted",
+            created_at=written,
+            finished_at=written,
+            frames=frames,
+            bytes=frames * self._format.frame_bytes,
+            duration_seconds=frames / self._format.rate,
+            error="The details of this recording are lost, and it may end early. Check the audio before using it.",
+            file_name=paths.wav.name,
+        )
 
     def _open(self, name: str, flags: int, mode: int = 0o600) -> int:
         descriptor = os.open(
@@ -295,20 +243,13 @@ class RecordingStore:
             raise OSError("recording artifact is not a private regular file")
         return result
 
-    def _is_regular(self, name: str) -> bool:
-        try:
-            self._regular_stat(name)
-        except OSError:
-            return False
-        return True
-
-    def _read_small_regular(self, name: str, maximum: int) -> str:
+    def _read_small_regular(self, name: str, maximum: int) -> bytes:
         descriptor = self._open(name, os.O_RDONLY)
         with os.fdopen(descriptor, "rb") as source:
             size = os.fstat(source.fileno()).st_size
             if size > maximum:
                 raise ValueError("recording manifest is too large")
-            return source.read(maximum + 1).decode("utf-8")
+            return source.read(maximum + 1)
 
     def _entry_names(self, *, prefix: str = "", suffix: str) -> list[str]:
         names: list[str] = []

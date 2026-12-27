@@ -12,6 +12,7 @@ dependencies = [
   # Sendspin majors break the client API; each one needs a code review.
   "aiosendspin>=14.0.0,<15",
   "fastapi>=0.141.1,<1",
+  "pydantic>=2.14,<3",
   "pydantic-settings>=2.16,<3",
   "tenacity>=9.2,<10",
   # The ingress guard drives h11 connection state directly; uvicorn already

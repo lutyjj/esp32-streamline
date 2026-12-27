@@ -5,7 +5,7 @@ from pathlib import Path
 from recording_fixtures import RecordingServiceHarness, payload
 
 from streamline_bridge.protocol import DEFAULT_FORMAT
-from streamline_bridge.recording import SILENCE_BATCH_PACKETS
+from streamline_bridge.recording.session import SILENCE_BATCH_PACKETS
 
 
 class RecordingTimelineTests(RecordingServiceHarness):
@@ -17,10 +17,10 @@ class RecordingTimelineTests(RecordingServiceHarness):
         self.source.hub.ingest(9, payload(100))
         self.source.hub.ingest(10, b"")
         self.source.hub.ingest(11, payload(200))
-        stopped = self.service.stop(started["id"])
-        self.assertEqual(stopped["frames"], 3 * DEFAULT_FORMAT.frames_per_packet)
-        self.assertEqual(stopped["gap_packets"], 0)
-        opened = self.store.open_file(started["id"])
+        stopped = self.service.stop(started.id)
+        self.assertEqual(stopped.frames, 3 * DEFAULT_FORMAT.frames_per_packet)
+        self.assertEqual(stopped.gap_packets, 0)
+        opened = self.store.open_file(started.id)
         with opened.source, wave.open(opened.source, "rb") as recording:
             self.assertEqual(
                 recording.readframes(3 * DEFAULT_FORMAT.frames_per_packet),
@@ -33,13 +33,13 @@ class RecordingTimelineTests(RecordingServiceHarness):
         self.source.hub.ingest(12, payload(200))
         self.source.hub.ingest(12, payload(200))
 
-        stopped = self.service.stop(started["id"])
+        stopped = self.service.stop(started.id)
 
-        self.assertEqual(stopped["state"], "complete")
-        self.assertEqual(stopped["frames"], DEFAULT_FORMAT.frames_per_packet * 3)
-        self.assertEqual(stopped["gap_packets"], 1)
-        self.assertEqual(stopped["duplicate_packets"], 1)
-        opened = self.store.open_file(started["id"])
+        self.assertEqual(stopped.state, "complete")
+        self.assertEqual(stopped.frames, DEFAULT_FORMAT.frames_per_packet * 3)
+        self.assertEqual(stopped.gap_packets, 1)
+        self.assertEqual(stopped.duplicate_packets, 1)
+        opened = self.store.open_file(started.id)
         with opened.source, wave.open(opened.source, "rb") as recording:
             self.assertEqual(recording.getframerate(), DEFAULT_FORMAT.rate)
             self.assertEqual(recording.getnchannels(), DEFAULT_FORMAT.channels)
@@ -57,9 +57,9 @@ class RecordingTimelineTests(RecordingServiceHarness):
 
         saved = self.wait_for_saved()
 
-        self.assertEqual(saved["state"], "interrupted")
-        self.assertIn("timeline moved backwards", str(saved["error"]))
-        self.store.ensure_file(started["id"])
+        self.assertEqual(saved.state, "interrupted")
+        self.assertIn("timeline moved backwards", str(saved.error))
+        self.store.ensure_file(started.id)
         deadline = time.monotonic() + 1
         while True:
             lifecycle = self.sources.snapshot()["192.0.2.10"].lifecycle
@@ -74,21 +74,21 @@ class RecordingTimelineTests(RecordingServiceHarness):
         second_sequence = 10 + SILENCE_BATCH_PACKETS + 2
         self.source.hub.ingest(second_sequence, payload(200))
 
-        stopped = self.service.stop(started["id"])
+        stopped = self.service.stop(started.id)
 
         expected_gap = SILENCE_BATCH_PACKETS + 1
-        self.assertEqual(stopped["gap_packets"], expected_gap)
-        self.assertEqual(stopped["frames"], (expected_gap + 2) * DEFAULT_FORMAT.frames_per_packet)
-        opened = self.store.open_file(started["id"])
+        self.assertEqual(stopped.gap_packets, expected_gap)
+        self.assertEqual(stopped.frames, (expected_gap + 2) * DEFAULT_FORMAT.frames_per_packet)
+        opened = self.store.open_file(started.id)
         with opened.source, wave.open(opened.source, "rb") as recording:
-            self.assertEqual(recording.getnframes(), stopped["frames"])
+            self.assertEqual(recording.getnframes(), stopped.frames)
 
     def test_stop_before_audio_discards_the_empty_part(self) -> None:
         started = self.service.start("192.0.2.10", "Nothing played")
         self.source.hub.ingest(1, b"")
 
-        stopped = self.service.stop(started["id"])
+        stopped = self.service.stop(started.id)
 
-        self.assertEqual(stopped["state"], "empty")
-        self.assertEqual(self.service.list()["saved"], [])
+        self.assertEqual(stopped.state, "empty")
+        self.assertEqual(self.service.list().saved, [])
         self.assertEqual(list(Path(self.temp.name).iterdir()), [])

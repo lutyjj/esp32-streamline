@@ -4,18 +4,13 @@ import threading
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from streamline_bridge.recording.model import (
-    DEFAULT_RECORDING_LIMITS,
-    RecordingError,
-    RecordingLimits,
-    RecordingSnapshot,
-    recording_capabilities,
-    validate_title,
-)
+from streamline_bridge.api_models import RecordingCapabilities, RecordingList, RecordingStorage
+from streamline_bridge.recording.model import DEFAULT_RECORDING_LIMITS, RecordingError, recording_capabilities
 from streamline_bridge.recording.session import RecordingSession
 from streamline_bridge.sources import SourceSelectionError
 
 if TYPE_CHECKING:
+    from streamline_bridge.api_models import RecordingLimits, RecordingSnapshot
     from streamline_bridge.pipeline import AudioPipeline
     from streamline_bridge.recording.store import OpenedRecording, RecordingStore
     from streamline_bridge.sources import SourceLease, SourceRegistry
@@ -43,20 +38,19 @@ class RecordingService:
         self._lock = threading.Lock()
         self._active: dict[str, ActiveRecording] = {}
 
-    def capabilities(self) -> dict[str, object]:
+    def capabilities(self) -> RecordingCapabilities:
         return recording_capabilities(self._limits)
 
-    def list(self) -> dict[str, object]:
+    def list(self) -> RecordingList:
         with self._lock:
             active = [binding.session.snapshot() for binding in self._active.values()]
-        return {
-            "active": sorted(active, key=lambda item: item["created_at"], reverse=True),
-            "saved": self._store.list_saved(),
-            "storage": {"free_bytes": self._store.free_bytes()},
-        }
+        return RecordingList(
+            active=sorted(active, key=lambda recording: recording.created_at, reverse=True),
+            saved=self._store.list_saved(),
+            storage=RecordingStorage(free_bytes=self._store.free_bytes()),
+        )
 
     def start(self, source_key: str, title: str) -> RecordingSnapshot:
-        title = validate_title(title, self._limits.max_title_chars)
         if self._store.free_bytes() < self._limits.min_free_bytes:
             raise RecordingError("storage-full", "Recording needs at least 256 MiB free. Delete files and retry.")
         try:

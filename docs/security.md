@@ -248,10 +248,11 @@ files. Downloads stream from the verified open file descriptor rather than
 checking one path and reopening it. Recovery applies the same rules before it
 repairs a part file.
 
-Manifest JSON is data, not authority. The store bounds its size, requires the
-exact versioned fields, validates every type and range, derives byte counts and
-duration from frames, checks the expected WAV size, and ignores invalid
-records. Directory scans and API lists are bounded.
+Manifest JSON is data, not authority. The store bounds its size, validates every
+field against the API's model, and checks the id, the file name, and the byte
+count against the WAV file. It lists no recording whose manifest fails, and at
+its next start rebuilds that manifest from an intact WAV file. Directory scans
+and API lists are bounded.
 
 Someone who can write the recording directory can still delete recordings, fill
 its space, or make individual artifacts fail validation. Someone who already

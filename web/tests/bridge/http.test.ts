@@ -68,7 +68,7 @@ describe('bridge requests', () => {
   it('report a refusal in the bridge’s words, on the field it names', async () => {
     answer(() =>
       Response.json(
-        { error: { code: 'invalid-title', message: 'Enter a recording title.', field: 'title' } },
+        { error: { code: 'invalid-source', message: 'Unknown source.', field: 'source' } },
         { status: 400 },
       ),
     );
@@ -76,8 +76,8 @@ describe('bridge requests', () => {
 
     expect(refused).toMatchObject({
       status: 400,
-      message: 'Enter a recording title.',
-      field: 'title',
+      message: 'Unknown source.',
+      field: 'source',
     });
     expect(refused).toBeInstanceOf(ApiError);
   });

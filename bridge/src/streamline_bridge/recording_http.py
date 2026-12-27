@@ -5,11 +5,13 @@ import threading
 import time
 from typing import TYPE_CHECKING
 
+from streamline_bridge.api_models import DeleteRecordingResult, DownloadTicket, RecordingResult
 from streamline_bridge.recording import RecordingError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from streamline_bridge.api_models import RecordingCapabilities, RecordingList
     from streamline_bridge.recording import OpenedRecording, RecordingService
 
 DOWNLOAD_TICKET_SECONDS = 60
@@ -29,23 +31,23 @@ class RecordingHttpService:
         self._ticket_lock = threading.Lock()
         self._tickets: dict[str, tuple[str, float]] = {}
 
-    def capabilities(self) -> dict[str, object]:
+    def capabilities(self) -> RecordingCapabilities:
         return self._service.capabilities()
 
-    def list(self) -> dict[str, object]:
+    def list(self) -> RecordingList:
         return self._service.list()
 
-    def start(self, source: str, title: str) -> dict[str, object]:
-        return {"recording": self._service.start(source, title)}
+    def start(self, source: str, title: str) -> RecordingResult:
+        return RecordingResult(recording=self._service.start(source, title))
 
-    def stop(self, recording_id: str) -> dict[str, object]:
-        return {"recording": self._service.stop(recording_id)}
+    def stop(self, recording_id: str) -> RecordingResult:
+        return RecordingResult(recording=self._service.stop(recording_id))
 
-    def delete(self, recording_id: str) -> dict[str, object]:
+    def delete(self, recording_id: str) -> DeleteRecordingResult:
         self._service.delete(recording_id)
-        return {"deleted": recording_id}
+        return DeleteRecordingResult(deleted=recording_id)
 
-    def issue_download(self, recording_id: str) -> dict[str, object]:
+    def issue_download(self, recording_id: str) -> DownloadTicket:
         self._service.ensure_file(recording_id)
         ticket = secrets.token_urlsafe(24)
         with self._ticket_lock:
@@ -53,10 +55,9 @@ class RecordingHttpService:
             while len(self._tickets) >= MAX_DOWNLOAD_TICKETS:
                 del self._tickets[next(iter(self._tickets))]
             self._tickets[ticket] = (recording_id, self._monotonic() + DOWNLOAD_TICKET_SECONDS)
-        return {
-            "url": f"/api/recordings/{recording_id}/file?ticket={ticket}",
-            "expires_in_seconds": DOWNLOAD_TICKET_SECONDS,
-        }
+        return DownloadTicket(
+            url=f"/api/recordings/{recording_id}/file?ticket={ticket}", expires_in_seconds=DOWNLOAD_TICKET_SECONDS
+        )
 
     def open_download(self, recording_id: str, ticket: str) -> OpenedRecording:
         with self._ticket_lock:

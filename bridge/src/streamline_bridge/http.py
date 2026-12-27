@@ -2,7 +2,6 @@
 
 import hmac
 import secrets
-import struct
 from importlib.resources import files
 from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
@@ -19,6 +18,7 @@ from streamline_bridge.api_models import (
     ErrorDetail,
     ErrorResponse,
     RecordingCapabilities,
+    RecordingId,
     RecordingList,
     RecordingResult,
     SendspinPairingToken,
@@ -34,11 +34,11 @@ from streamline_bridge.api_models import (
 )
 from streamline_bridge.fanout import ClientStream
 from streamline_bridge.http_ingress import HttpIngressGuard
-from streamline_bridge.protocol import DEFAULT_FORMAT, PcmFormat
 from streamline_bridge.recording import RecordingError, recording_capabilities
 from streamline_bridge.recording_http import RecordingHttpService
 from streamline_bridge.source_identity import TRANSPORT_KEY_ID_PATTERN_TEXT
 from streamline_bridge.sources import SourceRegistry, SourceSelectionError
+from streamline_bridge.wav import wav_header
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Iterator, Mapping
@@ -50,9 +50,7 @@ if TYPE_CHECKING:
 HTTP_MAX_JSON_BODY_BYTES = 4096
 DEFAULT_HTTP_REQUEST_TIMEOUT_SECONDS = 10.0
 CONSOLE_PAGE = files("streamline_bridge").joinpath("console.html")
-RECORDING_ID_PATTERN = r"^[a-zA-Z0-9-]+$"
 TRANSPORT_KEY_ID_PATTERN = TRANSPORT_KEY_ID_PATTERN_TEXT
-RecordingId = Annotated[str, Path(pattern=RECORDING_ID_PATTERN)]
 TransportKeyId = Annotated[str, Path(pattern=TRANSPORT_KEY_ID_PATTERN)]
 bearer = HTTPBearer(auto_error=False, scheme_name="bearer_auth")
 recording_ticket = APIKeyQuery(name="ticket", auto_error=False, scheme_name="recording_ticket")
@@ -77,7 +75,7 @@ class BridgeApi(FastAPI):
         # FastAPI drops null values while it encodes the document, so the examples join it afterwards.
         examples = {
             "BridgeStatus": BRIDGE_STATUS,
-            "RecordingCapabilities": recording_capabilities(),
+            "RecordingCapabilities": recording_capabilities().model_dump(),
             "RecordingList": RECORDING_LIST,
         }
         for name, example in examples.items():
@@ -98,26 +96,6 @@ class BridgeApi(FastAPI):
         return schema
 
 
-def wav_header(pcm_format: PcmFormat = DEFAULT_FORMAT) -> bytes:
-    """Build a WAV header with an unknown-length PCM data chunk."""
-    block_align = pcm_format.channels * pcm_format.bits // 8
-    byte_rate = pcm_format.rate * block_align
-    unknown_size = 0xFFFFFFFF
-    return b"".join(
-        (
-            b"RIFF",
-            struct.pack("<I", unknown_size),
-            b"WAVE",
-            b"fmt ",
-            struct.pack(
-                "<IHHIIHH", 16, 1, pcm_format.channels, pcm_format.rate, byte_rate, block_align, pcm_format.bits
-            ),
-            b"data",
-            struct.pack("<I", unknown_size),
-        )
-    )
-
-
 def error_response(
     status: int, code: str, message: str, headers: Mapping[str, str] | None = None, field: str | None = None
 ) -> JSONResponse:
@@ -131,7 +109,6 @@ def error_response(
 def recording_error(exc: RecordingError) -> JSONResponse:
     status = {
         "invalid-request": 400,
-        "invalid-title": 400,
         "invalid-source": 400,
         "unauthorized": 401,
         "not-found": 404,
@@ -142,7 +119,7 @@ def recording_error(exc: RecordingError) -> JSONResponse:
         "storage-unavailable": 507,
     }.get(exc.code, 500)
     headers = {"WWW-Authenticate": 'Bearer realm="StreamLine bridge"'} if status == 401 else None
-    field = {"invalid-title": "title", "invalid-source": "source"}.get(exc.code)
+    field = "source" if exc.code == "invalid-source" else None
     return error_response(status, exc.code, exc.message, headers, field)
 
 
@@ -392,7 +369,7 @@ def make_app(
         summary="Read recording availability and limits",
     )
     def get_recording_capabilities() -> RecordingCapabilities:
-        return RecordingCapabilities.model_validate(recording_api.capabilities())
+        return recording_api.capabilities()
 
     @app.get(
         "/api/recordings",
@@ -404,7 +381,7 @@ def make_app(
     )
     def get_recordings() -> Response | RecordingList:
         try:
-            return RecordingList.model_validate(recording_api.list())
+            return recording_api.list()
         except RecordingError as exc:
             return recording_error(exc)
 
@@ -419,7 +396,7 @@ def make_app(
     )
     def start_recording(body: StartRecordingRequest) -> Response | RecordingResult:
         try:
-            return RecordingResult.model_validate(recording_api.start(body.source, body.title))
+            return recording_api.start(body.source, body.title)
         except RecordingError as exc:
             return recording_error(exc)
 
@@ -433,7 +410,7 @@ def make_app(
     )
     def stop_recording(recording_id: RecordingId) -> Response | RecordingResult:
         try:
-            return RecordingResult.model_validate(recording_api.stop(recording_id))
+            return recording_api.stop(recording_id)
         except RecordingError as exc:
             return recording_error(exc)
 
@@ -448,7 +425,7 @@ def make_app(
     )
     def create_download_ticket(recording_id: RecordingId) -> Response | DownloadTicket:
         try:
-            return DownloadTicket.model_validate(recording_api.issue_download(recording_id))
+            return recording_api.issue_download(recording_id)
         except RecordingError as exc:
             return recording_error(exc)
 
@@ -505,7 +482,7 @@ def make_app(
     )
     def delete_recording(recording_id: RecordingId) -> Response | DeleteRecordingResult:
         try:
-            return DeleteRecordingResult.model_validate(recording_api.delete(recording_id))
+            return recording_api.delete(recording_id)
         except RecordingError as exc:
             return recording_error(exc)
 

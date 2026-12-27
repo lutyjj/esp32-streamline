@@ -6,7 +6,7 @@ import time
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.protocol import DEFAULT_FORMAT
@@ -14,7 +14,7 @@ from streamline_bridge.recording import RecordingService, RecordingStore
 from streamline_bridge.sources import Source, SourceRegistry
 
 if TYPE_CHECKING:
-    from streamline_bridge.api_models import TransportMode
+    from streamline_bridge.api_models import RecordingSnapshot, TransportMode
 
 
 class FixedTime:
@@ -59,11 +59,10 @@ class RecordingServiceHarness(unittest.TestCase):
         self.service = RecordingService(self.sources, self.store)
         self.addCleanup(self.service.shutdown)
 
-    def wait_for_saved(self) -> dict[str, object]:
+    def wait_for_saved(self) -> RecordingSnapshot:
         deadline = time.monotonic() + 1
         while time.monotonic() < deadline:
-            saved = cast("list[dict[str, object]]", self.service.list()["saved"])
-            if saved:
+            if saved := self.service.list().saved:
                 return saved[0]
             time.sleep(0.01)
         self.fail("recording did not finalize")

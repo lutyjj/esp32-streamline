@@ -140,7 +140,7 @@ RECORDING_LIST: Final[dict[str, Any]] = {
             "audio_started_at": "2026-01-01T12:00:03Z",
             "finished_at": "2026-01-01T12:04:03Z",
             "frames": 11520000,
-            "bytes": 46080044,
+            "bytes": 46080000,
             "duration_seconds": 240.0,
             "gap_packets": 0,
             "duplicate_packets": 0,

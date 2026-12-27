@@ -60,7 +60,7 @@ const titleRule = StartRecordingRequest.entries.title;
 
 /**
  * Why the contract refuses `value` as a title, or null; `limit` is the
- * bridge's own. The bridge collapses whitespace, so a blank title is none.
+ * bridge's own. The bridge trims a title, so a blank one is none.
  */
 export function titleProblem(value: string, limit: number): string | null {
   return v.is(titleRule, value.trim())

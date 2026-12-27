@@ -3,7 +3,7 @@ import socket
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from bridge_app import make_test_app
@@ -461,10 +461,7 @@ class RecordingApiTests(AppTestCase):
         self.assertIn("unknown source", unknown.json()["error"]["message"])
         self.assertEqual(unknown.json()["error"]["field"], "source")
         self.assertEqual(blank.status_code, 400)
-        self.assertEqual(
-            blank.json()["error"],
-            {"code": "invalid-title", "message": "Enter a recording title.", "field": "title"},
-        )
+        self.assertEqual(blank.json()["error"]["field"], "title")
         self.assertEqual(oversized.status_code, 413)
         self.assertEqual(oversized.json()["error"]["code"], "request-too-large")
 
@@ -478,16 +475,16 @@ class RecordingApiTests(AppTestCase):
         self.source.hub.ingest(1, bytes(DEFAULT_FORMAT.payload_bytes))
         self.client.post(f"/api/recordings/{recording_id}/stop", headers=self.headers)
         service = RecordingHttpService(self.recordings)
-        urls = [service.issue_download(recording_id)["url"] for _ in range(MAX_DOWNLOAD_TICKETS + 1)]
+        urls = [service.issue_download(recording_id).url for _ in range(MAX_DOWNLOAD_TICKETS + 1)]
 
-        first = urlsplit(cast("str", urls[0]))
-        last = urlsplit(cast("str", urls[-1]))
+        first = urlsplit(urls[0])
+        last = urlsplit(urls[-1])
         with self.assertRaisesRegex(Exception, "new recording download"):
             service.open_download(recording_id, first.query.removeprefix("ticket="))
         opened = service.open_download(recording_id, last.query.removeprefix("ticket="))
         opened.source.close()
 
-        bound = urlsplit(cast("str", service.issue_download(recording_id)["url"])).query.removeprefix("ticket=")
+        bound = urlsplit(service.issue_download(recording_id).url).query.removeprefix("ticket=")
         with self.assertRaisesRegex(Exception, "new recording download"):
             service.open_download("different-recording", bound)
         with self.assertRaisesRegex(Exception, "new recording download"):

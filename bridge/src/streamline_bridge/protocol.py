@@ -23,8 +23,12 @@ class PcmFormat:
     frames_per_packet: int = DEFAULT_FRAMES
 
     @property
+    def frame_bytes(self) -> int:
+        return self.channels * self.bits // 8
+
+    @property
     def payload_bytes(self) -> int:
-        return self.frames_per_packet * self.channels * (self.bits // 8)
+        return self.frames_per_packet * self.frame_bytes
 
 
 DEFAULT_FORMAT = PcmFormat()

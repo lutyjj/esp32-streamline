@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, WithJsonSchema
 
 from streamline_bridge.source_identity import RECOVERY_SOURCE_ID, TRANSPORT_KEY_ID_PATTERN_TEXT, parse_source_identity
 
@@ -34,7 +34,11 @@ RecoverableSourceIdentity = Annotated[
 
 
 MAX_TITLE_CHARS = 80
+RECORDING_ID_PATTERN = r"^[a-zA-Z0-9-]{1,128}$"
 
+RecordingId = Annotated[str, Field(pattern=RECORDING_ID_PATTERN)]
+RecordingTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_TITLE_CHARS)]
+RecordingState = Literal["waiting-for-audio", "recording", "finalizing", "complete", "interrupted", "empty"]
 Signal = Literal["present", "absent"]
 TransportMode = Literal["cleartext", "tls-psk"]
 Admission = Literal["open", "allowlisted"]
@@ -242,6 +246,8 @@ class RecordingFormat(ContractModel):
 
 
 class RecordingLimits(ContractModel):
+    model_config = ConfigDict(frozen=True)
+
     max_duration_seconds: int = Field(gt=0)
     max_gap_seconds: int = Field(gt=0)
     min_free_bytes: int = Field(ge=0)
@@ -255,20 +261,20 @@ class RecordingCapabilities(ContractModel):
 
 
 class RecordingSnapshot(ContractModel):
-    id: str
-    title: str
+    id: RecordingId
+    title: RecordingTitle
     source: RecoverableSourceIdentity
-    state: Literal["waiting-for-audio", "recording", "finalizing", "complete", "interrupted", "empty"]
-    created_at: str
-    audio_started_at: str | None
-    finished_at: str | None
-    frames: int = Field(ge=0)
-    bytes: int = Field(ge=0)
-    duration_seconds: float = Field(ge=0)
-    gap_packets: int = Field(ge=0)
-    duplicate_packets: int = Field(ge=0)
-    error: str | None
-    file_name: str | None
+    state: RecordingState
+    created_at: AwareDatetime
+    audio_started_at: AwareDatetime | None = None
+    finished_at: AwareDatetime | None = None
+    frames: int = Field(default=0, ge=0)
+    bytes: int = Field(default=0, ge=0)
+    duration_seconds: float = Field(default=0, ge=0)
+    gap_packets: int = Field(default=0, ge=0)
+    duplicate_packets: int = Field(default=0, ge=0)
+    error: str | None = None
+    file_name: str | None = Field(default=None, description="Set once the WAV file can be downloaded.")
 
 
 class RecordingStorage(ContractModel):
@@ -283,7 +289,7 @@ class RecordingList(ContractModel):
 
 class StartRecordingRequest(ContractModel):
     source: SourceIdentity
-    title: str = Field(min_length=1, max_length=MAX_TITLE_CHARS)
+    title: RecordingTitle
 
 
 class RecordingResult(ContractModel):

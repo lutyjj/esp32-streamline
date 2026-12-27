@@ -13,7 +13,7 @@ import {
   SettingRow,
 } from 'linen';
 import { useEffect, useState } from 'react';
-import { Link, replacePath, usePathname } from '../../../shared/navigation';
+import { itemOf, Link, replacePath, usePathname } from '../../../shared/navigation';
 import { queryClient } from '../../../shared/queries';
 import { ReadNotice } from '../../../shared/ReadNotice';
 import { bridgeSourcesLink } from '../../lib/consoleAddress';
@@ -24,14 +24,13 @@ import { liveStatus, status } from '../../state/device';
 import { settingsQuery } from '../../state/queries';
 import { episodeDrops, lossCalloutVisible } from '../../state/streamLoss';
 import { ActivityStatus } from '../activityWords';
-import { sectionOf } from '../places';
 import { ScreenTop } from '../ScreenTop';
 import { EncryptionScreen } from './EncryptionScreen';
 import { TargetScreen } from './TargetScreen';
 
 /** The Bridge place: where the audio goes and how delivery holds, and the task that changes it. */
 export function BridgeScreen() {
-  const task = sectionOf(usePathname());
+  const task = itemOf(usePathname());
   useEffect(() => {
     if (task !== undefined && task !== 'target' && task !== 'encryption') replacePath('/bridge');
   }, [task]);

@@ -1,11 +1,9 @@
 import { effect, untracked } from '@preact/signals';
-import { LinenProvider, Shell, ToastProvider, UnsavedChangesGuard, useToast } from 'linen';
+import { useToast } from 'linen';
+import { AudioLines, Cpu, Waypoints, Wrench } from 'lucide-react';
 import { useEffect } from 'react';
-import icon from '../../icon.svg';
-import { CredentialDialog } from '../../shared/CredentialDialog';
-import { hashNavigation, navigate, replacePath, usePathname } from '../../shared/navigation';
-import { ThemeChoice } from '../../shared/ThemeChoice';
-import { PeerContext } from '../../shared/writeFailure';
+import { Console, ConsoleShell } from '../../shared/Console';
+import { navigate, usePathname } from '../../shared/navigation';
 import { unlockWithKey } from '../state/access';
 import { UPDATE_OPERATION } from '../state/connection';
 import { connection, joinUntaken, restartSettled, status } from '../state/device';
@@ -18,33 +16,37 @@ import { DeviceScreen } from './device/DeviceScreen';
 import { MaintenanceScreen } from './maintenance/MaintenanceScreen';
 import { Handoff } from './onboarding/Handoff';
 import { Onboarding } from './onboarding/Onboarding';
-import { PLACES, placeOf } from './places';
+
+/** The device console's places, in the order the journey reaches them. */
+const PLACES = [
+  { href: '/audio', label: 'Audio', icon: AudioLines, Screen: AudioScreen },
+  { href: '/bridge', label: 'Bridge', icon: Waypoints, Screen: BridgeScreen },
+  { href: '/device', label: 'Device', icon: Cpu, Screen: DeviceScreen },
+  { href: '/maintenance', label: 'Maintenance', icon: Wrench, Screen: MaintenanceScreen },
+] as const;
 
 export function App() {
   return (
-    <LinenProvider navigation={hashNavigation}>
-      <PeerContext.Provider value="device">
-        <ToastProvider>
-          <UnsavedChangesGuard>
-            <Console />
-          </UnsavedChangesGuard>
-          <CredentialDialog
-            title="Unlock settings"
-            description="Settings change only with this device's admin key, which you saved when you set it up. A lost key needs a reflash."
-            label="Admin key"
-            username="admin"
-            remember="Remember on this browser"
-            rejected="The device did not accept this key. Check it and try again."
-            verify={unlockWithKey}
-          />
-        </ToastProvider>
-      </PeerContext.Provider>
-    </LinenProvider>
+    <Console
+      peer="device"
+      credential={{
+        title: 'Unlock settings',
+        description:
+          "Settings change only with this device's admin key, which you saved when you set it up. A lost key needs a reflash.",
+        label: 'Admin key',
+        username: 'admin',
+        remember: 'Remember on this browser',
+        rejected: 'The device did not accept this key. Check it and try again.',
+        verify: unlockWithKey,
+      }}
+    >
+      <DeviceConsole />
+    </Console>
   );
 }
 
 /** The frame the device's mode and the connection call for. */
-function Console() {
+function DeviceConsole() {
   const name = status.value?.device_name;
   useEffect(() => {
     document.title = name ? `${name} · StreamLine` : 'StreamLine';
@@ -57,7 +59,16 @@ function Console() {
   if (now.phase === 'handoff')
     return <Handoff handoff={now.handoff} last={now.seen?.status ?? null} />;
   if (status.value?.mode === 'setup') return <Onboarding />;
-  return <DeviceShell name={name} />;
+  return (
+    <ConsoleShell
+      label="Device console"
+      home="StreamLine"
+      name={name || undefined}
+      places={PLACES}
+      storageKey="streamline:rail"
+      conditions={deviceConditions()}
+    />
+  );
 }
 
 /** Says once that a Wi-Fi change never reached the device, which stayed where it was. */
@@ -104,42 +115,5 @@ function useRestartToasts() {
         });
       }),
     [toast],
-  );
-}
-
-function DeviceShell({ name }: { name: string | undefined }) {
-  const path = usePathname();
-  const place = placeOf(path);
-  useEffect(() => {
-    if (!place) replacePath('/audio');
-  }, [place]);
-  const mark = <img src={icon} alt="" className="size-5" />;
-  return (
-    <Shell
-      label="Device console"
-      places={PLACES}
-      home={{ href: '/audio', label: 'StreamLine' }}
-      wordmark={
-        <span className="flex items-center gap-2 font-display text-md font-semibold">
-          {mark}
-          {name || 'StreamLine'}
-        </span>
-      }
-      mark={mark}
-      storageKey="streamline:rail"
-      screen={place ?? 'audio'}
-      conditions={deviceConditions()}
-      foot={<ThemeChoice />}
-    >
-      {place === 'bridge' ? (
-        <BridgeScreen />
-      ) : place === 'device' ? (
-        <DeviceScreen />
-      ) : place === 'maintenance' ? (
-        <MaintenanceScreen />
-      ) : (
-        <AudioScreen />
-      )}
-    </Shell>
   );
 }

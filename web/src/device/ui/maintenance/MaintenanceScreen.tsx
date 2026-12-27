@@ -1,5 +1,5 @@
 import { Button, Card, CardHead, Content, CopyValue, SectionNav, SettingRow } from 'linen';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   getFactoryResetDeviceUrl,
   getGetMetricsUrl,
@@ -7,47 +7,14 @@ import {
   getRestartDeviceUrl,
   restartDevice,
 } from '../../../generated/api';
-import { replacePath, usePathname } from '../../../shared/navigation';
+import { useEntry } from '../../../shared/navigation';
 import { WriteConfirm } from '../../../shared/WriteConfirm';
 import { withRestart } from '../../state/access';
 import { resetToSetup } from '../../state/handoff';
 import { updateLock } from '../../state/ota';
-import { sectionOf } from '../places';
 import { ScreenTop } from '../ScreenTop';
 import { DiagnosticsSection } from './DiagnosticsSection';
 import { UpdatesSection } from './UpdatesSection';
-
-const SECTIONS = [
-  { href: '/maintenance/updates', label: 'Updates' },
-  { href: '/maintenance/diagnostics', label: 'Diagnostics' },
-  { href: '/maintenance/api', label: 'API' },
-  { href: '/maintenance/reset', label: 'Restart & reset' },
-] as const;
-
-export function MaintenanceScreen() {
-  const section = sectionOf(usePathname());
-  const known = SECTIONS.some((entry) => entry.href === `/maintenance/${section}`);
-  useEffect(() => {
-    if (!known) replacePath('/maintenance/updates');
-  }, [known]);
-  return (
-    <>
-      <ScreenTop title="Maintenance" />
-      <SectionNav label="Maintenance" sections={SECTIONS} />
-      <Content>
-        {section === 'diagnostics' ? (
-          <DiagnosticsSection />
-        ) : section === 'api' ? (
-          <Api />
-        ) : section === 'reset' ? (
-          <RestartAndReset />
-        ) : (
-          <UpdatesSection />
-        )}
-      </Content>
-    </>
-  );
-}
 
 function Api() {
   const origin = window.location.origin;
@@ -129,5 +96,25 @@ function RestartAndReset() {
         write={resetToSetup}
       />
     </Card>
+  );
+}
+
+const SECTIONS = [
+  { href: '/maintenance/updates', label: 'Updates', Section: UpdatesSection },
+  { href: '/maintenance/diagnostics', label: 'Diagnostics', Section: DiagnosticsSection },
+  { href: '/maintenance/api', label: 'API', Section: Api },
+  { href: '/maintenance/reset', label: 'Restart & reset', Section: RestartAndReset },
+] as const;
+
+export function MaintenanceScreen() {
+  const { Section } = useEntry(SECTIONS);
+  return (
+    <>
+      <ScreenTop title="Maintenance" />
+      <SectionNav label="Maintenance" sections={SECTIONS} />
+      <Content>
+        <Section />
+      </Content>
+    </>
   );
 }

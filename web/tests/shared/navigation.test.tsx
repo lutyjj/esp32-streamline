@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   hashNavigation,
   hashPath,
+  itemOf,
   Link,
   replacePath,
+  useEntry,
   usePathname,
 } from '../../src/shared/navigation';
 
@@ -86,5 +88,39 @@ describe('hash navigation', () => {
     await vi.waitFor(() => expect(blocker?.blocked).toBe(true));
     expect(window.location.hash).toBe('#/audio');
     expect(shown()).toBe('/audio');
+  });
+});
+
+const SECTIONS = [{ href: '/device/wifi' }, { href: '/device/access' }] as const;
+
+function Section() {
+  return <output>{useEntry(SECTIONS).href}</output>;
+}
+
+describe('the entry of an address', () => {
+  const open = (path: string) => {
+    replacePath(path);
+    act(() => root.render(<Section />));
+  };
+
+  it('is the one whose address holds the page', () => {
+    open('/device/access/key');
+    expect(shown()).toBe('/device/access');
+    expect(window.location.hash).toBe('#/device/access/key');
+  });
+
+  it('is the first one for any other address, which moves there', () => {
+    open('/device/accessible');
+    expect(shown()).toBe('/device/wifi');
+    expect(window.location.hash).toBe('#/device/wifi');
+  });
+});
+
+describe('the item of an address', () => {
+  it('is what stands beneath its place, and a mangled one stands as it is', () => {
+    expect(itemOf('/sources')).toBeUndefined();
+    expect(itemOf('/sources/eli1-ab')).toBe('eli1-ab');
+    expect(itemOf('/sources/side%20a')).toBe('side a');
+    expect(itemOf('/sources/%E0')).toBe('%E0');
   });
 });

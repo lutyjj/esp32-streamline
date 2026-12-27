@@ -1,11 +1,9 @@
 import { useQuery } from '@tanstack/preact-query';
 import { Content, SectionNav } from 'linen';
-import { useEffect } from 'react';
-import { replacePath, usePathname } from '../../../shared/navigation';
+import { useEntry } from '../../../shared/navigation';
 import { queryClient } from '../../../shared/queries';
 import { ReadNotice } from '../../../shared/ReadNotice';
 import { statusQuery } from '../../state/queries';
-import { itemOf } from '../places';
 import { ScreenTop } from '../ScreenTop';
 import { BrowserSection } from './BrowserSection';
 import { DeploymentSection } from './DeploymentSection';
@@ -18,22 +16,18 @@ const SECTIONS = [
 ] as const;
 
 export function SettingsScreen() {
-  const section = itemOf(usePathname());
-  const known = SECTIONS.some((entry) => entry.href === `/settings/${section}`);
+  const { href } = useEntry(SECTIONS);
   const status = useQuery(statusQuery, queryClient);
-  useEffect(() => {
-    if (!known) replacePath('/settings/security');
-  }, [known]);
   return (
     <>
       <ScreenTop title="Settings" />
       <SectionNav label="Settings" sections={SECTIONS} />
       <Content>
-        {section === 'browser' ? (
+        {href === '/settings/browser' ? (
           <BrowserSection />
         ) : !status.data ? (
           <ReadNotice read={status} name="bridge status" />
-        ) : section === 'deployment' ? (
+        ) : href === '/settings/deployment' ? (
           <DeploymentSection known={status.data} />
         ) : (
           <SecuritySection known={status.data} />

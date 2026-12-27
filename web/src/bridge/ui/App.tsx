@@ -1,80 +1,48 @@
 import { useQuery } from '@tanstack/preact-query';
-import {
-  type Condition,
-  Elapsed,
-  LinenProvider,
-  Shell,
-  ToastProvider,
-  UnsavedChangesGuard,
-} from 'linen';
-import { useEffect } from 'react';
-import icon from '../../icon.svg';
-import { CredentialDialog } from '../../shared/CredentialDialog';
-import { hashNavigation, replacePath, usePathname } from '../../shared/navigation';
+import { type Condition, Elapsed } from 'linen';
+import { AudioLines, Disc3, Settings } from 'lucide-react';
+import { Console, ConsoleShell } from '../../shared/Console';
 import { queryClient } from '../../shared/queries';
-import { ThemeChoice } from '../../shared/ThemeChoice';
-import { PeerContext } from '../../shared/writeFailure';
 import { whereToSet } from '../lib/deployment';
 import { unlockWithToken } from '../state/access';
 import { statusQuery } from '../state/queries';
-import { PLACES, placeOf } from './places';
 import { RecordingsScreen } from './recordings/RecordingsScreen';
 import { SettingsScreen } from './settings/SettingsScreen';
 import { SourcesScreen } from './sources/SourcesScreen';
 
+/** The bridge console's places, in the order the journey reaches them. */
+const PLACES = [
+  { href: '/sources', label: 'Sources', icon: AudioLines, Screen: SourcesScreen },
+  { href: '/recordings', label: 'Recordings', icon: Disc3, Screen: RecordingsScreen },
+  { href: '/settings', label: 'Settings', icon: Settings, Screen: SettingsScreen },
+] as const;
+
 export function App() {
   return (
-    <LinenProvider navigation={hashNavigation}>
-      <PeerContext.Provider value="bridge">
-        <ToastProvider>
-          <UnsavedChangesGuard>
-            <BridgeShell />
-          </UnsavedChangesGuard>
-          <CredentialDialog
-            title="Unlock the bridge"
-            description={`Changes on this bridge need its API token, set as ${whereToSet('api_token')}. This tab keeps it until you lock or close it.`}
-            label="Bridge API token"
-            rejected="The bridge did not accept this token. Check it and try again."
-            verify={unlockWithToken}
-          />
-        </ToastProvider>
-      </PeerContext.Provider>
-    </LinenProvider>
+    <Console
+      peer="bridge"
+      credential={{
+        title: 'Unlock the bridge',
+        description: `Changes on this bridge need its API token, set as ${whereToSet('api_token')}. This tab keeps it until you lock or close it.`,
+        label: 'Bridge API token',
+        rejected: 'The bridge did not accept this token. Check it and try again.',
+        verify: unlockWithToken,
+      }}
+    >
+      <BridgeConsole />
+    </Console>
   );
 }
 
-function BridgeShell() {
-  const path = usePathname();
-  const place = placeOf(path);
-  useEffect(() => {
-    if (!place) replacePath('/sources');
-  }, [place]);
-  const mark = <img src={icon} alt="" className="size-5" />;
+function BridgeConsole() {
   return (
-    <Shell
+    <ConsoleShell
       label="Bridge console"
+      home="StreamLine bridge"
       places={PLACES}
-      home={{ href: '/sources', label: 'StreamLine bridge' }}
-      wordmark={
-        <span className="flex items-center gap-2 font-display text-md font-semibold">
-          {mark}
-          StreamLine bridge
-        </span>
-      }
-      mark={mark}
       storageKey="streamline:bridge-rail"
-      screen={place ?? 'sources'}
       conditions={useContactConditions()}
-      foot={<ThemeChoice />}
-    >
-      {place === 'recordings' ? (
-        <RecordingsScreen />
-      ) : place === 'settings' ? (
-        <SettingsScreen />
-      ) : (
-        <SourcesScreen />
-      )}
-    </Shell>
+    />
   );
 }
 

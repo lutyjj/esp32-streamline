@@ -14,6 +14,18 @@ export function hashPath(hash: string): string {
   return path.startsWith('/') ? path : '/';
 }
 
+/** What an address names beneath its place, such as `wifi` in `/device/wifi` or the id of a source. */
+export function itemOf(path: string): string | undefined {
+  const item = path.split('/')[2];
+  if (!item) return undefined;
+  try {
+    return decodeURIComponent(item);
+  } catch {
+    // A mangled address names nothing that the console knows.
+    return item;
+  }
+}
+
 type Hold = (nextPathname: string) => boolean;
 
 const listeners = new Set<() => void>();
@@ -68,6 +80,19 @@ function subscribe(listener: () => void): () => void {
 /** The path on screen, followed as it changes. */
 export function usePathname(): string {
   return useSyncExternalStore(subscribe, () => here);
+}
+
+/** The entry whose address holds the page. An address outside all of them moves to the first. */
+export function useEntry<Entries extends readonly [{ href: string }, ...{ href: string }[]]>(
+  entries: Entries,
+): Entries[number] {
+  const path = usePathname();
+  const entry = entries.find(({ href }) => path === href || path.startsWith(`${href}/`));
+  const [first] = entries;
+  useEffect(() => {
+    if (!entry) replacePath(first.href);
+  }, [entry, first]);
+  return entry ?? first;
 }
 
 /** A click the browser should handle itself: a new tab, a download, a modifier key. */

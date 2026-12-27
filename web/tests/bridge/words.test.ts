@@ -5,7 +5,6 @@ import { playbackUrl } from '../../src/bridge/lib/playback';
 import { quality, receptionAdvice, sourceState } from '../../src/bridge/lib/reception';
 import { recordingRoom, recordingSource, titleProblem } from '../../src/bridge/state/recordings';
 import { keyIdProblem, pskProblem } from '../../src/bridge/state/security';
-import { itemOf } from '../../src/bridge/ui/places';
 import { capabilities, published, recordingList, source } from './fixtures';
 
 describe('the playback address', () => {
@@ -98,13 +97,6 @@ describe('the source a new recording takes', () => {
       source: '192.0.2.11',
       gone: true,
     });
-  });
-});
-
-describe('addresses', () => {
-  it('name a mangled source as it stands rather than failing', () => {
-    expect(itemOf('/sources/%E0')).toBe('%E0');
-    expect(itemOf('/sources/eli1-ab')).toBe('eli1-ab');
   });
 });
 

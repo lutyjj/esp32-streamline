@@ -22,7 +22,7 @@ import {
   setStream,
 } from '../../../generated/api';
 import { errorMessage } from '../../../shared/errors';
-import { Link, replacePath, usePathname } from '../../../shared/navigation';
+import { itemOf, Link, replacePath, usePathname } from '../../../shared/navigation';
 import { queryClient } from '../../../shared/queries';
 import { withAccess } from '../../state/access';
 import { type AudioActivity, audioActivity } from '../../state/activity';
@@ -33,7 +33,6 @@ import { updateLock } from '../../state/ota';
 import { switchProfile } from '../../state/profiles';
 import { audioProfilesQuery } from '../../state/queries';
 import { ACTIVITY, ActivityStatus } from '../activityWords';
-import { sectionOf } from '../places';
 import { ScreenTop } from '../ScreenTop';
 import { CalibrateScreen } from './CalibrateScreen';
 import { InputMeter } from './InputMeter';
@@ -46,7 +45,7 @@ type Task = (typeof TASKS)[number];
 
 /** The Audio place: the input and the stream at a glance, and the tasks that tune them. */
 export function AudioScreen() {
-  const section = sectionOf(usePathname());
+  const section = itemOf(usePathname());
   const task = TASKS.find((entry) => entry === section);
   useEffect(() => {
     if (section !== undefined && task === undefined) replacePath('/audio');

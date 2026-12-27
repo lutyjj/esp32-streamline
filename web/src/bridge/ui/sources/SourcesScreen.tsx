@@ -1,13 +1,12 @@
 import { useQuery } from '@tanstack/preact-query';
 import { Card, Content, EmptyState, LINK_CLASS, SettingRow, Status } from 'linen';
 import type { BridgeStatus } from '../../../generated/bridge';
-import { Link, usePathname } from '../../../shared/navigation';
+import { itemOf, Link, usePathname } from '../../../shared/navigation';
 import { queryClient } from '../../../shared/queries';
 import { ReadNotice } from '../../../shared/ReadNotice';
 import { musicAssistantStep } from '../../lib/musicAssistant';
 import { sourceState } from '../../lib/reception';
 import { statusQuery } from '../../state/queries';
-import { itemOf } from '../places';
 import { ScreenTop } from '../ScreenTop';
 import { ReceivedLevel, SourceScreen } from './SourceScreen';
 

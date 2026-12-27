@@ -1,5 +1,7 @@
 import asyncio
 import socket
+import threading
+from contextlib import AsyncExitStack
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
@@ -14,6 +16,7 @@ from waiting import eventually
 
 from streamline_bridge.api_models import SourceLifecycle, SourceSnapshot
 from streamline_bridge.pipeline import AudioPipeline
+from streamline_bridge.refusal import RefusedError
 from streamline_bridge.sendspin.identity import SendspinIdentityStore
 from streamline_bridge.sendspin.packet_feed import PacketFeed
 from streamline_bridge.sendspin.publisher import SendspinPublisher
@@ -21,9 +24,10 @@ from streamline_bridge.sendspin.service import SendspinService, line_signal
 from streamline_bridge.sources import SourceRegistry
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable
+    from collections.abc import AsyncIterator, Awaitable, Callable
     from pathlib import Path
 
+    from aiosendspin.noise.keys import Identity
     from clocks import FakeTime
     from sendspin_server import MusicAssistant
     from source_fixtures import Connect
@@ -58,7 +62,7 @@ async def test_queues_accepted_packets_and_releases_its_lease() -> None:
     registry = make_registry()
     conn, device = socket.socketpair()
     connection = registry.connect(SOURCE, conn)
-    feed = PacketFeed(registry.lease(SOURCE, "sendspin"), asyncio.get_running_loop(), ManualClock(7), capacity=2)
+    feed = PacketFeed(registry.lease(SOURCE, "sendspin"), ManualClock(7), capacity=2)
 
     for sequence in range(3):
         connection.ingest(sequence, AUDIO)
@@ -76,28 +80,33 @@ async def test_queues_accepted_packets_and_releases_its_lease() -> None:
     device.close()
 
 
-type StartService = Callable[[SourceRegistry], SendspinService]
-
-
 @pytest.fixture
 def registry(clock: FakeTime) -> SourceRegistry:
     return make_registry(clock)
 
 
+type MakeService = Callable[[SourceRegistry], SendspinService]
+
+
 @pytest.fixture
-async def start_service(tmp_path: Path, music_assistant: MusicAssistant) -> AsyncIterator[StartService]:
-    """Run the service's own loop against aiosendspin's server on the test loop."""
-    services: list[SendspinService] = []
+def make_service(tmp_path: Path, music_assistant: MusicAssistant) -> MakeService:
+    return lambda registry: SendspinService(registry, music_assistant.url, SendspinIdentityStore(tmp_path), "test")
 
-    def start_service(registry: SourceRegistry) -> SendspinService:
-        service = SendspinService(registry, music_assistant.url, SendspinIdentityStore(tmp_path), "test")
-        services.append(service)
-        service.start()
-        return service
 
-    yield start_service
-    for service in services:
-        await asyncio.to_thread(service.close)
+type StartService = Callable[[SourceRegistry], Awaitable[SendspinService]]
+
+
+@pytest.fixture
+async def start_service(make_service: MakeService) -> AsyncIterator[StartService]:
+    """Start a service that publishes until the test ends."""
+    async with AsyncExitStack() as running:
+
+        async def start_service(registry: SourceRegistry) -> SendspinService:
+            service = make_service(registry)
+            await running.enter_async_context(service.publishing())
+            return service
+
+        yield start_service
 
 
 def published(service: SendspinService) -> list[SendspinSourceSnapshot]:
@@ -112,7 +121,7 @@ async def test_publishes_a_connected_source_and_retires_it_on_eviction(
     clock: FakeTime,
 ) -> None:
     device = connect(registry, SOURCE)
-    service = start_service(registry)
+    service = await start_service(registry)
 
     await eventually(lambda: [s.connection for s in published(service)] == ["connected"])
     client_id = published(service)[0].client_id
@@ -132,7 +141,7 @@ async def test_an_allowlisted_address_is_not_published_before_a_device_connects(
 ) -> None:
     registry = make_registry(clock, frozenset({SOURCE, "192.0.2.11"}))
     connect(registry, "192.0.2.11")
-    service = start_service(registry)
+    service = await start_service(registry)
 
     await eventually(lambda: [s.source for s in published(service)] == ["192.0.2.11"])
     key_id = "eli1-00112233445566778899aabbccddeeff"
@@ -147,33 +156,55 @@ async def test_a_failing_publisher_does_not_stop_publishing_other_sources(
 ) -> None:
     connect(registry, SOURCE)
     with patch.object(SendspinPublisher, "report_signal", side_effect=ValueError("broken publisher")):
-        service = start_service(registry)
+        service = await start_service(registry)
         await eventually(lambda: len(published(service)) == 1)
         connect(registry, "192.0.2.11")
 
         await eventually(lambda: [s.source for s in published(service)] == [SOURCE, "192.0.2.11"])
 
 
-async def test_a_source_keeps_its_client_id_across_restarts(
+async def test_the_disk_does_not_hold_the_event_loop(
     connect: Connect, registry: SourceRegistry, start_service: StartService
 ) -> None:
+    writing, written = threading.Event(), threading.Event()
+    written_in_time: list[bool] = []
+    make_identity = SendspinIdentityStore.identity
+
+    def slow_identity(store: SendspinIdentityStore, source: str) -> Identity:
+        writing.set()
+        # Only the event loop ends this wait.
+        written_in_time.append(written.wait(1))
+        return make_identity(store, source)
+
     connect(registry, SOURCE)
-    first = start_service(registry)
-    await eventually(lambda: published(first))
-    client_id = published(first)[0].client_id
-    await asyncio.to_thread(first.close)
+    with patch.object(SendspinIdentityStore, "identity", slow_identity):
+        service = await start_service(registry)
+        await eventually(writing.is_set)
+        written.set()
+        await eventually(lambda: published(service))
 
-    second = start_service(registry)
+    assert written_in_time == [True]
 
-    await eventually(lambda: published(second))
-    assert published(second)[0].client_id == client_id
+
+async def test_a_source_keeps_its_client_id_across_restarts(
+    connect: Connect, registry: SourceRegistry, make_service: MakeService
+) -> None:
+    async def published_client_id() -> str:
+        service = make_service(registry)
+        async with service.publishing():
+            await eventually(lambda: published(service))
+            return published(service)[0].client_id
+
+    connect(registry, SOURCE)
+
+    assert await published_client_id() == await published_client_id()
 
 
 async def test_pairing_token_requires_a_published_source(start_service: StartService, registry: SourceRegistry) -> None:
-    service = start_service(registry)
+    service = await start_service(registry)
 
-    with pytest.raises(LookupError):
-        await asyncio.to_thread(service.create_pairing_token, SOURCE)
+    with pytest.raises(RefusedError):
+        await service.create_pairing_token(SOURCE)
 
 
 async def test_streams_the_device_while_music_assistant_listens(
@@ -183,11 +214,11 @@ async def test_streams_the_device_while_music_assistant_listens(
     music_assistant: MusicAssistant,
 ) -> None:
     device = connect(registry, SOURCE)
-    service = start_service(registry)
+    service = await start_service(registry)
     await eventually(lambda: published(service))
     await eventually(lambda: published(service)[0].connection == "connected")
     # Music Assistant's token setup: pair the live connection with the pasted token.
-    token = decode_psk_token((await asyncio.to_thread(service.create_pairing_token, SOURCE)).token)
+    token = decode_psk_token((await service.create_pairing_token(SOURCE)).token)
     await music_assistant.server.initiate_pairing(
         token.client_id,
         PairingAttempt(PairMethod.PAIRING_PSK, client_id=token.client_id, pairing_psk=token.pairing_psk),
@@ -226,9 +257,9 @@ async def test_losing_music_assistant_mid_stream_releases_the_source(
     music_assistant: MusicAssistant,
 ) -> None:
     device = connect(registry, SOURCE)
-    service = start_service(registry)
+    service = await start_service(registry)
     await eventually(lambda: published(service) and published(service)[0].connection == "connected")
-    token = decode_psk_token((await asyncio.to_thread(service.create_pairing_token, SOURCE)).token)
+    token = decode_psk_token((await service.create_pairing_token(SOURCE)).token)
     await music_assistant.server.initiate_pairing(
         token.client_id,
         PairingAttempt(PairMethod.PAIRING_PSK, client_id=token.client_id, pairing_psk=token.pairing_psk),

@@ -190,15 +190,13 @@ uses the same application but keeps media delivery behind a transport-neutral
 bounded client stream.
 
 The optional Sendspin service publishes a source to Music Assistant once a
-device has connected under it. It runs its own asyncio event loop on one
-thread, because the aiosendspin client is asynchronous while the PCM and
-playout paths are threaded. A reconcile pass every half second keeps one
+device has connected under it. It runs on the event loop of the HTTP server,
+in the lifespan of the application, and the threads of the PCM connections
+hand their packets to that loop. A reconcile pass every half second keeps one
 publisher per such source and reports each source's signal; a publisher takes
 a Sendspin source lease and a packet tap only while Music Assistant requests
-audio. HTTP handlers read the snapshot the loop publishes and submit pairing
-requests to the loop. The
-[bridge reference](bridge.md#music-assistant-live-inputs) owns the runtime
-contract.
+audio. The [bridge reference](bridge.md#music-assistant-live-inputs) owns the
+runtime contract.
 
 The standalone container and Home Assistant app run the same process. `settings.py` reads the environment of one and the Supervisor's options of the other. The [bridge reference](bridge.md) owns the runtime endpoints, lifecycle states, and settings.
 

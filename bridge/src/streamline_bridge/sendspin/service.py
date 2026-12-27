@@ -1,8 +1,9 @@
-"""Publish each device's bridge source to Music Assistant from a dedicated event loop."""
+"""Publish each device's bridge source to Music Assistant."""
 
 import asyncio
 import logging
-import threading
+from contextlib import asynccontextmanager
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 from aiosendspin.clock import RawMonotonicClock
@@ -15,6 +16,8 @@ from streamline_bridge.sendspin.packet_feed import PacketFeed
 from streamline_bridge.sendspin.publisher import SendspinPublisher, build_client
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncIterator, Set
+
     from aiosendspin.clock import Clock
 
     from streamline_bridge.api_models import SendspinSourceSnapshot, SourceSnapshot
@@ -24,7 +27,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 RECONCILE_SECONDS = 0.5
-CALL_TIMEOUT_SECONDS = 10.0
 FEED_CAPACITY_PACKETS = 188  # One second of 256-frame packets at 48 kHz.
 
 
@@ -35,11 +37,7 @@ def line_signal(source: SourceSnapshot) -> SignalState:
 
 
 class SendspinService:
-    """Keep one Sendspin publisher per identified registry source on the service's own loop.
-
-    HTTP handlers run on other threads: they read a snapshot the loop publishes
-    after each reconcile, and submit pairing-token requests to the loop.
-    """
+    """Keep one Sendspin publisher per identified registry source."""
 
     def __init__(
         self,
@@ -54,65 +52,30 @@ class SendspinService:
         self._identities = identities
         self._software_version = software_version
         self._clock = clock or RawMonotonicClock()
-        self._loop = asyncio.new_event_loop()
-        self._thread = threading.Thread(target=self._loop.run_forever, name="sendspin", daemon=True)
         self._publishers: dict[str, SendspinPublisher] = {}
         self._unpublishable: set[str] = set()
-        self._reconciler: asyncio.Task[None] | None = None
-        self._snapshot_lock = threading.Lock()
+        # Each reconcile replaces the list, so another thread can read it at any time.
         self._snapshot: list[SendspinSourceSnapshot] = []
 
-    def start(self) -> None:
-        self._thread.start()
-        asyncio.run_coroutine_threadsafe(self._begin(), self._loop).result(CALL_TIMEOUT_SECONDS)
-
-    def close(self) -> None:
-        """Disconnect every publisher and stop the loop; never raises on a slow server."""
-        if not self._thread.is_alive():
-            return
-        future = asyncio.run_coroutine_threadsafe(self._shutdown(), self._loop)
+    @asynccontextmanager
+    async def publishing(self) -> AsyncIterator[None]:
+        """Publish the sources while the block runs."""
+        logger.info("publishing sources to Sendspin server %s", self._server_url)
+        reconciler = asyncio.create_task(self._reconcile_forever(), name="sendspin-reconcile")
         try:
-            future.result(CALL_TIMEOUT_SECONDS)
-        except TimeoutError:
-            future.cancel()
-            logger.warning("Sendspin publishers did not close within %s seconds", CALL_TIMEOUT_SECONDS)
-        self._loop.call_soon_threadsafe(self._loop.stop)
-        self._thread.join()
-        self._loop.close()
+            yield
+        finally:
+            reconciler.cancel()
+            await asyncio.gather(reconciler, return_exceptions=True)
+            await self._retire(self._publishers.keys())
 
     def snapshot(self) -> SendspinSnapshot:
-        with self._snapshot_lock:
-            return SendspinSnapshot(enabled=True, server_url=self._server_url, sources=self._snapshot)
+        return SendspinSnapshot(enabled=True, server_url=self._server_url, sources=self._snapshot)
 
-    def create_pairing_token(self, source: str) -> SendspinPairingToken:
-        """Return a fresh pairing token for a published source.
-
-        Raises ``LookupError`` for an unpublished source and ``TimeoutError``
-        when the loop does not answer in time; the pairing secret may then have
-        changed, so the caller must request another token.
-        """
-        future = asyncio.run_coroutine_threadsafe(self._create_pairing_token(source), self._loop)
-        try:
-            return future.result(CALL_TIMEOUT_SECONDS)
-        except TimeoutError:
-            future.cancel()
-            raise
-
-    async def _begin(self) -> None:
-        self._reconciler = asyncio.create_task(self._reconcile_forever(), name="sendspin-reconcile")
-
-    async def _shutdown(self) -> None:
-        if self._reconciler is not None:
-            self._reconciler.cancel()
-            await asyncio.gather(self._reconciler, return_exceptions=True)
-        publishers = tuple(self._publishers.values())
-        self._publishers.clear()
-        await asyncio.gather(*(publisher.close() for publisher in publishers), return_exceptions=True)
-
-    async def _create_pairing_token(self, source: str) -> SendspinPairingToken:
+    async def create_pairing_token(self, source: str) -> SendspinPairingToken:
         publisher = self._publishers.get(source)
         if publisher is None:
-            raise LookupError(f"source {source} is not published to Music Assistant")
+            raise RefusedError(HTTPStatus.NOT_FOUND, f"source {source} is not published to Music Assistant", "source")
         token = await publisher.create_pairing_token()
         return SendspinPairingToken(source=source, client_id=publisher.client_id, token=token)
 
@@ -127,8 +90,7 @@ class SendspinService:
 
     async def _reconcile(self) -> None:
         wanted = {key: line_signal(source) for key, source in self._sources.identified_snapshot().items()}
-        retired = [self._publishers.pop(key) for key in self._publishers.keys() - wanted.keys()]
-        await asyncio.gather(*(publisher.close() for publisher in retired), return_exceptions=True)
+        await self._retire(self._publishers.keys() - wanted.keys())
         for key in wanted.keys() - self._publishers.keys():
             publisher = await self._publish(key)
             if publisher is not None:
@@ -138,13 +100,15 @@ class SendspinService:
                 await publisher.report_signal(wanted[key])
             except Exception:
                 logger.exception("Sendspin source %s signal report failed", key)
-        snapshot = [publisher.snapshot() for _, publisher in sorted(self._publishers.items())]
-        with self._snapshot_lock:
-            self._snapshot = snapshot
+        self._snapshot = [publisher.snapshot() for _, publisher in sorted(self._publishers.items())]
+
+    async def _retire(self, sources: Set[str]) -> None:
+        publishers = [self._publishers.pop(source) for source in tuple(sources)]
+        await asyncio.gather(*(publisher.close() for publisher in publishers), return_exceptions=True)
 
     async def _publish(self, source: str) -> SendspinPublisher | None:
         try:
-            identity = self._identities.identity(source)
+            identity = await asyncio.to_thread(self._identities.identity, source)
             store = await self._identities.pairing_store(source)
         except (OSError, SendspinStateError) as exc:
             if source not in self._unpublishable:
@@ -162,4 +126,4 @@ class SendspinService:
             lease = self._sources.lease(source, "sendspin")
         except RefusedError as exc:
             raise LookupError(str(exc)) from exc
-        return PacketFeed(lease, self._loop, self._clock, FEED_CAPACITY_PACKETS)
+        return PacketFeed(lease, self._clock, FEED_CAPACITY_PACKETS)

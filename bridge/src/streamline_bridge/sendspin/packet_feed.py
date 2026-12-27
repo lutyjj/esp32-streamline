@@ -16,7 +16,7 @@ class Packet(NamedTuple):
 
 
 class PacketFeed:
-    """Hold a Sendspin lease on one source and queue its packets on an event loop.
+    """Hold a Sendspin lease on one source and queue its packets on the running event loop.
 
     The packet tap runs on the thread of the source's connection and never blocks it. A consumer
     that falls ``capacity`` packets behind loses the oldest ones first.
@@ -25,12 +25,11 @@ class PacketFeed:
     def __init__(
         self,
         lease: SourceLease,
-        loop: asyncio.AbstractEventLoop,
         clock: Clock,
         capacity: int,
     ) -> None:
         self._lease = lease
-        self._loop = loop
+        self._loop = asyncio.get_running_loop()
         self._clock = clock
         self._queue: asyncio.Queue[Packet] = asyncio.Queue(capacity)
         self.dropped = 0

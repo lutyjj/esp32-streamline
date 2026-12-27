@@ -41,8 +41,8 @@ CAPTURE_FORMAT = SupportedAudioFormat(
 RECONNECT_INITIAL_SECONDS = 1.0
 RECONNECT_MAX_SECONDS = 30.0
 STREAM_POLL_SECONDS = 0.5
-# Bounds the goodbye handshake so an unresponsive server cannot hold shutdown.
-DISCONNECT_TIMEOUT_SECONDS = 2.0
+# Bounds each step of a close, so an unresponsive server cannot hold shutdown.
+CLOSE_STEP_SECONDS = 2.0
 
 
 class SourceFeed(Protocol):
@@ -117,21 +117,18 @@ class SendspinPublisher:
 
     async def close(self) -> None:
         self._closing = True
-        if self._runner is not None:
-            self._runner.cancel()
-            await asyncio.gather(self._runner, return_exceptions=True)
-        await self._end_stream()
-        try:
-            async with asyncio.timeout(DISCONNECT_TIMEOUT_SECONDS):
-                await self._client.disconnect()
-        except TimeoutError:
-            logger.warning(
-                "Sendspin server did not answer source %s's goodbye within %s s",
-                self.source,
-                DISCONNECT_TIMEOUT_SECONDS,
-            )
-        except OSError as exc:
-            logger.warning("Sendspin source %s closed without a clean goodbye: %s", self.source, exc)
+        for step in (self._end_runner, self._end_stream, self._client.disconnect):
+            try:
+                async with asyncio.timeout(CLOSE_STEP_SECONDS):
+                    await step()
+            except TimeoutError:
+                logger.warning(
+                    "Sendspin source %s closes without its server, which did not answer within %s s",
+                    self.source,
+                    CLOSE_STEP_SECONDS,
+                )
+            except OSError as exc:
+                logger.warning("Sendspin source %s closed without a clean goodbye: %s", self.source, exc)
 
     async def report_signal(self, signal: SignalState) -> None:
         """Report ``signal`` when it changes."""
@@ -213,6 +210,11 @@ class SendspinPublisher:
         if previous is not None:
             await asyncio.gather(previous, return_exceptions=True)
         await self._stream_audio()
+
+    async def _end_runner(self) -> None:
+        if self._runner is not None:
+            self._runner.cancel()
+            await asyncio.gather(self._runner, return_exceptions=True)
 
     async def _end_stream(self) -> None:
         if self._stream is not None:

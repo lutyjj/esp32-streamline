@@ -46,8 +46,13 @@ def test_recordings_finalize_before_sendspin_publishers_disconnect(make_settings
     calls: list[str] = []
     recordings = MagicMock()
     recordings.shutdown.side_effect = lambda: calls.append("recordings")
-    sendspin = MagicMock()
-    sendspin.close.side_effect = lambda: calls.append("sendspin")
+
+    @asynccontextmanager
+    async def publishing() -> AsyncIterator[None]:
+        yield
+        calls.append("sendspin")
+
+    sendspin = MagicMock(publishing=publishing)
     settings = make_settings(api_token="a" * 16, sendspin_server_url="ws://192.0.2.30:8927/sendspin")
 
     with (

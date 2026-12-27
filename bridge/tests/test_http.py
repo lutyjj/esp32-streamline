@@ -1,5 +1,6 @@
 import json
 from collections.abc import Callable
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 from streamline_bridge import api_models
 from streamline_bridge.api_models import SendspinPairingToken, SendspinSnapshot, SendspinSourceSnapshot
 from streamline_bridge.protocol import DEFAULT_FORMAT
+from streamline_bridge.refusal import RefusedError
 from streamline_bridge.transport import TransportStateStore
 
 if TYPE_CHECKING:
@@ -245,11 +247,9 @@ class FakeSendspin:
             ],
         )
 
-    def create_pairing_token(self, source: str) -> SendspinPairingToken:
-        if source == "192.0.2.12":
-            raise TimeoutError
+    async def create_pairing_token(self, source: str) -> SendspinPairingToken:
         if source != "192.0.2.10":
-            raise LookupError(f"source {source} is not published to Music Assistant")
+            raise RefusedError(HTTPStatus.NOT_FOUND, f"source {source} is not published to Music Assistant", "source")
         self.tokens.append(source)
         return SendspinPairingToken(source=source, client_id="client-a", token="SP:0TOKEN")
 
@@ -314,17 +314,6 @@ def test_pairing_token_is_an_authenticated_mutation_for_a_published_source(make_
     assert invalid.status_code == 400
     assert sendspin.tokens == ["192.0.2.10"]
     assert "token" not in str(client.get("/api/sendspin").json())
-
-
-def test_a_pairing_token_timeout_asks_for_a_new_token(make_client: MakeClient) -> None:
-    client = make_client(api_token=TOKEN, sendspin=FakeSendspin())
-
-    response = client.post(
-        "/api/sendspin/sources/192.0.2.12/pairing-token", headers={"Authorization": f"Bearer {TOKEN}"}
-    )
-
-    assert response.status_code == 503
-    assert "Create a new pairing token" in response.json()["error"]
 
 
 @pytest.fixture

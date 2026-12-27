@@ -270,7 +270,7 @@ class StreamingClient:
         self.client_name = f"StreamLine {SOURCE}"
         self.noise_psk = None
         self._admitted_connection = connection
-        self.capture = FakeCapture()
+        self.capture: FakeCapture = FakeCapture()
 
     def create_source_capture(self, _audio_format: object) -> FakeCapture:
         return self.capture
@@ -330,23 +330,49 @@ async def test_a_failed_dial_names_the_source_and_server(caplog: pytest.LogCaptu
         await publisher.close()
 
 
-class UnresponsiveClient:
+# Longer than any test waits, and still an end for a test that fails.
+STALL_SECONDS = 5
+
+
+class StalledCapture(FakeCapture):
+    async def stop(self) -> None:
+        await asyncio.sleep(STALL_SECONDS)
+
+
+class UnresponsiveClient(StreamingClient):
+    """A client whose server takes no more data, so neither its stream nor its connection ends."""
+
     def __init__(self) -> None:
-        self.identity = Identity.generate()
-        self.client_name = f"StreamLine {SOURCE}"
+        super().__init__(FakeConnection())
+        self.capture = StalledCapture()
+        self.said_goodbye = False
 
     async def disconnect(self) -> None:
+        self.said_goodbye = True
+        await asyncio.sleep(STALL_SECONDS)
+
+
+async def ignore_a_cancel() -> None:
+    try:
         await asyncio.Event().wait()
+    finally:
+        await asyncio.sleep(STALL_SECONDS)
 
 
 async def test_close_does_not_wait_on_an_unresponsive_server() -> None:
+    client = UnresponsiveClient()
+    feed = FakeFeed()
     publisher = SendspinPublisher(
-        SOURCE,
-        "ws://192.0.2.30:8927/sendspin",
-        cast("SendspinClient", UnresponsiveClient()),
-        lambda _source: FakeFeed(),
+        SOURCE, "ws://192.0.2.30:8927/sendspin", cast("SendspinClient", client), lambda _source: feed
     )
+    publisher._runner = asyncio.create_task(ignore_a_cancel())
+    publisher._stream = asyncio.create_task(publisher._stream_audio())
+    await eventually(lambda: client.capture.started)
 
-    with patch.object(publisher_module, "DISCONNECT_TIMEOUT_SECONDS", 0.05):
+    with patch.object(publisher_module, "CLOSE_STEP_SECONDS", 0.05):
         async with asyncio.timeout(2):
             await publisher.close()
+
+    assert publisher._runner.done()
+    assert feed.closed
+    assert client.said_goodbye

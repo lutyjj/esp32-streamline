@@ -97,9 +97,7 @@ def run(settings: Settings) -> int:
         async with AsyncExitStack() as running:
             running.callback(sources.close)
             if sendspin is not None:
-                running.callback(sendspin.close)
-                sendspin.start()
-                logger.info("publishing sources to Sendspin server %s", settings.sendspin_server_url)
+                await running.enter_async_context(sendspin.publishing())
             running.callback(recordings.shutdown)
             running.callback(pcm_server.close)
             pcm_server.start()

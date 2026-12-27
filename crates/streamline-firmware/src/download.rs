@@ -6,7 +6,7 @@
 
 use std::{ffi::CString, io};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use esp_idf_svc::sys::{self, esp};
 
 /// GitHub's `releases/latest/download/` addresses resolve through one or two
@@ -43,7 +43,7 @@ impl Download {
         };
         // SAFETY: `config` and the URL it points at outlive the call; the client
         // copies what it keeps.
-        let client = unsafe { sys::esp_http_client_init(&config) };
+        let client = unsafe { sys::esp_http_client_init(&raw const config) };
         if client.is_null() {
             bail!("cannot create HTTP client");
         }

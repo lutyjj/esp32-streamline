@@ -81,7 +81,7 @@ hardware proof in `AGENTS.md`.
 Two crates separate portable application logic from ESP-IDF:
 
 - `streamline-core` defines validated models and policies. It compiles and tests on the host.
-- `streamline-firmware` is the device program. Its modules are thin adapters that own ESP-IDF, hardware, sockets, flash, NVS, and device HTTP bindings. `runtime.rs` wires the capture and network tasks. `main.rs` is the composition root: it selects setup, recovery, or provisioned mode once at boot and gives each adapter its dependencies.
+- `streamline-firmware` is the device program. Its modules are thin adapters that own ESP-IDF, hardware, sockets, flash, NVS, and device HTTP bindings. `runtime.rs` wires the capture and network tasks. `startup.rs` selects setup, recovery, or provisioned mode once at boot. `main.rs` is the composition root: it starts the modules in order and gives each its dependencies, and `device.rs` runs the main loop.
 
 The core may define narrow traits that adapters implement, and it does not depend on ESP-IDF. Hardware observations enter the core as data, and core decisions return as typed values.
 

@@ -1,2 +1,2 @@
 # Names that a comment writes without backticks.
-doc-valid-idents = ["ESPHome", "FreeRTOS", "OpenAPI", "StreamLine", ".."]
+doc-valid-idents = ["ESPHome", "FreeRTOS", "OpenAPI", "OpenCores", "StreamLine", ".."]

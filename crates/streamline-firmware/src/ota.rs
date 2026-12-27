@@ -11,7 +11,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use esp_idf_svc::{
     hal::task::thread::ThreadSpawnConfiguration,
     ota::{EspFirmwareInfoLoad, EspOta},
@@ -115,12 +115,10 @@ pub fn rollback_target() -> Option<String> {
 
 /// How the install before this boot ended, from the record it left and the
 /// slot this boot runs from.
-pub fn last_install_result(store: &Mutex<ConfigStore>) -> InstallResult {
-    let record = match store.lock() {
-        Ok(store) => store.install_record(),
-        Err(_) => None,
-    };
-    record.map_or(InstallResult::None, |record| record.result(running_slot()))
+pub fn last_install_result(store: &ConfigStore) -> InstallResult {
+    store
+        .install_record()
+        .map_or(InstallResult::None, |record| record.result(running_slot()))
 }
 
 /// The label of the slot this boot runs from, such as `ota_0`.
@@ -222,10 +220,7 @@ fn spawn(
                     store.as_deref(),
                     stream.as_deref(),
                 );
-                // SAFETY: a null handle selects this running task.
-                log::info!("OTA worker stack minimum free: {} bytes", unsafe {
-                    sys::uxTaskGetStackHighWaterMark(std::ptr::null_mut())
-                });
+                log_free_stack();
             },
         );
         match pending {
@@ -402,14 +397,18 @@ fn install_and_reboot(
     progress.set_phase(Phase::Installed);
     progress.set_message(&message);
     log::info!("OTA {message}");
-    // SAFETY: a null handle selects this running task.
-    log::info!("OTA install stack minimum free: {} bytes", unsafe {
-        sys::uxTaskGetStackHighWaterMark(std::ptr::null_mut())
-    });
+    log_free_stack();
     // Let the console's status poll (1.5 s interval) observe the final state
     // before the reboot; a shorter window can fall between two polls.
     esp_idf_svc::hal::delay::FreeRtos::delay_ms(3_000);
     esp_idf_svc::hal::reset::restart()
+}
+
+fn log_free_stack() {
+    log::info!(
+        "OTA worker stack minimum free: {} bytes",
+        task::lowest_free_stack()
+    );
 }
 
 /// Persist where an install stands, so the boot after it reads its outcome.

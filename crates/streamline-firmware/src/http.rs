@@ -13,7 +13,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, OnceLock},
 };
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use embedded_svc::http::Method;
 use esp_idf_svc::{
     handle::RawHandle,
@@ -108,7 +108,7 @@ impl ApiState {
         self.config.lock().expect("configuration lock poisoned")
     }
 
-    fn lock_store(&self) -> MutexGuard<'_, ConfigStore> {
+    pub fn lock_store(&self) -> MutexGuard<'_, ConfigStore> {
         self.store
             .lock()
             .expect("configuration store lock poisoned")

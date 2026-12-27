@@ -179,9 +179,9 @@ impl PcmConnector for AdapterConnector {
                 let quiet = QuietEspTls::new();
                 let stream =
                     TlsConnection::connect(socket, key.clone()).map_err(TcpSendError::handshake)?;
-                // A null handle selects the sender task. The mark only falls, so a
-                // reconnect loop stops logging once it settles.
-                let free = unsafe { sys::uxTaskGetStackHighWaterMark(std::ptr::null_mut()) };
+                // The mark only falls, so a reconnect loop stops logging once it
+                // settles.
+                let free = crate::task::lowest_free_stack();
                 if free < self.lowest_stack_free {
                     self.lowest_stack_free = free;
                     log::info!("TLS PCM stack minimum free: {free} bytes");

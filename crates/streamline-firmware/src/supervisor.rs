@@ -10,13 +10,10 @@ use streamline_core::{
     update::AutoUpdateTimer,
 };
 
-#[cfg(feature = "qemu")]
-use crate::openeth as network;
-#[cfg(not(feature = "qemu"))]
-use crate::wifi as network;
 use crate::{
     http::{self, ApiState},
     ota,
+    startup::network,
 };
 
 pub struct Supervisor {

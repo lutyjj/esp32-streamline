@@ -8,6 +8,12 @@ from concurrent.futures import ThreadPoolExecutor
 from conftest import PROVISIONED, BootDevice
 from emulator import Emulator
 
+_REQUIRED_BOARD_FIELDS = ("codec", "pins", "input_lines", "input_gain_max", "adc_atten_max_db")
+
+
+def _compact(value: object) -> str:
+    return json.dumps(value, separators=(",", ":"))
+
 
 def test_only_the_admin_key_changes_a_setting(provisioned_device: Emulator) -> None:
     device = provisioned_device.api
@@ -34,6 +40,17 @@ def test_profiles_survive_more_changes_than_the_storage_holds(
     restarted = boot_device(PROVISIONED, flash=provisioned_device.flash)
     assert restarted.api.get("/api/audio-profiles").json() == catalog
     restarted.api.post("/api/unlock")
+
+
+def test_a_board_that_the_storage_cannot_hold_is_refused(provisioned_device: Emulator) -> None:
+    device = provisioned_device.api
+    boards = device.get("/api/boards").json()
+    # The device adds the fields left out here, so it stores more than it receives.
+    board = {key: boards["selected_board"][key] for key in _REQUIRED_BOARD_FIELDS} | {"id": "large", "name": ""}
+    board["name"] = '"' * ((3072 - len(_compact(board))) // 2)
+    refusal = device.post("/api/settings/board", {"descriptor": _compact(board)}, status=400)
+    assert "storage" in refusal.json()["error"]
+    assert device.get("/api/boards").json() == boards
 
 
 def test_the_role_of_a_led_survives_a_restart(provisioned_device: Emulator, boot_device: BootDevice) -> None:

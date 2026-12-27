@@ -2,7 +2,7 @@
 
 use std::ffi::CString;
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow};
 use esp_idf_svc::nvs::{EspDefaultNvs, EspDefaultNvsPartition, EspNvs};
 use esp_idf_svc::{
     handle::RawHandle,
@@ -164,19 +164,7 @@ impl ConfigStore {
         if let Some(config) = config {
             config.validate(board).map_err(config_error)?;
         }
-        let board_descriptor = if custom {
-            let descriptor = serde_json::to_string(board)?;
-            if descriptor.len() > streamline_core::board::MAX_DESCRIPTOR_BYTES {
-                bail!(
-                    "board descriptor is too large: {} bytes, max {}",
-                    descriptor.len(),
-                    streamline_core::board::MAX_DESCRIPTOR_BYTES
-                );
-            }
-            Some(descriptor)
-        } else {
-            None
-        };
+        let board_descriptor = custom.then(|| serde_json::to_string(board)).transpose()?;
         self.write_state(&PersistentState {
             config: config.cloned(),
             board_id: Some(board.id.clone()),

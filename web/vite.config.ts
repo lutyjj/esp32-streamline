@@ -21,7 +21,7 @@ const inlineIcon: Plugin = {
 };
 
 /**
- * Where the dev server sends the API: to a bridge when there is one, since MSW answers
+ * Where the dev and preview servers send the API: to a bridge when there is one, since MSW answers
  * the device page's requests in the browser then, and else to a device, which has
  * this address in its setup network.
  */
@@ -59,15 +59,10 @@ const testResolution = {
   noExternal: true as const,
 };
 
-/** A page that builds into its own self-contained file, dist/<name>/. */
-const page = (name: string, input: string, copyPublicDir = false): EnvironmentOptions => ({
+/** A page that builds into one self-contained file. */
+const page = (input: string, emptyOutDir = false): EnvironmentOptions => ({
   consumer: 'client',
-  build: {
-    outDir: `dist/${name}`,
-    copyPublicDir,
-    // The dependencies' "use client" directives mean nothing in one bundle.
-    rolldownOptions: { input, checks: { moduleLevelDirective: false } },
-  },
+  build: { emptyOutDir, rolldownOptions: { input } },
 });
 
 export default defineConfig(({ mode }) => ({
@@ -85,19 +80,19 @@ export default defineConfig(({ mode }) => ({
       ...(mode === 'test' ? testResolution.alias : []),
     ],
   },
-  // Replaced statically so production builds drop the mock branch entirely.
-  define: {
-    'import.meta.env.VITE_MOCK': JSON.stringify(process.env.VITE_MOCK ?? ''),
-  },
   // The root .env names the device (.env.example).
   server: { proxy: proxy(loadEnv(mode, resolve(import.meta.dirname, '..'), 'STREAMLINE_')) },
   // One environment per page: vite-plugin-singlefile inlines a build with a single input.
   builder: {},
+  build: {
+    // The dependencies' "use client" directives mean nothing in one bundle.
+    rolldownOptions: { checks: { moduleLevelDirective: false } },
+  },
   environments: {
-    client: page('device', 'index.html'),
-    bridge: page('bridge', 'bridge.html'),
-    // The public directory holds the site's manifest.
-    flasher: page('flasher', 'flasher.html', true),
+    // They build in this order into one directory, which the first one empties.
+    client: page('index.html', true),
+    bridge: page('bridge.html'),
+    flasher: page('flasher.html'),
   },
   test: {
     environment: 'happy-dom',

@@ -13,7 +13,7 @@
     "noEmit": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "types": ["vite/client", "node"]
+    "types": ["vite/client", "msw/vite/client", "node"]
   },
   "include": [
     "scripts",

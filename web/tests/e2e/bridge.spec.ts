@@ -167,7 +167,7 @@ test('the bridge serves its console at its root under its policy', async ({ page
   expect((await page.request.get(`http://${demoBridge.address}/recordings`)).status()).toBe(404);
 });
 
-// The dev server strips `/ingress` before the bridge, as Home Assistant's ingress
+// The preview server strips `/ingress` before the bridge, as Home Assistant's ingress
 // strips its own path: the console reads, writes and downloads through it.
 test('under a path prefix, the console reads, writes and downloads through it', async ({
   page,

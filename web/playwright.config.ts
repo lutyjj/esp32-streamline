@@ -3,15 +3,16 @@ import { demoBridge } from './tests/e2e/demoBridge';
 
 const chrome = devices['Desktop Chrome'];
 
-// The device console runs against its fake backend (src/device/mocks), the bridge
-// console against a real bridge, and the flasher beside the site's manifest.
+// The pages run as they ship, built once before the tests: the device console against
+// its fake backend (src/device/mocks), the bridge console against a real bridge, and
+// the flasher beside the site's manifest.
 export default defineConfig({
   testDir: 'tests/e2e',
   outputDir: 'test-results',
   reporter: [['line']],
   forbidOnly: true,
   use: {
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL: 'http://127.0.0.1:4173',
   },
   // The bridge's journeys change the one bridge, so they run in order, and the
   // screenshots wait for them to never show another test's passing state.
@@ -39,9 +40,9 @@ export default defineConfig({
       gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
     },
     {
-      command: 'node --run dev -- --host 127.0.0.1 --strictPort',
-      url: 'http://127.0.0.1:5173/',
-      env: { VITE_MOCK: '1', STREAMLINE_BRIDGE: demoBridge.address },
+      command: 'vite preview --host 127.0.0.1 --strictPort',
+      url: 'http://127.0.0.1:4173/',
+      env: { STREAMLINE_BRIDGE: demoBridge.address },
     },
   ],
 });

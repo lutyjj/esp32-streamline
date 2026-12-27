@@ -16,9 +16,9 @@ pnpmWorkspace {
   ];
   script = "build";
   installPhase = ''
-    install -D -m 644 web/dist/device/index.html $out/device.html
-    install -D -m 644 web/dist/bridge/bridge.html $out/bridge.html
-    install -D -m 644 web/dist/flasher/flasher.html $out/flasher/index.html
-    install -D -m 644 web/dist/flasher/manifest.json $out/flasher/manifest.json
+    install -D -m 644 web/dist/index.html $out/device.html
+    install -D -m 644 web/dist/bridge.html $out/bridge.html
+    install -D -m 644 web/dist/flasher.html $out/flasher/index.html
+    install -D -m 644 web/dist/manifest.json $out/flasher/manifest.json
   '';
 }

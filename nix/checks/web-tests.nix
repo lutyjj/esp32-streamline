@@ -11,6 +11,7 @@ pnpmWorkspace {
     ../../web/tsconfig.json
     ../../web/vite.config.ts
   ];
-  script = "test";
+  # Vitest counts the processors of the machine, not those of this build.
+  script = "test -- --maxWorkers=$NIX_BUILD_CORES";
   installPhase = "touch $out";
 }

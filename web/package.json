@@ -7,12 +7,12 @@
     "dev": "vite",
     "mock": "pnpm run \"/^mock:/\"",
     "mock:bridge": "nix run ..#demo-bridge",
-    "mock:pages": "VITE_MOCK=1 STREAMLINE_BRIDGE=127.0.0.1:8088 vite --host",
+    "mock:pages": "STREAMLINE_BRIDGE=127.0.0.1:8088 vite --mode mock --host",
     "build": "vite build --app",
     "generate": "orval --fail-on-warnings && node scripts/contractFacts.ts",
     "typecheck": "tsc",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "vite build --app --mode mock && playwright test"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",

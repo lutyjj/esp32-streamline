@@ -33,6 +33,7 @@ pnpmWorkspace {
     FONTCONFIG_FILE = makeFontsConf { fontDirectories = [ dejavu_fonts ]; };
     PLAYWRIGHT_BROWSERS_PATH = browsers;
   };
-  script = "e2e";
+  # Playwright counts the processors of the machine, not those of this build.
+  script = "e2e -- --workers=$NIX_BUILD_CORES";
   installPhase = "cp -r web/test-results $out";
 }

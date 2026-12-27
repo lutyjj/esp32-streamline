@@ -3,8 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { startPolling } from './state/device';
 import { App } from './ui/App';
 
-// Dev/e2e mock mode; the build replaces the flag, so bundles drop this branch.
-if (import.meta.env.VITE_MOCK) {
+// The build replaces the mode, so a production bundle drops this branch.
+if (import.meta.env.MODE === 'mock') {
   const { startDeviceMock } = await import('./mocks/browser');
   await startDeviceMock();
 }

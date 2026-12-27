@@ -310,7 +310,7 @@ class SourceRegistry[H: AudioPipeline]:
 
     def _acquire_locked(self, key: str, peer: str, transport: str) -> Source[H]:
         if self._allowed and peer not in self._allowed:
-            raise SourceAdmissionError(f"{peer} is not in --source-allow")
+            raise SourceAdmissionError(f"{peer} is not in source_allow")
         try:
             canonical_key = parse_source_identity(key)
         except ValueError as exc:
@@ -340,7 +340,7 @@ class SourceRegistry[H: AudioPipeline]:
             self._sources[canonical_key] = source
             return source
         if len(self._sources) >= self._max_sources:
-            raise SourceAdmissionError(f"source limit reached (--max-sources={self._max_sources})")
+            raise SourceAdmissionError(f"source limit reached (max_sources={self._max_sources})")
         source = self._create(canonical_key, becomes_permanent, peer, transport)
         self._sources[canonical_key] = source
         return source
@@ -397,7 +397,7 @@ class SourceRegistry[H: AudioPipeline]:
         source = self._sources.get(key)
         if source is None:
             raise SourceSelectionError(
-                HTTPStatus.NOT_FOUND, f"unknown source {key}; connect the device or list it in --source-allow"
+                HTTPStatus.NOT_FOUND, f"unknown source {key}; connect the device or list it in source_allow"
             )
         return source
 

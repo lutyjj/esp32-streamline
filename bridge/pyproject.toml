@@ -12,6 +12,7 @@ dependencies = [
   # Sendspin majors break the client API; each one needs a code review.
   "aiosendspin>=14.0.0,<15",
   "fastapi>=0.141.1,<1",
+  "pydantic-settings>=2.16,<3",
   "tenacity>=9.2,<10",
   # The ingress guard drives h11 connection state directly; uvicorn already
   # resolves it, so this pin only names the contract we depend on.
@@ -29,9 +30,11 @@ line-length = 120
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "T20", "T10", "G", "LOG", "RUF", "C4", "PIE", "RET", "ISC", "TC"]
 
-# FastAPI reads the annotations of a route when it registers it.
+# FastAPI reads the annotations of a route when it registers it, and Pydantic those of a
+# model when it defines it.
 [tool.ruff.lint.flake8-type-checking]
 runtime-evaluated-decorators = ["streamline_bridge.http.BridgeApi.get"]
+runtime-evaluated-base-classes = ["pydantic_settings.BaseSettings"]
 
 [tool.mypy]
 strict = true

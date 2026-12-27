@@ -55,16 +55,16 @@ to them. A device browses for the record only when asked, through
 | Record | Value |
 | --- | --- |
 | Service type | `_streamline._tcp` |
-| Instance name | `--bridge-name`, `StreamLine Bridge` by default; a name already on the network gains a `-2` suffix |
-| SRV port | `--tcp-port`, the PCM listener |
-| A | The listener's IPv4 address: `--tcp-bind` when it names one, otherwise the host's address on its default route |
+| Instance name | `bridge_name`, `StreamLine Bridge` by default; a name already on the network gains a `-2` suffix |
+| SRV port | `tcp_port`, the PCM listener |
+| A | The listener's IPv4 address: `tcp_bind` when it names one, otherwise the host's address on its default route |
 | TXT `txtvers` | `1`, the TXT format version (RFC 6763 section 6.7) |
-| TXT `http_port` | `--http-port`, the bridge console and API, when `--http-bind` is unspecified or the advertised address |
+| TXT `http_port` | `http_port`, the bridge console and API, when `http_bind` is unspecified or the advertised address |
 
 The bridge announces itself once the PCM listener is bound and sends DNS-SD
 goodbyes when it stops, so browsers drop it at once. It advertises the
 address it has at startup; restart it after that address changes. It does not
-advertise a loopback or hostname `--tcp-bind`, or a host without a default
+advertise a loopback or hostname `tcp_bind`, or a host without a default
 route. A network that refuses multicast leaves the bridge serving
 unannounced, with a warning in its log.
 
@@ -93,7 +93,7 @@ and Sendspin streams pin their selected identity and prevent adoption under a
 different identity.
 
 The bridge retains an inactive dynamic source for
-`--source-eviction-idle-seconds` (300 seconds by default). A reconnect during
+`source_eviction_idle_seconds` (300 seconds by default). A reconnect during
 that interval reuses its playout pipeline. An active TCP producer, HTTP
 client, recording session, or Sendspin stream prevents eviction. Eviction and bridge shutdown
 stop and join the source's playout worker, so churned sources never accumulate
@@ -101,7 +101,7 @@ threads. The `/status` lifecycle block reports the state, admission policy,
 consumer counts, current idle duration, and eviction interval.
 
 Each playout buffer admits at most one second of audio beyond
-`--max-playout-buffer-seconds`. A producer that sends faster than real time past
+`max_playout_buffer_seconds`. A producer that sends faster than real time past
 that ceiling is disconnected, and the source's `overflows` counter records it;
 the buffer also drops its stored packets whenever an outage forces a
 re-buffer, so a stalled stream cannot strand memory.
@@ -119,37 +119,58 @@ Its `BridgeStatus`, `RecordingCapabilities`, and `RecordingList` examples are
 the canonical payloads console test fixtures derive from. A refusal names the
 request field it concerns in `error.field` when there is one.
 
-## Tuning options
+## Settings
 
-| Option | Default | Constraint | Meaning |
+The Home Assistant app offers a setting as an option of the same name. A container
+takes it as an environment variable, `STREAMLINE_` and the name in capitals, such as
+`STREAMLINE_MAX_SOURCES`; Compose reads them from a `.env` file beside
+[`compose.yaml`](../bridge/compose.yaml). An empty value leaves a setting at its default.
+The bridge checks every setting before it starts, and names those it refuses. It
+ignores an environment variable whose name is not in this table.
+
+| Setting | Default | Constraint | Meaning |
 | --- | ---: | --- | --- |
-| `--tcp-port` | 39000 | integer 1..65535 | PCM listener for the selected mode. |
-| `--http-port` | 8088 | integer 1..65535 | HTTP WAV, status, and control listener. |
-| `--bridge-name` | `StreamLine Bridge` | 1 to 60 bytes of UTF-8, no dots or control characters | Name devices list for this bridge when they [discover it](#discovery). |
-| `--transport-state-file` | empty | writable path | Private listener mode and device-key state. Encryption control is disabled when empty. |
-| `--source-allow` | empty | IPv4 addresses | Repeat or comma-separate allowed producer addresses. |
-| `--max-sources` | 8 | integer 1..32 | Maximum retained source pipelines. |
-| `--max-http-connections` | 32 | integer 1..128 | Maximum simultaneous HTTP workers. Excess connections are rejected. |
-| `--http-request-timeout-seconds` | 10.0 | finite number 0.001..3600 | Progress deadline for every HTTP phase: header reads, body reads, response writes, and keep-alive idling. A client stalled past it is disconnected; healthy streams are unaffected. |
-| `--client-buffer-chunks` | 2048 | integer 1..4096 | Per-client output queue depth in 1 KiB chunks. Full queues evict the client. |
-| `--playout-buffer-seconds` | 1.0 | finite number 0.001..60 | Minimum adaptive playout target. |
-| `--max-playout-buffer-seconds` | 3.0 | finite number 0.001..60, at least the minimum | Maximum adaptive playout target; equal bounds select fixed buffering. |
-| `--max-repeat-conceal-packets` | 3 | integer 0..256 | Loss packets that repeat attenuated PCM before silence. |
-| `--max-outage-silence-seconds` | 5.0 | finite number 0.001..300 | Concealed outage before playout re-buffers. |
-| `--source-idle-timeout-seconds` | 5.0 | finite number 0.001..3600 | Producer read deadline and TCP keepalive interval; established streams may gate silence. |
-| `--source-eviction-idle-seconds` | 300.0 | finite number 0.001..86400 | Inactive dynamic source retention interval. |
-| `--sendspin-server-url` | empty | `ws://` or `wss://` URL | Music Assistant Sendspin server that receives every source as a Live Input. Publishing is disabled when empty. |
-| `--sendspin-state-dir` | empty | writable directory | Private Sendspin client identities and pairings. Required with `--sendspin-server-url`. |
+| `api_token` | empty | at least 16 characters | The bridge API token, which every change needs. |
+| `bridge_name` | `StreamLine Bridge` | 1 to 60 bytes of UTF-8, no dots or control characters | Name devices list for this bridge when they [discover it](#discovery). |
+| `public_url` | empty | `http://` or `https://` URL | [Address that players reach](#player-address). |
+| `sendspin_server_url` | empty | `ws://` or `wss://` URL | Music Assistant Sendspin server that receives every source as a [Live Input](#music-assistant-live-inputs). Publishing is off when empty. |
+| `source_allow` | empty | IPv4 addresses, separated by commas | The only producer addresses the bridge accepts. |
+| `max_sources` | 8 | integer 1..32 | Maximum retained source pipelines. |
+| `max_http_connections` | 32 | integer 1..128 | Maximum simultaneous HTTP workers. Excess connections are rejected. |
+| `http_request_timeout_seconds` | 10 | integer 1..3600 | Progress deadline for every HTTP phase: header reads, body reads, response writes, and keep-alive idling. A client stalled past it is disconnected; healthy streams are unaffected. |
+| `client_buffer_chunks` | 2048 | integer 1..4096 | Per-client output queue depth in 1 KiB chunks. Full queues evict the client. |
+| `playout_buffer_seconds` | 1.0 | number 0.001..60 | Minimum adaptive playout target. |
+| `max_playout_buffer_seconds` | 3.0 | number 0.001..60, at least the minimum | Maximum adaptive playout target; equal bounds select fixed buffering. |
+| `max_repeat_conceal_packets` | 3 | integer 0..256 | Loss packets that repeat attenuated PCM before silence. |
+| `max_outage_silence_seconds` | 5.0 | number 0.001..300 | Concealed outage before playout re-buffers. |
+| `source_idle_timeout_seconds` | 5.0 | number 0.001..3600 | Producer read deadline and TCP keepalive interval; established streams may gate silence. |
+| `source_eviction_idle_seconds` | 300.0 | number 0.001..86400 | Inactive dynamic source retention interval. |
 
-Home Assistant exposes the owner-facing tuning options. Its app adapter
-owns the private transport-state path and Sendspin state directory, normalizes `source_allow`, and omits
-settings that the Supervisor did not provide.
+These are environment variables only, because the app's ports and storage are fixed:
+
+| Setting | Default | Constraint | Meaning |
+| --- | ---: | --- | --- |
+| `data_dir` | `/data` | writable directory | [All that the bridge keeps](#stored-data). |
+| `tcp_bind`, `tcp_port` | `0.0.0.0`, 39000 | address, port | PCM listener for the selected mode. |
+| `http_bind`, `http_port` | `0.0.0.0`, 8088 | address, port | HTTP WAV, status, and control listener. |
+
+## Stored data
+
+The bridge keeps its state in one directory, `/data` in both images:
+
+| Path | Content |
+| --- | --- |
+| `transport.json` | The listener mode and the enrolled [device keys](#encrypted-devices) |
+| `sendspin/` | One private directory for each source, with its Sendspin identity and pairings |
+| `recordings/` | [Recordings](#recordings) |
+
+Compose mounts the `data` volume there, and the Supervisor the app's own directory.
 
 The bridge binds the PCM listener before it starts HTTP. An invalid or occupied
 PCM address therefore fails process startup instead of exposing an HTTP service
 that cannot receive audio.
 
-`--max-http-connections` is the number of application requests the bridge
+`max_http_connections` is the number of application requests the bridge
 admits at once. The server adapter includes Uvicorn's current connection in its
 boundary accounting, so a limit of one serves one request. During shutdown,
 active HTTP responses have five seconds to finish before the server cancels
@@ -159,10 +180,8 @@ them and closes PCM and recording workers.
 
 Encryption is switched from the bridge console (or `PUT /api/transport/mode`),
 not by a deployment option, so the coordinated cutover with the device happens
-in one place. The mode and the enrolled device keys persist together in the
-transport state file: Compose uses the private `data` volume at
-`/data/transport.json`; the Home Assistant app uses its
-Supervisor-owned `/data` directory. The file is mode `0600`, bounded,
+in one place. The mode and the enrolled device keys persist together in
+`transport.json` of the [stored data](#stored-data). The file is mode `0600`, bounded,
 owned by the bridge process user, validated before its contents are parsed, and
 replaced atomically after each mutation. The bridge fails closed when a mounted
 state file grants any group or world access or belongs to another user.
@@ -177,16 +196,14 @@ instead of editing the state file.
 
 The bridge publishes each device's source to Music Assistant as a Sendspin
 source client, so the source appears under Live Inputs and plays on any Music
-Assistant player, stereo pair, or group. Set `--sendspin-server-url` to the
+Assistant player, stereo pair, or group. Set `sendspin_server_url` to the
 Sendspin server of Music Assistant 2.10.9 or later, normally
-`ws://<music-assistant-host>:8927/sendspin`, and `--sendspin-state-dir` to a
-private writable directory. Publishing requires the bridge API token. The
-Home Assistant app exposes the URL as `sendspin_server_url` and keeps its
-state in `/data/sendspin`.
+`ws://<music-assistant-host>:8927/sendspin`. Publishing requires the bridge API
+token.
 
 One Sendspin client represents one source id and dials the server itself, so
 publishing needs no multicast. Its X25519 identity and its
-pairing store persist in `<state-dir>/<source>/`, so the source keeps its
+pairing store persist in `sendspin/<source>/` of the [stored data](#stored-data), so the source keeps its
 Music Assistant identity and pairing across bridge restarts. A cleartext
 source is identified by its IPv4 address, so an address change appears as a
 new source; a TLS source keeps its key id. The client connects once a device
@@ -235,24 +252,19 @@ clients and recordings receive the same source unchanged.
 
 ## Recordings
 
-Recording is disabled unless the deployment supplies writable storage. Set
-`--recordings-dir` (or `STREAMLINE_RECORDINGS_DIR`) and the bridge API token
-for a standalone bridge. For Compose, set the directory to `/recordings`; its
-named volume owns the files. Home Assistant users enable recordings in the
-app configuration. Open `http://<bridge-host>:8088/#/recordings` to record,
-download, or delete files. Home Assistant opens the same console through the
-app's ingress Web UI.
+Recording requires the bridge API token. Open
+`http://<bridge-host>:8088/#/recordings` to record, download, or delete files. Home
+Assistant opens the same console through the app's ingress Web UI.
 
 [Lossless recordings](recordings.md) defines the user flow, API, resource
 limits, timeline reconstruction, and storage lifecycle.
 
 ## Player address
 
-`--public-url http://192.0.2.20:8088` advertises the HTTP base address that
-external players can reach. Home Assistant exposes the same setting as
-`public_url`. Include the published HTTP port and any reverse-proxy prefix;
+`public_url`, such as `http://192.0.2.20:8088`, advertises the HTTP base address that
+external players can reach. Include the published HTTP port and any reverse-proxy prefix;
 do not include credentials, a query, or a fragment. Restart the bridge after
-changing deployment options.
+changing a setting.
 
 `GET /status` reports this address as `public_url`. The console makes its
 requests relative to its own page, so they stay on the ingress path, but builds

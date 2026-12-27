@@ -18,13 +18,11 @@ writeShellApplication {
     python3 ${../../tools/src/streamline_tools/pcm_source.py} ${../../docs/pcm-frame-vectors.json} 127.0.0.1 &
     trap 'kill %1; rm --recursive "$state"' EXIT
     export STREAMLINE_API_TOKEN="''${STREAMLINE_API_TOKEN:-streamline-demo-bridge-token}"
-    streamline-bridge \
-      --http-bind 127.0.0.1 \
-      --tcp-bind 127.0.0.1 \
-      --transport-state-file "$state/transport.json" \
-      --recordings-dir "$state/recordings" \
-      --sendspin-server-url ws://127.0.0.1:9/sendspin \
-      --sendspin-state-dir "$state/sendspin"
+    export STREAMLINE_DATA_DIR="$state"
+    export STREAMLINE_HTTP_BIND=127.0.0.1
+    export STREAMLINE_TCP_BIND=127.0.0.1
+    export STREAMLINE_SENDSPIN_SERVER_URL=ws://127.0.0.1:9/sendspin
+    streamline-bridge
   '';
   meta.description = "Run a bridge with a source that streams to it";
 }

@@ -183,7 +183,7 @@ them.
 | Choice | Reason |
 |---|---|
 | python-zeroconf advertises | Home Assistant's mDNS engine; aiosendspin already depends on it, so the bridge gains no new package |
-| One advertised address: `--tcp-bind`, or the default route's | Matches aiosendspin's Sendspin server and sends only an address valid on the interface it leaves from (RFC 6762 section 6.2) |
+| One advertised address: `tcp_bind`, or the default route's | Matches aiosendspin's Sendspin server and sends only an address valid on the interface it leaves from (RFC 6762 section 6.2) |
 | TXT carries `txtvers` and `http_port` only | RFC 6763 section 6.7 asks for the version tag; the listener mode stays out because it changes at runtime |
 | The device browses on request, not in the background | One ESP-IDF query of up to three seconds per request, reused for two seconds after it ends, keeps boot, capture, and the setup network free of multicast work |
 | The console fills the target with the advertised IPv4 address | The device then dials an address, not a `.local` name it must resolve at every reconnect; a moved bridge needs a new search or a typed address |

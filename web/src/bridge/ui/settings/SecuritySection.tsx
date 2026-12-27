@@ -22,7 +22,7 @@ import { fieldErrors } from '../../../shared/http';
 import { queryClient } from '../../../shared/queries';
 import { WriteConfirm } from '../../../shared/WriteConfirm';
 import { WriteFailure } from '../../../shared/WriteFailure';
-import { listenerHeld } from '../../lib/deployment';
+import { tokenNeeded } from '../../lib/deployment';
 import { useReadOnly } from '../../state/access';
 import {
   enrollKey,
@@ -38,24 +38,19 @@ export function SecuritySection({ known }: { known: BridgeStatus }) {
   return (
     <>
       <Listener known={known} readOnly={readOnly} />
-      {known.transport.configurable && (
-        <>
-          <Credentials known={known} readOnly={readOnly} />
-          {!readOnly && <Enroll enrolled={known.transport.key_ids} />}
-        </>
-      )}
+      <Credentials known={known} readOnly={readOnly} />
+      {!readOnly && <Enroll enrolled={known.transport.key_ids} />}
     </>
   );
 }
 
 function Listener({ known, readOnly }: { known: BridgeStatus; readOnly: boolean }) {
   const [asking, setAsking] = useState(false);
-  const { mode, port, configurable, auth_successes, auth_failures } = known.transport;
+  const { mode, port, auth_successes, auth_failures } = known.transport;
   const encrypted = mode === 'tls-psk';
   const how = encrypted
     ? `Devices send audio on port ${port} over TLS 1.3, each with a credential enrolled here.`
     : `Devices send audio on port ${port} in the clear. Requiring encryption applies to every device at once.`;
-  const held = listenerHeld(configurable, readOnly);
   return (
     <Card>
       <CardHead
@@ -65,22 +60,20 @@ function Listener({ known, readOnly }: { known: BridgeStatus; readOnly: boolean 
             {encrypted ? 'Encryption required' : 'Cleartext'}
           </Status>
         }
-        description={held ? `${how} ${held}` : how}
+        description={readOnly ? `${how} ${tokenNeeded('Changing audio security')}` : how}
       >
-        {configurable && !readOnly && (
+        {!readOnly && (
           <Button onClick={() => setAsking(true)}>
             {encrypted ? 'Return to cleartext' : 'Require encryption'}
           </Button>
         )}
       </CardHead>
-      {configurable && (
-        <CardBody>
-          <Facts>
-            <Fact name="Accepted handshakes">{auth_successes}</Fact>
-            <Fact name="Refused handshakes">{auth_failures}</Fact>
-          </Facts>
-        </CardBody>
-      )}
+      <CardBody>
+        <Facts>
+          <Fact name="Accepted handshakes">{auth_successes}</Fact>
+          <Fact name="Refused handshakes">{auth_failures}</Fact>
+        </Facts>
+      </CardBody>
       <WriteConfirm
         open={asking}
         onOpenChange={setAsking}

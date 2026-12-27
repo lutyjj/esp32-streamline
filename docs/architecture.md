@@ -36,7 +36,7 @@ The PCM path is one-way. The control path is API-first: the embedded console cal
 | `crates` | Board selection, codec and I2S capture, signal gating, device configuration, telemetry, HTTP API, TCP sender, OTA | Jitter buffering, audio encoding, playback |
 | `web` | Device and bridge consoles, the WebFlasher page and its installer manifest, the icon, browser-held credential custody, generated API clients | Device or bridge facts, validation authority, persistent runtime state |
 | `bridge` | PCM producer admission, per-source playout, loss concealment, HTTP WAV delivery, Sendspin publishing to Music Assistant, optional lossless recordings, bridge status | Device configuration, source detection, playback, multiroom sync, media-library management |
-| `ha-addon` | Home Assistant Supervisor metadata, the app's documentation and AppArmor profile | Bridge runtime behavior, the option adapter, which the bridge holds |
+| `ha-addon` | Home Assistant Supervisor metadata and options, the app's documentation and AppArmor profile | Bridge runtime behavior |
 | `tools` | Developer-only capture analysis, bounded serial capture, the Home Assistant app's icon renders, and the boot/API smoke harness for QEMU-emulated and USB-connected devices | Product runtime behavior |
 | `flake.nix`, `nix` | The builds and checks of the Rust core, the bridge, its container images and the web pages, the generated contracts and API clients, formatting, the development shell | The device image, component behavior |
 | `.github`, Makefiles | Change selection, the firmware, tools and repository checks, release assembly, publishing | Component behavior |
@@ -204,7 +204,7 @@ requests to the loop. The
 [bridge reference](bridge.md#music-assistant-live-inputs) owns the runtime
 contract.
 
-The standalone container and Home Assistant app run the same `streamline-bridge` process. `streamline_bridge.ha_addon` only translates Supervisor options into bridge CLI arguments. The [bridge reference](bridge.md) owns the runtime endpoints, lifecycle states, and tuning options.
+The standalone container and Home Assistant app run the same process. `settings.py` reads the environment of one and the Supervisor's options of the other. The [bridge reference](bridge.md) owns the runtime endpoints, lifecycle states, and settings.
 
 ## State ownership
 
@@ -215,6 +215,7 @@ The standalone container and Home Assistant app run the same `streamline-bridge`
 | OTA progress | Firmware OTA worker | One boot; the install record behind `ota.last_result` and the diagnostic note persist in NVS until the next install or a factory reset |
 | Bridge source pipelines and client queues | Bridge process | One bridge process |
 | Active recording sessions | Bridge recording service | Until stop, a resource limit, or bridge shutdown |
+| Listener mode and device keys | Bridge transport state file | Across bridge restarts |
 | Sendspin client identities and pairings | Bridge Sendspin state directory | Across bridge restarts; one private directory per source id |
 | WAV recordings and manifests | Bridge recording store | Until an authenticated delete or external storage management |
 | Admin key copy and unlock deadline | Browser session storage, with explicit local-storage opt-in | One tab or browser profile |
@@ -303,7 +304,7 @@ manually with `run_qemu` enabled, or use `make smoke-qemu` to build and test
 the images in containers. The QEMU job reports failures without automatic
 retries or expected-failure markers.
 
-release-please owns the release lifecycle: `release-please-config.json` declares every version owner and lockfile, a generated release PR carries the version bump and changelog, and merging it creates the tag and a draft GitHub release. Publication verifies that exact commit and that its firmware rebuilds byte-for-byte, pushes write-once versioned images of the bridge and the Home Assistant app for each architecture, joins them into one multi-architecture image each, attaches firmware artifacts with an SPDX SBOM, and binds provenance attestations to every asset and image digest and SBOM attestations to the firmware and each single-platform image. It verifies those attestations before it publishes the release, and only then moves the `latest` image aliases and the WebFlasher site. The [OTA reference](ota.md) owns image layout and rollback behavior. [CONTRIBUTING](../CONTRIBUTING.md#releases) owns the operator steps.
+release-please owns the release lifecycle: `release-please-config.json` declares every version owner and lockfile, a generated release PR carries the version bump and changelog, and merging it creates the tag and a draft GitHub release. Publication verifies that exact commit and that its firmware rebuilds byte-for-byte, pushes write-once versioned images of the bridge and the Home Assistant app for each architecture, joins them into one multi-architecture image each, attaches the Compose file and the firmware artifacts with an SPDX SBOM, and binds provenance attestations to every asset and image digest and SBOM attestations to the firmware and each single-platform image. It verifies those attestations before it publishes the release, and only then moves the `latest` image aliases and the WebFlasher site. The [OTA reference](ota.md) owns image layout and rollback behavior. [CONTRIBUTING](../CONTRIBUTING.md#releases) owns the operator steps.
 
 The Makefiles remain routing and reproducibility boundaries. Keep component logic in language-native code and split reusable GitHub workflow mechanics into actions when more than one workflow owns the same lifecycle.
 

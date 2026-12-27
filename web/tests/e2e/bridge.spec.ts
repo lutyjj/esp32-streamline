@@ -138,19 +138,6 @@ test('a bridge without a token is read-only and names the option that sets one',
   }
 });
 
-test('a bridge that does not record names the option that turns recording on', async ({ page }) => {
-  await page.route('**/api/recordings/capabilities', async (route) => {
-    const capabilities = await (await route.fetch()).json();
-    await route.fulfill({ json: { ...capabilities, enabled: false } });
-  });
-  await page.goto('/bridge.html#/recordings');
-
-  await expect(page.getByText('Recording is off')).toBeVisible();
-  await expect(
-    page.getByText(/recordings_enabled in the Home Assistant app's configuration/),
-  ).toBeVisible();
-});
-
 test('a phone chooses the theme under Settings, This browser, even while the bridge is away', async ({
   page,
 }) => {

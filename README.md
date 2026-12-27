@@ -49,7 +49,7 @@ Adjust `-p` to your port: `/dev/cu.usbserial-0001` on macOS, `COM3` on Windows.
 **Docker:** download the [Compose file](bridge/compose.yaml) and start it:
 
 ```sh
-curl -O https://raw.githubusercontent.com/lutyjj/esp32-streamline/mainline/bridge/compose.yaml
+curl -fLO https://github.com/lutyjj/esp32-streamline/releases/latest/download/compose.yaml
 docker compose up -d
 ```
 
@@ -68,17 +68,16 @@ Updates install daily once the audio goes idle, and **Maintenance → Updates** 
 
 ## Configuration
 
-Compose reads these from your shell or a `.env` file beside it. The Home Assistant app has matching options on its configuration page.
+Compose reads these from a `.env` file beside `compose.yaml`. The Home Assistant app has matching options on its configuration page.
 
 | Variable | Sets |
 |---|---|
 | `STREAMLINE_SENDSPIN_SERVER_URL` | Music Assistant's Sendspin server, such as `ws://<host>:8927/sendspin`, to publish every source as a Live Input |
-| `STREAMLINE_API_TOKEN` | Bridge API token, at least 16 characters; Music Assistant and recordings need it |
-| `STREAMLINE_RECORDINGS_DIR` | `/recordings` turns on [lossless recordings](docs/recordings.md) |
+| `STREAMLINE_API_TOKEN` | Bridge API token, at least 16 characters; Music Assistant and [lossless recordings](docs/recordings.md) need it |
 | `STREAMLINE_SOURCE_ALLOW` | Device IPv4 addresses allowed to stream, comma-separated |
 | `STREAMLINE_VERSION` | The release to run instead of the latest one |
 
-Every other bridge option is in the [bridge reference](docs/bridge.md#tuning-options).
+Every other setting is in the [bridge reference](docs/bridge.md#settings).
 
 ## Security
 

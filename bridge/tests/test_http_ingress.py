@@ -6,13 +6,15 @@ import socket
 import threading
 import time
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, cast
 
 import uvicorn
+from bridge_app import make_test_app
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from streamline_bridge.http import make_app
 from streamline_bridge.http_ingress import HttpIngressGuard, ProgressDeadlineH11Protocol
 from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.sources import SourceRegistry
@@ -181,7 +183,8 @@ class LiveServerTests(unittest.TestCase):
         self.registry: SourceRegistry[AudioPipeline] = SourceRegistry(
             lambda: AudioPipeline(4, 0.001, 1, 1.0, start_worker=False), max_sources=2
         )
-        app = make_app(self.registry, "test", progress_deadline_seconds=self.DEADLINE_SECONDS)
+        data = Path(self.enterContext(TemporaryDirectory()))
+        app = make_test_app(data, self.registry, progress_deadline_seconds=self.DEADLINE_SECONDS)
         self.server = uvicorn.Server(
             uvicorn.Config(
                 app,
@@ -331,7 +334,7 @@ class IngressContractTests(unittest.TestCase):
         registry: SourceRegistry[AudioPipeline] = SourceRegistry(
             lambda: AudioPipeline(4, 0.001, 1, 1.0, start_worker=False), max_sources=2
         )
-        self.client = TestClient(make_app(registry, "test"))
+        self.client = TestClient(make_test_app(Path(self.enterContext(TemporaryDirectory())), registry))
 
     def test_declared_oversize_bodies_receive_the_stable_413_envelope(self) -> None:
         response = self.client.put(

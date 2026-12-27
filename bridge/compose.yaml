@@ -4,17 +4,10 @@ services:
     restart: unless-stopped
     # Devices discover the bridge over multicast DNS, which needs the host's network.
     network_mode: host
-    environment:
-      STREAMLINE_SOURCE_ALLOW: ${STREAMLINE_SOURCE_ALLOW:-}
-      STREAMLINE_RECORDINGS_DIR: ${STREAMLINE_RECORDINGS_DIR:-}
-      STREAMLINE_API_TOKEN: ${STREAMLINE_API_TOKEN:-}
-    command:
-      - --transport-state-file
-      - /data/transport.json
-      - --sendspin-state-dir
-      - /data/sendspin
-      - --sendspin-server-url
-      - ${STREAMLINE_SENDSPIN_SERVER_URL:-}
+    # The bridge's settings.
+    env_file:
+      - path: .env
+        required: false
     read_only: true
     security_opt:
       - no-new-privileges:true
@@ -24,8 +17,6 @@ services:
       - /tmp
     volumes:
       - data:/data
-      - recordings:/recordings
 
 volumes:
   data:
-  recordings:

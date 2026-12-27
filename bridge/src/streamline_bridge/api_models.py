@@ -142,7 +142,6 @@ class SourceSnapshot(ContractModel):
 class TransportSnapshot(ContractModel):
     contract_version: Literal[1]
     mode: Literal["cleartext", "tls-psk"]
-    configurable: bool
     port: int = Field(ge=1, le=65535)
     key_ids: list[str]
     auth_successes: int = Field(ge=0)
@@ -226,7 +225,6 @@ class RecordingLimits(ContractModel):
 
 
 class RecordingCapabilities(ContractModel):
-    enabled: bool
     format: RecordingFormat
     limits: RecordingLimits
 

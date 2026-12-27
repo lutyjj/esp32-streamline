@@ -12,9 +12,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from bridge_app import make_test_app
 from fastapi.testclient import TestClient
 
-from streamline_bridge.http import make_app
 from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.sources import SourceRegistry
 from streamline_bridge.tcp import AuthenticatedConnection, CleartextAuthenticator
@@ -225,8 +225,7 @@ class TransportControlTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "state.json"
             store = TransportStateStore(path)
-            authenticator = TlsPskAuthenticator(store)
-            control = TransportControl(store, authenticator, port=39000)
+            control = TransportControl(store, port=39000)
             drops: list[str | None] = []
             control.bind_producer_disconnect(drops.append)
 
@@ -234,7 +233,7 @@ class TransportControlTests(unittest.TestCase):
             self.assertEqual(control.snapshot()["mode"], "cleartext")
 
             control.set_tls_enabled(True)
-            self.assertIs(control.producer_authenticator(), authenticator)
+            self.assertIs(control.producer_authenticator(), control.authenticator)
             self.assertEqual(control.snapshot()["mode"], "tls-psk")
             self.assertEqual(drops, [None], "a mode switch drops every producer")
             self.assertTrue(TransportStateStore(path).tls_enabled)
@@ -251,7 +250,7 @@ class TransportControlTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "state.json"
             store = TransportStateStore(path)
-            control = TransportControl(store, TlsPskAuthenticator(store), port=39000)
+            control = TransportControl(store, port=39000)
             drops: list[str | None] = []
             control.bind_producer_disconnect(drops.append)
 
@@ -276,7 +275,7 @@ class TransportControlTests(unittest.TestCase):
             path = Path(temporary) / "state.json"
             store = TransportStateStore(path)
             store.put(key_id, "ab" * 32)
-            control = TransportControl(store, TlsPskAuthenticator(store), port=39000)
+            control = TransportControl(store, port=39000)
             drops: list[str | None] = []
             control.bind_producer_disconnect(drops.append)
 
@@ -295,20 +294,6 @@ class TransportControlTests(unittest.TestCase):
                 control.delete_key(key_id)
             self.assertEqual(drops, [])
             self.assertEqual(store.ids(), (key_id,))
-
-    def test_unconfigured_control_stays_cleartext_and_refuses_mode_changes(self) -> None:
-        control = TransportControl(None, None, port=39000)
-
-        self.assertFalse(control.configurable)
-        self.assertFalse(control.snapshot()["configurable"])
-        self.assertEqual(control.snapshot()["mode"], "cleartext")
-        self.assertIsInstance(control.producer_authenticator(), CleartextAuthenticator)
-        with self.assertRaises(TransportStateError):
-            control.set_tls_enabled(True)
-        with self.assertRaises(TransportStateError):
-            control.put_key("eli1-00112233445566778899aabbccddeeff", "ab" * 32)
-        with self.assertRaises(TransportStateError):
-            control.delete_key("eli1-00112233445566778899aabbccddeeff")
 
 
 class TransportAuthenticationTests(unittest.TestCase):
@@ -442,11 +427,11 @@ class TransportAuthenticationTests(unittest.TestCase):
     def test_key_api_is_authenticated_and_never_reads_psks(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             keys = TransportStateStore(Path(temporary) / "keys.json")
-            authenticator = TlsPskAuthenticator(keys)
-            control = TransportControl(keys, authenticator, port=39000)
-            client = TestClient(
-                make_app(SourceRegistry(make_pipeline, 2), "test", api_token=self.token, transport=control)
+            control = TransportControl(keys, port=39000)
+            app = make_test_app(
+                Path(temporary), SourceRegistry(make_pipeline, 2), api_token=self.token, transport=control
             )
+            client = TestClient(app)
             path = f"/api/transport/keys/{self.key_id}"
 
             missing = client.put(path, json={"psk": self.psk})

@@ -7,7 +7,6 @@
   bridge,
   name ? "ghcr.io/lutyjj/esp32-streamline-bridge",
   title ? "ESP32 StreamLine bridge",
-  module ? "streamline_bridge.server",
   # Fixed, so whoever deploys the image can give a mounted directory its owner.
   user ? "10001:10001",
   labels ? { },
@@ -30,14 +29,15 @@ dockerTools.streamLayeredImage {
   ];
   fakeRootCommands = ''
     mkdir --mode=1777 tmp
-    mkdir data recordings
-    chown ${user} data recordings
+    # A new volume at one of these paths takes its owner from the image.
+    mkdir --parents data/recordings
+    chown --recursive ${user} data
   '';
   config = {
     Entrypoint = [
       (lib.getExe python)
       "-Im"
-      module
+      "streamline_bridge.server"
     ];
     User = user;
     # Logs are in the time zone that TZ names.

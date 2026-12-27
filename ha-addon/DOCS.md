@@ -79,9 +79,8 @@ them together.
 
 ## Record a source
 
-In the app configuration, turn on `recordings_enabled` (it requires
-`api_token`). Restart the app, open **Open Web UI** (or the StreamLine
-sidebar entry), and unlock with the token. Choose the device source, name the
+Open **Open Web UI** (or the StreamLine sidebar entry), and unlock with
+`api_token`. Choose the device source, name the
 recording under **Recordings**, start it, then play the source.
 
 The app serves this page through Home Assistant ingress, so it opens on the

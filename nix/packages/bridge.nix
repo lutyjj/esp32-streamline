@@ -27,6 +27,7 @@ python3Packages.buildPythonApplication {
     aiosendspin
     fastapi
     h11
+    pydantic-settings
     tenacity
     uvicorn
     zeroconf

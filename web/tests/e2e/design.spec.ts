@@ -89,7 +89,7 @@ for (const width of [390, 800, 1280]) {
         await expect(page.getByRole('button', { name: /^Bridge unlocked/ })).toBeVisible();
         await shoot(page, info, width, `bridge${name(path, source)}`);
       }
-      // A deployment without a token, then one without recording storage either.
+      // A deployment without a token.
       await page.route('**/status', async (route) => {
         const json = await (await route.fetch()).json();
         await route.fulfill({ json: { ...json, api_token_configured: false } });
@@ -108,14 +108,6 @@ for (const width of [390, 800, 1280]) {
         await expect(page.getByRole('button', { name: /^Read-only/ })).toBeVisible();
         await shoot(page, info, width, `bridge-read-only${name(path, source)}`);
       }
-      await page.route('**/api/recordings/capabilities', async (route) => {
-        const json = await (await route.fetch()).json();
-        await route.fulfill({ json: { ...json, enabled: false } });
-      });
-      await page.goto('about:blank');
-      await page.goto('/bridge.html#/recordings');
-      await expect(page.getByText('Recording is off')).toBeVisible();
-      await shoot(page, info, width, 'bridge-recording-off');
     });
 
     test(`flasher at ${width}px in ${theme}`, async ({ page }, info) => {

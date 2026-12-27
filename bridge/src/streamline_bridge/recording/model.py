@@ -70,9 +70,8 @@ class RecordingLimits:
 DEFAULT_RECORDING_LIMITS = RecordingLimits()
 
 
-def recording_capabilities(enabled: bool, limits: RecordingLimits = DEFAULT_RECORDING_LIMITS) -> dict[str, object]:
+def recording_capabilities(limits: RecordingLimits = DEFAULT_RECORDING_LIMITS) -> dict[str, object]:
     return {
-        "enabled": enabled,
         "format": {
             "container": "wav",
             "codec": "pcm_s16le",

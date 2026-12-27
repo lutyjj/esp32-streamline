@@ -27,6 +27,7 @@ runCommand "streamline-bridge-tests"
           httpx2
           pytest
           pytest-xdist
+          pyyaml
           # aiosendspin's server, which the publisher tests run against, imports these.
           numpy
           pillow

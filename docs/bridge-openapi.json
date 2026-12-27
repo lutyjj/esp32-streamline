@@ -109,7 +109,6 @@
             "transport": {
               "auth_failures": 0,
               "auth_successes": 0,
-              "configurable": true,
               "contract_version": 1,
               "key_ids": [],
               "mode": "cleartext",
@@ -412,7 +411,6 @@
         "additionalProperties": false,
         "examples": [
           {
-            "enabled": true,
             "format": {
               "bits_per_sample": 16,
               "bytes_per_second": 192000,
@@ -431,10 +429,6 @@
           }
         ],
         "properties": {
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
           "format": {
             "$ref": "#/components/schemas/RecordingFormat"
           },
@@ -443,7 +437,6 @@
           }
         },
         "required": [
-          "enabled",
           "format",
           "limits"
         ],
@@ -1399,10 +1392,6 @@
             "title": "Auth Successes",
             "type": "integer"
           },
-          "configurable": {
-            "title": "Configurable",
-            "type": "boolean"
-          },
           "contract_version": {
             "const": 1,
             "title": "Contract Version",
@@ -1433,7 +1422,6 @@
         "required": [
           "contract_version",
           "mode",
-          "configurable",
           "port",
           "key_ids",
           "auth_successes",

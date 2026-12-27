@@ -19,8 +19,7 @@ import { Session } from './Session';
 export function RecordingsScreen() {
   const capabilities = useQuery(capabilitiesQuery, queryClient);
   const unlocked = heldToken.value !== '';
-  const enabled = capabilities.data?.enabled === true;
-  const list = useQuery({ ...recordingsQuery, enabled: unlocked && enabled }, queryClient);
+  const list = useQuery({ ...recordingsQuery, enabled: unlocked }, queryClient);
   const status = useQuery(statusQuery, queryClient);
   const readOnly = useReadOnly();
   return (
@@ -29,15 +28,10 @@ export function RecordingsScreen() {
       <Content>
         {!capabilities.data ? (
           <ReadNotice read={capabilities} name="recording settings" />
-        ) : !enabled ? (
-          <EmptyState
-            title="Recording is off"
-            description={`The bridge records a source as a lossless WAV file once its deployment gives it storage. Set ${whereToSet('recordings')}, then restart the bridge.`}
-          />
         ) : readOnly ? (
           <EmptyState
             title="Recordings need the bridge API token"
-            description={`Set ${whereToSet('token')}, then restart the bridge.`}
+            description={`Set ${whereToSet('api_token')}, then restart the bridge.`}
           />
         ) : !unlocked ? (
           <EmptyState

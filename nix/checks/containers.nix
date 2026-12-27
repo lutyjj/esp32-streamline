@@ -36,12 +36,15 @@ testers.runNixOSTest {
   nodes = {
     server = {
       virtualisation.docker.enable = true;
-      environment.variables = {
-        COMPOSE_FILE = "${../../bridge/compose.yaml}";
-        COMPOSE_PROJECT_NAME = "streamline";
-        STREAMLINE_API_TOKEN = token;
-        STREAMLINE_RECORDINGS_DIR = "/recordings";
-        STREAMLINE_VERSION = bridge-container.imageTag;
+      environment = {
+        etc = {
+          "streamline/compose.yaml".source = ../../bridge/compose.yaml;
+          "streamline/.env".text = lib.generators.toKeyValue { } {
+            STREAMLINE_API_TOKEN = token;
+            STREAMLINE_VERSION = bridge-container.imageTag;
+          };
+        };
+        variables.COMPOSE_FILE = "/etc/streamline/compose.yaml";
       };
     };
 
@@ -55,7 +58,6 @@ testers.runNixOSTest {
         mode = "0600";
         argument = builtins.toJSON {
           api_token = token;
-          recordings_enabled = true;
           # Nothing listens here. The bridge still gives the source its identity.
           sendspin_server_url = "ws://127.0.0.1:9/sendspin";
         };
@@ -110,7 +112,7 @@ testers.runNixOSTest {
         for line in ['image: "${ha-addon-container.imageName}"', 'version: "${ha-addon-container.imageTag}"']:
             homeassistant.succeed(f"grep -F '{line}' ${../../ha-addon/config.yaml}")
 
-    with subtest("Compose runs the bridge, and its volumes keep keys and recordings"):
+    with subtest("Compose runs the bridge, and its volume keeps keys and recordings"):
         server.wait_for_unit("docker.service")
         server.succeed("${bridge-container} | docker load")
         server.succeed("docker compose up --detach --wait")

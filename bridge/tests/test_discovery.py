@@ -17,7 +17,7 @@ from streamline_bridge.discovery import (
     dialable_address,
     service_info,
 )
-from streamline_bridge.options import MAX_BRIDGE_NAME_BYTES, validate_bridge_name
+from streamline_bridge.settings import MAX_BRIDGE_NAME_BYTES
 
 LOOPBACK = "127.0.0.1"
 NAME = "StreamLine Bridge"
@@ -148,7 +148,7 @@ class AdvertisementTests(unittest.TestCase):
         self.assertTrue(created[0].done)
 
     def test_the_longest_name_stays_one_label_after_a_conflict_rename(self) -> None:
-        renamed = validate_bridge_name("é" * (MAX_BRIDGE_NAME_BYTES // 2)) + "-99"
+        renamed = "é" * (MAX_BRIDGE_NAME_BYTES // 2) + "-99"
 
         registered(renamed).close()
 

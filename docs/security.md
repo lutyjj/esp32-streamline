@@ -33,8 +33,8 @@ staying cloud-free.
 | Bridge WAV (`:8088`) | Unauthenticated | Anyone on the LAN can listen |
 | Bridge discovery (`/api/bridges`) | Open read; one mDNS browse of up to three seconds, reused for two seconds after it ends | Any LAN host can answer as a bridge, or send eight answers that end the browse before real bridges answer. The device drops an answer naming a second address, lists the rest, and streams only to a target its owner saves. A browse holds the HTTP task, not the control lock. |
 | Bridge mDNS advertisement (`5353/udp`) | Announces the PCM port, one IPv4 address, and the HTTP port when HTTP listens on that address | Any LAN host learns where the bridge listens, as a port scan would. Any LAN host can also advertise a bridge under any name, including one that pushes the real bridge's name to a `-2` suffix, so compare the address before saving a target. See [discovery](bridge.md#discovery). |
-| Bridge recording API (`:8088`) | Disabled without writable storage; gated by the bridge API token when enabled | Token holder can record, list, download, and delete captures |
-| Bridge recording directory | Dedicated writable volume; link-safe file operations and validated metadata | A storage peer can delete or corrupt recordings, but cannot redirect bridge file access outside the directory |
+| Bridge recording API (`:8088`) | Gated by the bridge API token; closed without one | Token holder can record, list, download, and delete captures |
+| Bridge recording directory | Part of the bridge's data; link-safe file operations and validated metadata | A storage peer can delete or corrupt recordings, but cannot redirect bridge file access outside the directory |
 | Bridge Sendspin client (outbound to Music Assistant) | Disabled without a server URL; Noise-encrypted WebSocket; the input stays off until Music Assistant pairs it | A token holder can create a pairing token, and anyone holding that token can pair the source to a Sendspin server and receive its audio when that server requests it |
 | Bridge Sendspin state directory | Private directory; identity files `0600` and checked like the transport state; pairing stores `0600` | Bridge host access exposes each source's client identity and pairing secrets |
 
@@ -169,9 +169,8 @@ check: it validates the image against the `sha256` the caller supplies from
 - Keep ports `39000` and `8088` on a trusted network; never expose them
   directly. The Home Assistant app binds the same ports on the Home
   Assistant host's network.
-- Set `--source-allow <ESP32 IPv4>` (or `STREAMLINE_SOURCE_ALLOW`) to reject
-  unexpected PCM sources. In the Home Assistant app, set `source_allow`.
-  This is not a firewall replacement; restrict inbound at the boundary.
+- Set `source_allow` to the devices' IPv4 addresses to reject unexpected PCM
+  sources. This is not a firewall replacement; restrict inbound at the boundary.
 - One bridge API token (`STREAMLINE_API_TOKEN`, or the Home Assistant app's `api_token`
   option, at least 16 random characters) gates every bridge mutation: listener
   mode, device-key enrollment, Sendspin pairing tokens, and recordings. The bridge console keeps it in
@@ -209,11 +208,11 @@ check: it validates the image against the `sha256` the caller supplies from
 
 - The standalone container runs as an unprivileged fixed user. Its supported
   Compose configuration makes the image filesystem read-only, drops every
-  Linux capability, sets `no-new-privileges`, and mounts only `/tmp`, the
-  bridge's data and the recording volume writable. It shares the host's network so its mDNS
+  Linux capability, sets `no-new-privileges`, and mounts only `/tmp` and
+  the bridge's data writable. It shares the host's network so its mDNS
   advertisement reaches the LAN. Sharing the network namespace also lets the
-  bridge reach services bound to the host's loopback; `--tcp-bind` and
-  `--http-bind` narrow its own listeners.
+  bridge reach services bound to the host's loopback; `tcp_bind` and
+  `http_bind` narrow its own listeners.
 - The transport state file must be owned by the bridge process user with mode
   `0600`. The bridge validates both properties before parsing enrolled PSKs.
 - The Home Assistant app uses Supervisor-owned `/data` for options and
@@ -255,7 +254,7 @@ exact versioned fields, validates every type and range, derives byte counts and
 duration from frames, checks the expected WAV size, and ignores invalid
 records. Directory scans and API lists are bounded.
 
-Someone who can write the recording volume can still delete recordings, fill
+Someone who can write the recording directory can still delete recordings, fill
 its space, or make individual artifacts fail validation. Someone who already
 controls the container runtime or host is outside this boundary and can control
 the bridge process itself.

@@ -46,7 +46,7 @@ class RecordingService:
         self._active: dict[str, ActiveRecording] = {}
 
     def capabilities(self) -> dict[str, object]:
-        return recording_capabilities(True, self._limits)
+        return recording_capabilities(self._limits)
 
     def list(self) -> dict[str, object]:
         with self._lock:

@@ -147,7 +147,7 @@ function Listen({ id, known }: { id: string; known: BridgeStatus }) {
         description={
           address
             ? 'Open this address in a player that plays HTTP WAV streams. The console itself plays nothing.'
-            : `This console opens through a path a player cannot use. Set ${whereToSet('publicUrl')} to the address players reach the bridge at, then restart the bridge.`
+            : `This console opens through a path a player cannot use. Set ${whereToSet('public_url')} to the address players reach the bridge at, then restart the bridge.`
         }
       />
       {address && (
@@ -177,7 +177,7 @@ function MusicAssistant({ id, known }: { id: string; known: BridgeStatus }) {
           description={
             known.sendspin.enabled
               ? 'This source joins Music Assistant once its device has connected.'
-              : `Publishing to Music Assistant is off. Set ${whereToSet('sendspin')}, then restart the bridge, to offer every source as a Live Input.`
+              : `Publishing to Music Assistant is off. Set ${whereToSet('sendspin_server_url')}, then restart the bridge, to offer every source as a Live Input.`
           }
         />
       </Card>
@@ -225,15 +225,6 @@ function Record({ id }: { id: string }) {
   const readOnly = useReadOnly();
   const [asking, setAsking] = useState(false);
   if (!capabilities.data) return null;
-  if (!capabilities.data.enabled)
-    return (
-      <Card>
-        <CardHead
-          title="Record"
-          description={`Recording is off. Set ${whereToSet('recordings')}, then restart the bridge.`}
-        />
-      </Card>
-    );
   return (
     <Card>
       <CardHead

@@ -90,7 +90,6 @@ BRIDGE_STATUS: Final[dict[str, Any]] = {
     "transport": {
         "contract_version": 1,
         "mode": "cleartext",
-        "configurable": True,
         "port": 39000,
         "key_ids": [],
         "auth_successes": 0,

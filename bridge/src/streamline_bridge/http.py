@@ -39,16 +39,15 @@ from streamline_bridge.recording import RecordingError, recording_capabilities
 from streamline_bridge.recording_http import RecordingHttpService
 from streamline_bridge.source_identity import TRANSPORT_KEY_ID_PATTERN_TEXT
 from streamline_bridge.sources import SourceRegistry, SourceSelectionError
-from streamline_bridge.transport import DEFAULT_PORT, TransportControl
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Iterator, Mapping
 
     from streamline_bridge.pipeline import AudioPipeline
     from streamline_bridge.recording import RecordingService
+    from streamline_bridge.transport import TransportControl
 
 HTTP_MAX_JSON_BODY_BYTES = 4096
-DEFAULT_MAX_HTTP_CONNECTIONS = 32
 DEFAULT_HTTP_REQUEST_TIMEOUT_SECONDS = 10.0
 CONSOLE_PAGE = files("streamline_bridge").joinpath("console.html")
 RECORDING_ID_PATTERN = r"^[a-zA-Z0-9-]+$"
@@ -78,7 +77,7 @@ class BridgeApi(FastAPI):
         # FastAPI drops null values while it encodes the document, so the examples join it afterwards.
         examples = {
             "BridgeStatus": BRIDGE_STATUS,
-            "RecordingCapabilities": recording_capabilities(True),
+            "RecordingCapabilities": recording_capabilities(),
             "RecordingList": RECORDING_LIST,
         }
         for name, example in examples.items():
@@ -139,7 +138,6 @@ def recording_error(exc: RecordingError) -> JSONResponse:
         "not-active": 409,
         "source-busy": 409,
         "recording-active": 409,
-        "recording-disabled": 503,
         "storage-full": 507,
         "storage-unavailable": 507,
     }.get(exc.code, 500)
@@ -157,9 +155,9 @@ async def wav_body(stream: ClientStream) -> AsyncGenerator[bytes]:
 def make_app(
     sources: SourceRegistry[AudioPipeline],
     bridge_version: str,
-    recordings: RecordingService | None = None,
+    recordings: RecordingService,
+    transport: TransportControl,
     api_token: str | None = None,
-    transport: TransportControl | None = None,
     healthy: Callable[[], bool] | None = None,
     progress_deadline_seconds: float = DEFAULT_HTTP_REQUEST_TIMEOUT_SECONDS,
     public_url: str = "",
@@ -180,8 +178,6 @@ def make_app(
     )
     recording_api = RecordingHttpService(recordings)
     is_healthy = healthy or (lambda: True)
-    if transport is None:
-        transport = TransportControl(None, None, port=DEFAULT_PORT)
 
     def sendspin_snapshot() -> SendspinSnapshot:
         if sendspin is None:
@@ -267,9 +263,6 @@ def make_app(
         return TransportSnapshot.model_validate(transport.snapshot())
 
     authenticated = [Depends(authorize)]
-    transport_disabled_message = (
-        "Transport control is disabled. Configure --transport-state-file, then restart the bridge."
-    )
 
     @app.post(
         "/api/unlock",
@@ -290,9 +283,7 @@ def make_app(
         operation_id="setTransportMode",
         summary="Select the PCM listener mode, dropping live producers on a change",
     )
-    def set_transport_mode(body: TransportModeRequest) -> Response | TransportSnapshot:
-        if not transport.configurable:
-            return error_response(503, "transport-unavailable", transport_disabled_message)
+    def set_transport_mode(body: TransportModeRequest) -> TransportSnapshot:
         transport.set_tls_enabled(body.mode == "tls-psk")
         return TransportSnapshot.model_validate(transport.snapshot())
 
@@ -306,8 +297,6 @@ def make_app(
         summary="Provision or replace one device PCM transport key, closing a replaced key's live sessions",
     )
     def put_transport_key(key_id: TransportKeyId, body: TransportKeyRequest) -> Response | TransportKeyResult:
-        if transport.store is None:
-            return error_response(503, "transport-unavailable", transport_disabled_message)
         try:
             transport.put_key(key_id, body.psk)
         except ValueError as exc:
@@ -323,8 +312,6 @@ def make_app(
         summary="Remove one device PCM transport key and close its live sessions",
     )
     def delete_transport_key(key_id: TransportKeyId) -> Response | TransportKeyDeleteResult:
-        if transport.store is None:
-            return error_response(503, "transport-unavailable", transport_disabled_message)
         try:
             transport.delete_key(key_id)
         except ValueError as exc:
@@ -354,8 +341,8 @@ def make_app(
             return error_response(
                 503,
                 "sendspin-disabled",
-                "Sendspin publishing is disabled. Set sendspin_server_url (or --sendspin-server-url), "
-                "then restart the bridge.",
+                "Sendspin publishing is disabled. Set sendspin_server_url in the Home Assistant app configuration "
+                "(or STREAMLINE_SENDSPIN_SERVER_URL), then restart the bridge.",
             )
         try:
             return SendspinPairingToken.model_validate(sendspin.create_pairing_token(source))

@@ -32,7 +32,7 @@ export function App() {
           </UnsavedChangesGuard>
           <CredentialDialog
             title="Unlock the bridge"
-            description={`Changes on this bridge need its API token, set as ${whereToSet('token')}. This tab keeps it until you lock or close it.`}
+            description={`Changes on this bridge need its API token, set as ${whereToSet('api_token')}. This tab keeps it until you lock or close it.`}
             label="Bridge API token"
             rejected="The bridge did not accept this token. Check it and try again."
             verify={unlockWithToken}

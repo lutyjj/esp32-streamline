@@ -2,30 +2,37 @@ from __future__ import annotations
 
 import json
 import socket
-import tempfile
 import unittest
 from pathlib import Path
-from typing import cast
+from tempfile import TemporaryDirectory
+from typing import Any, cast
 from urllib.parse import urlsplit
 
+from bridge_app import make_test_app
 from fastapi.testclient import TestClient
 
 from streamline_bridge import api_models
-from streamline_bridge.http import make_app
 from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.protocol import DEFAULT_FORMAT
 from streamline_bridge.recording import RecordingService, RecordingStore
 from streamline_bridge.recording_http import MAX_DOWNLOAD_TICKETS, RecordingHttpService
 from streamline_bridge.sources import Source, SourceRegistry
-from streamline_bridge.transport import TlsPskAuthenticator, TransportControl, TransportStateStore
+from streamline_bridge.transport import TransportStateStore
 
 
 def make_pipeline() -> AudioPipeline:
     return AudioPipeline(4, 0.001, 1, 1.0, start_worker=False)
 
 
-class SourceTestCase(unittest.TestCase):
-    sources: SourceRegistry[AudioPipeline]
+class AppTestCase(unittest.TestCase):
+    """An app on an empty data directory, with sources that tests connect."""
+
+    def setUp(self) -> None:
+        self.data = Path(self.enterContext(TemporaryDirectory()))
+        self.sources = SourceRegistry(make_pipeline, max_sources=2)
+
+    def make_client(self, **options: Any) -> TestClient:
+        return TestClient(make_test_app(self.data, self.sources, **options))
 
     def connect_source(
         self,
@@ -42,10 +49,10 @@ class SourceTestCase(unittest.TestCase):
         return lease.source
 
 
-class HttpContractTests(SourceTestCase):
+class HttpContractTests(AppTestCase):
     def setUp(self) -> None:
-        self.sources = SourceRegistry(make_pipeline, max_sources=2)
-        self.client = TestClient(make_app(self.sources, "test"))
+        super().setUp()
+        self.client = self.make_client()
 
     def test_health_status_and_errors_have_stable_contracts(self) -> None:
         health = self.client.get("/health")
@@ -62,7 +69,6 @@ class HttpContractTests(SourceTestCase):
             {
                 "contract_version": 1,
                 "mode": "cleartext",
-                "configurable": False,
                 "port": 39000,
                 "key_ids": [],
                 "auth_successes": 0,
@@ -75,7 +81,7 @@ class HttpContractTests(SourceTestCase):
         self.assertIn("unknown source", missing.json()["error"]["message"])
 
     def test_health_fails_when_the_required_pcm_listener_is_unavailable(self) -> None:
-        client = TestClient(make_app(self.sources, "test", healthy=lambda: False))
+        client = self.make_client(healthy=lambda: False)
 
         response = client.get("/health")
 
@@ -192,7 +198,7 @@ class HttpContractTests(SourceTestCase):
         self.assertEqual(actual_responses, expected_responses)
 
     def test_public_player_address_is_available_without_console_credentials(self) -> None:
-        client = TestClient(make_app(self.sources, "test", api_token="a" * 16, public_url="http://192.0.2.20:8099"))
+        client = self.make_client(api_token="a" * 16, public_url="http://192.0.2.20:8099")
         response = client.get("/status", headers={"X-Ingress-Path": "/api/hassio_ingress/session"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["public_url"], "http://192.0.2.20:8099")
@@ -209,72 +215,47 @@ class HttpContractTests(SourceTestCase):
         self.assertIn(f'<script nonce="{nonce}"', root.text)
 
 
-class TransportApiTests(unittest.TestCase):
+class TransportApiTests(AppTestCase):
     token = "bridge-api-test-token"
 
-    @staticmethod
-    def make_client(temporary: str, token: str | None) -> TestClient:
-        store = TransportStateStore(Path(temporary) / "state.json")
-        control = TransportControl(store, TlsPskAuthenticator(store), port=39000)
-        sources = SourceRegistry(make_pipeline, max_sources=2)
-        return TestClient(make_app(sources, "test", api_token=token, transport=control))
-
     def test_unlock_accepts_case_insensitive_bearer_scheme_and_rejects_bad_credentials(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            client = self.make_client(temporary, self.token)
+        client = self.make_client(api_token=self.token)
 
-            accepted = [
-                client.post("/api/unlock", headers={"Authorization": f"{scheme} {self.token}"})
-                for scheme in ("Bearer", "bearer", "BEARER")
-            ]
-            wrong = client.post("/api/unlock", headers={"Authorization": "Bearer wrong"})
-            wrong_scheme = client.post("/api/unlock", headers={"Authorization": f"Basic {self.token}"})
-            missing = client.post("/api/unlock")
+        accepted = [
+            client.post("/api/unlock", headers={"Authorization": f"{scheme} {self.token}"})
+            for scheme in ("Bearer", "bearer", "BEARER")
+        ]
+        wrong = client.post("/api/unlock", headers={"Authorization": "Bearer wrong"})
+        wrong_scheme = client.post("/api/unlock", headers={"Authorization": f"Basic {self.token}"})
+        missing = client.post("/api/unlock")
 
-            self.assertEqual(
-                [(response.status_code, response.json()) for response in accepted], [(200, {"ok": True})] * 3
-            )
-            self.assertEqual(wrong.status_code, 401)
-            self.assertEqual(wrong_scheme.status_code, 401)
-            self.assertEqual(missing.status_code, 401)
+        self.assertEqual([(response.status_code, response.json()) for response in accepted], [(200, {"ok": True})] * 3)
+        self.assertEqual(wrong.status_code, 401)
+        self.assertEqual(wrong_scheme.status_code, 401)
+        self.assertEqual(missing.status_code, 401)
 
     def test_an_unset_token_names_the_fix_instead_of_rejecting_the_credential(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            client = self.make_client(temporary, token=None)
+        client = self.make_client()
 
-            response = client.post("/api/unlock", headers={"Authorization": "Bearer anything"})
-
-            self.assertEqual(response.status_code, 503)
-            self.assertEqual(response.json()["error"]["code"], "control-disabled")
-            self.assertIn("api_token", response.json()["error"]["message"])
-
-    def test_mode_endpoint_switches_and_persists_the_listener_mode(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            client = self.make_client(temporary, self.token)
-            headers = {"Authorization": f"Bearer {self.token}"}
-
-            denied = client.put("/api/transport/mode", json={"mode": "tls-psk"})
-            enabled = client.put("/api/transport/mode", headers=headers, json={"mode": "tls-psk"})
-            status = client.get("/api/transport")
-
-            self.assertEqual(denied.status_code, 401)
-            self.assertEqual(enabled.status_code, 200)
-            self.assertEqual(enabled.json()["mode"], "tls-psk")
-            self.assertEqual(status.json()["mode"], "tls-psk")
-            self.assertTrue(TransportStateStore(Path(temporary) / "state.json").tls_enabled)
-
-    def test_mode_endpoint_without_state_storage_is_unavailable(self) -> None:
-        sources = SourceRegistry(make_pipeline, max_sources=2)
-        client = TestClient(make_app(sources, "test", api_token=self.token))
-
-        response = client.put(
-            "/api/transport/mode",
-            headers={"Authorization": f"Bearer {self.token}"},
-            json={"mode": "tls-psk"},
-        )
+        response = client.post("/api/unlock", headers={"Authorization": "Bearer anything"})
 
         self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json()["error"]["code"], "transport-unavailable")
+        self.assertEqual(response.json()["error"]["code"], "control-disabled")
+        self.assertIn("api_token", response.json()["error"]["message"])
+
+    def test_mode_endpoint_switches_and_persists_the_listener_mode(self) -> None:
+        client = self.make_client(api_token=self.token)
+        headers = {"Authorization": f"Bearer {self.token}"}
+
+        denied = client.put("/api/transport/mode", json={"mode": "tls-psk"})
+        enabled = client.put("/api/transport/mode", headers=headers, json={"mode": "tls-psk"})
+        status = client.get("/api/transport")
+
+        self.assertEqual(denied.status_code, 401)
+        self.assertEqual(enabled.status_code, 200)
+        self.assertEqual(enabled.json()["mode"], "tls-psk")
+        self.assertEqual(status.json()["mode"], "tls-psk")
+        self.assertTrue(TransportStateStore(self.data / "transport.json").tls_enabled)
 
 
 class FakeSendspin:
@@ -308,15 +289,11 @@ class FakeSendspin:
         return {"source": source, "client_id": "client-a", "token": "SP:0TOKEN"}
 
 
-class SendspinApiTests(unittest.TestCase):
+class SendspinApiTests(AppTestCase):
     token = "bridge-api-test-token"
 
-    def make_client(self, sendspin: FakeSendspin | None) -> TestClient:
-        sources = SourceRegistry(make_pipeline, max_sources=2)
-        return TestClient(make_app(sources, "test", api_token=self.token, sendspin=sendspin))
-
     def test_disabled_publishing_reports_itself_and_refuses_pairing(self) -> None:
-        client = self.make_client(None)
+        client = self.make_client(api_token=self.token)
 
         snapshot = client.get("/api/sendspin")
         status = client.get("/status")
@@ -331,7 +308,7 @@ class SendspinApiTests(unittest.TestCase):
 
     def test_pairing_token_is_an_authenticated_mutation_for_a_published_source(self) -> None:
         sendspin = FakeSendspin()
-        client = self.make_client(sendspin)
+        client = self.make_client(api_token=self.token, sendspin=sendspin)
         headers = {"Authorization": f"Bearer {self.token}"}
 
         denied = client.post("/api/sendspin/sources/192.0.2.10/pairing-token")
@@ -349,7 +326,7 @@ class SendspinApiTests(unittest.TestCase):
         self.assertNotIn("token", str(client.get("/api/sendspin").json()))
 
     def test_a_pairing_token_timeout_asks_for_a_new_token(self) -> None:
-        client = self.make_client(FakeSendspin())
+        client = self.make_client(api_token=self.token, sendspin=FakeSendspin())
 
         response = client.post(
             "/api/sendspin/sources/192.0.2.12/pairing-token", headers={"Authorization": f"Bearer {self.token}"}
@@ -360,31 +337,25 @@ class SendspinApiTests(unittest.TestCase):
         self.assertIn("Create a new pairing token", response.json()["error"]["message"])
 
 
-class RecordingApiTests(SourceTestCase):
+class RecordingApiTests(AppTestCase):
     token = "test-recording-token"
 
     def setUp(self) -> None:
-        self.temp = tempfile.TemporaryDirectory()
-        self.sources = SourceRegistry(make_pipeline, max_sources=2)
+        super().setUp()
         self.source = self.connect_source("192.0.2.10")
-        self.recordings = RecordingService(self.sources, RecordingStore(Path(self.temp.name)))
-        self.client = TestClient(make_app(self.sources, "test", self.recordings, self.token))
+        self.recordings = RecordingService(self.sources, RecordingStore(self.data))
+        self.addCleanup(self.recordings.shutdown)
+        self.client = self.make_client(recordings=self.recordings, api_token=self.token)
         self.headers = {"Authorization": f"Bearer {self.token}"}
-
-    def tearDown(self) -> None:
-        self.recordings.shutdown()
-        self.temp.cleanup()
 
     def test_recording_api_requires_bearer_authentication(self) -> None:
         missing = self.client.get("/api/recordings")
         wrong = self.client.get("/api/recordings", headers={"Authorization": "Bearer wrong"})
-        capabilities = self.client.get("/api/recordings/capabilities")
 
         self.assertEqual(missing.status_code, 401)
         self.assertEqual(wrong.status_code, 401)
         self.assertEqual(missing.json()["error"]["code"], "unauthorized")
         self.assertIn("Bearer", missing.headers["WWW-Authenticate"])
-        self.assertTrue(capabilities.json()["enabled"])
 
     def test_api_records_downloads_and_deletes_end_to_end(self) -> None:
         started = self.client.post(

@@ -50,7 +50,7 @@ audio creates no empty file.
 | Recording service | Validate commands, own session states, reconstruct the source timeline, and enforce resource limits. |
 | Recording store | Create, recover, list, download, and delete files inside one configured directory. |
 | Recording page | Call the recording API. It owns no recording state beyond the token held in browser session storage. |
-| Deployment adapter | Opt into writable storage and provide the bridge API token without placing it in process arguments. |
+| Deployment | Provide the bridge API token without placing it in process arguments. |
 
 The recorder taps accepted packets before live playout. Live loss concealment
 may repeat audio to make listening less disruptive; an archive must not invent
@@ -91,8 +91,7 @@ At 192,000 bytes per second, a recording uses about 11 MiB per minute or
 
 ## API
 
-`GET /api/recordings/capabilities` is open and reports whether the deployment
-enabled recording plus its format and limits. Listing and mutations require
+`GET /api/recordings/capabilities` is open and reports the format and limits. Listing and mutations require
 `Authorization: Bearer <bridge-api-token>`; file download also accepts a valid
 one-use ticket.
 
@@ -112,15 +111,11 @@ when there is one.
 
 ## Deployment and security
 
-Standalone containers enable the feature with `--recordings-dir`; the path
-must be a writable mounted directory. `STREAMLINE_API_TOKEN` must be set when
-the directory is configured. Compose owns the writable `/recordings` volume
-while the rest of the container stays read-only. Recording stays disabled when
-`STREAMLINE_RECORDINGS_DIR` is empty.
+Recording needs the bridge API token (`api_token`). The bridge writes files to
+`recordings/` of its [stored data](bridge.md#stored-data); mount another volume at
+`/data/recordings` to keep them on another disk. The rest of the container stays
+read-only.
 
-The Home Assistant app exposes an opt-in `recordings_enabled` option, which
-requires the app's `api_token`. It stores files in its private
-`/data/recordings` directory without mapping another writable host folder.
 The app documentation's [recording storage](../ha-addon/DOCS.md#recording-storage)
 section covers what happens to those files on backup, restore, and uninstall.
 

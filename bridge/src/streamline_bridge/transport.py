@@ -202,39 +202,24 @@ class TransportControl:
     key replacement or deletion drops only that key's live TLS sessions.
     """
 
-    def __init__(
-        self,
-        store: TransportStateStore | None,
-        authenticator: TlsPskAuthenticator | None,
-        *,
-        port: int,
-    ) -> None:
+    def __init__(self, store: TransportStateStore, *, port: int) -> None:
         self.store = store
-        self.authenticator = authenticator
+        self.authenticator = TlsPskAuthenticator(store)
         self._cleartext = CleartextAuthenticator()
         self._port = port
         self._disconnect_producers: Callable[[str | None], None] = lambda _source_key: None
 
     @property
-    def configurable(self) -> bool:
-        return self.store is not None and self.authenticator is not None
-
-    @property
     def tls_enabled(self) -> bool:
-        return self.store is not None and self.store.tls_enabled
+        return self.store.tls_enabled
 
     def producer_authenticator(self) -> ConnectionAuthenticator:
-        authenticator = self.authenticator
-        if authenticator is not None and self.tls_enabled:
-            return authenticator
-        return self._cleartext
+        return self.authenticator if self.tls_enabled else self._cleartext
 
     def bind_producer_disconnect(self, disconnect: Callable[[str | None], None]) -> None:
         self._disconnect_producers = disconnect
 
     def set_tls_enabled(self, enabled: bool) -> None:
-        if self.store is None:
-            raise TransportStateError("transport state storage is not configured")
         if self.store.tls_enabled == enabled:
             return
         self.store.set_tls_enabled(enabled)
@@ -242,8 +227,6 @@ class TransportControl:
 
     def put_key(self, key_id: str, psk: str) -> None:
         """Provision or replace one key; a replacement revokes its sessions."""
-        if self.store is None:
-            raise TransportStateError("transport state storage is not configured")
         replacing = self.store.get(key_id) is not None
         self.store.put(key_id, psk)
         if replacing:
@@ -251,19 +234,16 @@ class TransportControl:
 
     def delete_key(self, key_id: str) -> None:
         """Remove one key, then close every session it authenticated."""
-        if self.store is None:
-            raise TransportStateError("transport state storage is not configured")
         self.store.delete(key_id)
         self._disconnect_producers(key_id)
 
     def snapshot(self) -> dict[str, object]:
-        successes, failures = self.authenticator.snapshot() if self.authenticator is not None else (0, 0)
+        successes, failures = self.authenticator.snapshot()
         return {
             "contract_version": CONTRACT_VERSION,
             "mode": "tls-psk" if self.tls_enabled else "cleartext",
-            "configurable": self.configurable,
             "port": self._port,
-            "key_ids": list(self.store.ids()) if self.store is not None else [],
+            "key_ids": list(self.store.ids()),
             "auth_successes": successes,
             "auth_failures": failures,
         }

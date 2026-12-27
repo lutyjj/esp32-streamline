@@ -1,7 +1,9 @@
 """Bridge process wiring."""
 
 import logging
+from contextlib import AsyncExitStack, asynccontextmanager
 from importlib.metadata import PackageNotFoundError, version
+from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
@@ -14,6 +16,11 @@ from streamline_bridge.settings import Settings
 from streamline_bridge.sources import SourceRegistry
 from streamline_bridge.tcp import TcpIngestServer
 from streamline_bridge.transport import TransportControl, TransportStateStore
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+
+    from fastapi import FastAPI
 
 logger = logging.getLogger(__name__)
 
@@ -63,57 +70,59 @@ def run(settings: Settings) -> int:
         TransportStateStore(settings.data_dir / "transport.json", maximum=settings.max_sources * 2),
         port=settings.tcp_port,
     )
-    pcm_server = TcpIngestServer(
-        sources,
-        settings.tcp_bind,
-        settings.tcp_port,
-        settings.source_idle_timeout_seconds,
-        max_connections=settings.max_sources * 2,
-        authenticator=transport.current_authenticator,
-    )
+    try:
+        pcm_server = TcpIngestServer(
+            sources,
+            settings.tcp_bind,
+            settings.tcp_port,
+            settings.source_idle_timeout_seconds,
+            max_connections=settings.max_sources * 2,
+            authenticator=transport.current_authenticator,
+        )
+    except OSError as exc:
+        logger.error("cannot start PCM listener on %s:%s: %s", settings.tcp_bind, settings.tcp_port, exc)
+        return 1
     transport.bind_drop_connections(pcm_server.drop_connections)
     service = bridge_service(
         settings.bridge_name, settings.tcp_bind, settings.tcp_port, settings.http_bind, settings.http_port
     )
-    server = make_server(
-        make_app(
-            Services(
-                version=bridge_version(),
-                sources=sources,
-                recordings=recordings,
-                transport=transport,
-                sendspin=sendspin,
-                api_token=settings.api_token.get_secret_value() if settings.api_token else None,
-                public_url=str(settings.public_url or "").rstrip("/"),
-                healthy=lambda: pcm_server.healthy,
-            ),
-            # Within the time that the server runs, so that a device finds what answers it.
-            lifespan=lambda _app: advertised(service),
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        """Run the rest of the bridge while the HTTP server runs.
+
+        A signal ends the process once the HTTP server has stopped, so all that must end
+        in order ends here.
+        """
+        async with AsyncExitStack() as running:
+            running.callback(sources.close)
+            if sendspin is not None:
+                running.callback(sendspin.close)
+                sendspin.start()
+                logger.info("publishing sources to Sendspin server %s", settings.sendspin_server_url)
+            running.callback(recordings.shutdown)
+            running.callback(pcm_server.close)
+            pcm_server.start()
+            await running.enter_async_context(advertised(service))
+            logger.info("serving HTTP WAV on http://%s:%s/streamline.wav", settings.http_bind, settings.http_port)
+            yield
+
+    app = make_app(
+        Services(
+            version=bridge_version(),
+            sources=sources,
+            recordings=recordings,
+            transport=transport,
+            sendspin=sendspin,
+            api_token=settings.api_token.get_secret_value() if settings.api_token else None,
+            public_url=str(settings.public_url or "").rstrip("/"),
+            healthy=lambda: pcm_server.healthy,
         ),
-        settings.http_bind,
-        settings.http_port,
-        max_connections=settings.max_http_connections,
+        lifespan,
     )
-    result = 0
-    try:
-        pcm_server.start()
-        if sendspin is not None:
-            sendspin.start()
-            logger.info("publishing sources to Sendspin server %s", settings.sendspin_server_url)
-        logger.info("serving HTTP WAV on http://%s:%s/streamline.wav", settings.http_bind, settings.http_port)
-        serve(server)
-    except OSError as exc:
-        logger.error("cannot start PCM listener on %s:%s: %s", settings.tcp_bind, settings.tcp_port, exc)
-        result = 1
-    except KeyboardInterrupt:
-        logger.info("stopped")
-    finally:
-        pcm_server.close()
-        recordings.shutdown()
-        if sendspin is not None:
-            sendspin.close()
-        sources.close()
-    return result
+    server = make_server(app, settings.http_bind, settings.http_port, max_connections=settings.max_http_connections)
+    serve(server)
+    return 0
 
 
 if __name__ == "__main__":

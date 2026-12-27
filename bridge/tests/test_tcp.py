@@ -4,16 +4,15 @@ import socket
 import threading
 import time
 from collections.abc import Callable
-from contextlib import closing
 from socketserver import TCPServer
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
-from source_fixtures import make_pipeline
+from source_fixtures import make_pipeline, packet
 from waiting import wait_until
 
-from streamline_bridge.protocol import DEFAULT_FORMAT, HEADER, MAGIC, VERSION
+from streamline_bridge.protocol import DEFAULT_FORMAT, HEADER
 from streamline_bridge.sources import SourceConnection, SourceRegistry
 from streamline_bridge.tcp import (
     ACCEPT_RETRY_SECONDS,
@@ -28,24 +27,6 @@ if TYPE_CHECKING:
 
     from streamline_bridge.api_models import SourceSnapshot, SourceState
     from streamline_bridge.tcp import ConnectionAuthenticator
-
-
-def packet(sequence: int, magic: bytes = MAGIC) -> bytes:
-    payload = bytes(DEFAULT_FORMAT.payload_bytes)
-    return (
-        HEADER.pack(
-            magic,
-            VERSION,
-            HEADER.size,
-            DEFAULT_FORMAT.channels,
-            DEFAULT_FORMAT.bits,
-            sequence,
-            DEFAULT_FORMAT.rate,
-            DEFAULT_FORMAT.frames_per_packet,
-            len(payload),
-        )
-        + payload
-    )
 
 
 PACKET = packet(9)
@@ -365,14 +346,11 @@ def test_the_listener_is_healthy_while_it_accepts_connections(start: Start) -> N
     assert not ingest.healthy
 
 
-def test_an_occupied_address_fails_the_start(start: Start, sources: SourceRegistry) -> None:
+def test_an_occupied_address_is_refused(start: Start, sources: SourceRegistry) -> None:
     port = start().socket.getsockname()[1]
-    ingest = TcpIngestServer(sources, "127.0.0.1", port, 1.0, 1, CleartextAuthenticator)
 
-    with closing(ingest), pytest.raises(OSError, match="Address already in use"):
-        ingest.start()
-
-    assert not ingest.healthy
+    with pytest.raises(OSError, match="Address already in use"):
+        TcpIngestServer(sources, "127.0.0.1", port, 1.0, 1, CleartextAuthenticator)
 
 
 def test_close_ends_the_live_connections_and_their_threads(start: Start, dial: Dial, sources: SourceRegistry) -> None:

@@ -143,7 +143,6 @@ class TcpIngestServer(ThreadingTCPServer):
         max_connections: int,
         authenticator: Callable[[], ConnectionAuthenticator],
     ) -> None:
-        super().__init__((bind, port), SourceHandler, bind_and_activate=False)
         self.sources = sources
         self.idle_timeout_seconds = idle_timeout_seconds
         self.authenticator = authenticator
@@ -151,15 +150,13 @@ class TcpIngestServer(ThreadingTCPServer):
         self._connections: dict[socket.socket, LiveConnection] = {}
         self._changed = threading.Condition()
         self._accepting = threading.Thread(target=self.serve_forever, name="pcm-listener", daemon=True)
+        super().__init__((bind, port), SourceHandler)
 
     @property
     def healthy(self) -> bool:
         return self._accepting.is_alive()
 
     def start(self) -> None:
-        """Bind the address, so that a caller learns of a failure, then accept connections."""
-        self.server_bind()
-        self.server_activate()
         self._accepting.start()
         logger.info("listening for ESP32 TCP on %s:%s", *self.server_address[:2])
 

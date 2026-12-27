@@ -24,6 +24,12 @@ def make_settings(tmp_path: Path) -> Callable[..., Settings]:
     return lambda **settings: Settings.model_validate({"data_dir": tmp_path, **settings})
 
 
+def serve(server: uvicorn.Server) -> None:
+    """Start and stop what runs beside the HTTP server, without a socket."""
+    with TestClient(cast("FastAPI", server.config.app)):
+        pass
+
+
 @pytest.mark.parametrize("bind", ["127.0.0.1", "::1"], ids=["occupied port", "other address family"])
 def test_required_pcm_bind_failure_exits_before_http_serving(bind: str, make_settings: Callable[..., Settings]) -> None:
     with (
@@ -49,7 +55,7 @@ def test_recordings_finalize_before_sendspin_publishers_disconnect(make_settings
         patch.object(bridge_server, "RecordingStore"),
         patch.object(bridge_server, "RecordingService", return_value=recordings),
         patch.object(bridge_server, "SendspinService", return_value=sendspin),
-        patch.object(bridge_server, "serve"),
+        patch.object(bridge_server, "serve", serve),
     ):
         assert bridge_server.run(settings) == 0
 
@@ -68,10 +74,6 @@ def test_the_listener_is_advertised_only_while_it_accepts_connections(make_setti
         yield
         calls.append("withdraw")
 
-    def serve(server: uvicorn.Server) -> None:
-        with TestClient(cast("FastAPI", server.config.app)):
-            calls.append("serve")
-
     with (
         patch.object(bridge_server, "TcpIngestServer", return_value=pcm),
         patch.object(bridge_server, "advertised", advertised),
@@ -83,7 +85,6 @@ def test_the_listener_is_advertised_only_while_it_accepts_connections(make_setti
     assert calls == [
         "listen",
         f"advertise Den.{SERVICE_TYPE} ['192.0.2.20'] 39001 {{'txtvers': '1', 'http_port': '8089'}}",
-        "serve",
         "withdraw",
         "close listener",
     ]

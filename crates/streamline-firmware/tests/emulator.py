@@ -73,7 +73,7 @@ class Emulator:
 
     def wait_until_ready(self) -> None:
         """Wait until the API answers."""
-        self.api.wait_until_ready(BOOT_TIMEOUT, self._check_running)
+        self.api.wait_until_ready(BOOT_TIMEOUT, self.check_running)
 
     def wait_for_restart(self, timeout: float = RESTART_TIMEOUT) -> None:
         """Wait until the device restarts by itself, which ends this boot."""
@@ -93,9 +93,9 @@ class Emulator:
         status = self.process.poll()
         state = "QEMU runs" if status is None else f"QEMU exited with status {status}"
         last = b"\n".join(self.output().splitlines()[-_LAST_LINES:]).decode(errors="replace")
-        return f"{state}. The files of this boot are in {self.serial.parent}. The last output:\n{last}"
+        return f"{state}. Its serial log is {self.serial} and its flash is {self.flash}. The last output:\n{last}"
 
-    def _check_running(self) -> None:
+    def check_running(self) -> None:
         assert self.process.poll() is None, "the device stopped"
 
 

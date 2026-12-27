@@ -1,9 +1,12 @@
-"""The device under test: an emulated one for each test, or the real one of `.env`.
+"""The device under test: an emulated one, or the real one of `.env`.
 
-`nix run .#test-firmware` runs the tests with images made for the emulator. With `--device`,
-the tests of the API run on the real device, and those that erase or restart a device skip.
+`nix run .#test-firmware` runs the tests with images made for the emulator. The tests of the
+API share a new device and a provisioned one in each worker, and every other test has its
+own. With `--device`, the tests of the API run on the real device, and those that erase or
+restart a device skip.
 """
 
+import contextlib
 import dataclasses
 import json
 import os
@@ -29,8 +32,8 @@ WIFI_PASSWORD = "qemu-test-password"
 _FLASH_SIZE = 4 * 1024 * 1024
 
 BootDevice = Callable[..., Emulator]
-# The devices that a test booted, in order.
-_BOOTED = pytest.StashKey[list[Emulator]]()
+# The emulated device that the running test used last.
+_LAST_USED = pytest.StashKey[Emulator | None]()
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -49,12 +52,16 @@ def pytest_xdist_auto_num_workers(config: pytest.Config) -> int | None:
     return 1 if config.getoption("--device") else None
 
 
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    item.config.stash[_LAST_USED] = None
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(item: pytest.Item) -> Generator[None, pytest.TestReport, pytest.TestReport]:
-    """Show what the last booted device printed in the report of a failure."""
+    """Show what the emulated device printed in the report of a failure."""
     report = yield
-    if report.failed and (devices := item.stash.get(_BOOTED, None)):
-        report.sections.append(("Emulated device", devices[-1].state()))
+    if report.failed and (device := item.config.stash[_LAST_USED]):
+        report.sections.append(("Emulated device", device.state()))
     return report
 
 
@@ -81,8 +88,10 @@ def known_bridge(real_device: DeviceApi | None) -> str | None:
 
 
 @pytest.fixture(scope="session")
-def test_images() -> Path:
-    """The images of `nix build .#test-images`."""
+def test_images(real_device: DeviceApi | None) -> Path:
+    """The images of `nix build .#test-images`, for a test that needs an emulated device."""
+    if real_device is not None:
+        pytest.skip("this test erases or restarts the device")
     return Path(os.environ["STREAMLINE_TEST_IMAGES"])
 
 
@@ -93,47 +102,80 @@ def api_methods() -> dict[str, frozenset[str]]:
     return {path: frozenset(operations) for path, operations in paths.items()}
 
 
-@pytest.fixture
-def boot_device(
-    request: pytest.FixtureRequest, real_device: DeviceApi | None, test_images: Path, tmp_path: Path
-) -> Iterator[BootDevice]:
-    """Boots a device on new flash, or on the `flash` of an earlier boot.
-
-    With texts to wait for, it returns once the device has printed them and its API answers.
-    """
-    if real_device is not None:
-        pytest.skip("this test erases or restarts the device")
+@contextlib.contextmanager
+def _emulators(config: pytest.Config, images: Path, directory: Path) -> Iterator[BootDevice]:
     devices: list[Emulator] = []
-    request.node.stash[_BOOTED] = devices
 
     def start(*until: str, flash: Path | None = None) -> Emulator:
-        directory = tmp_path / f"boot-{len(devices)}"
-        directory.mkdir()
+        boot_directory = directory / f"boot-{len(devices)}"
+        boot_directory.mkdir()
         if flash is None:
-            flash = directory / "flash.bin"
-            image = test_images / "qemu/streamline-full.bin"
-            shutil.copyfile(image, flash)
+            flash = boot_directory / "flash.bin"
+            shutil.copyfile(images / "qemu/streamline-full.bin", flash)
             with flash.open("ab") as rest:
                 rest.write(b"\xff" * (_FLASH_SIZE - rest.tell()))
-        device = boot(flash, directory, ADMIN_KEY)
+        device = boot(flash, boot_directory, ADMIN_KEY)
         devices.append(device)
+        config.stash[_LAST_USED] = device
         if until:
             for text in (*until, CONSOLE_READY):
                 device.expect(text)
             device.wait_until_ready()
         return device
 
-    yield start
-    for device in devices:
-        device.stop()
+    try:
+        yield start
+    finally:
+        for device in devices:
+            device.stop()
 
 
 @pytest.fixture
-def provisioned_device(boot_device: BootDevice) -> Emulator:
-    """An emulated device that was set up with `ADMIN_KEY` and restarted."""
-    device = boot_device(SETUP)
+def boot_device(pytestconfig: pytest.Config, test_images: Path, tmp_path: Path) -> Iterator[BootDevice]:
+    """Boots a device on new flash, or on the `flash` of an earlier boot.
+
+    With texts to wait for, it returns once the device has printed them and its API answers.
+    """
+    with _emulators(pytestconfig, test_images, tmp_path) as start:
+        yield start
+
+
+@pytest.fixture(scope="session")
+def boot_shared_device(
+    pytestconfig: pytest.Config, test_images: Path, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[BootDevice]:
+    """`boot_device` for devices that every test of a worker uses."""
+    with _emulators(pytestconfig, test_images, tmp_path_factory.mktemp("shared")) as start:
+        yield start
+
+
+@pytest.fixture(scope="session")
+def shared_new_device(boot_shared_device: BootDevice) -> Emulator:
+    """A shared device that waits for its setup."""
+    return boot_shared_device(SETUP)
+
+
+@pytest.fixture(scope="session")
+def provisioned_flash(boot_shared_device: BootDevice) -> Path:
+    """The flash of a device that was set up with `ADMIN_KEY`, to copy."""
+    device = boot_shared_device(SETUP)
     commission(device)
-    return boot_device(PROVISIONED, flash=device.flash)
+    return device.flash
+
+
+@pytest.fixture(scope="session")
+def shared_provisioned_device(
+    boot_shared_device: BootDevice, provisioned_flash: Path, tmp_path_factory: pytest.TempPathFactory
+) -> Emulator:
+    """A shared device that is set up."""
+    flash = shutil.copy(provisioned_flash, tmp_path_factory.mktemp("provisioned"))
+    return boot_shared_device(PROVISIONED, flash=Path(flash))
+
+
+@pytest.fixture
+def provisioned_device(boot_device: BootDevice, provisioned_flash: Path, tmp_path: Path) -> Emulator:
+    """A device of the test's own that is set up."""
+    return boot_device(PROVISIONED, flash=Path(shutil.copy(provisioned_flash, tmp_path)))
 
 
 def commission(device: Emulator) -> None:
@@ -147,12 +189,17 @@ def commission(device: Emulator) -> None:
 @pytest.fixture
 def device_api(request: pytest.FixtureRequest, real_device: DeviceApi | None) -> DeviceApi:
     """The device under test, without its admin key."""
-    api: DeviceApi = real_device or request.getfixturevalue("boot_device")(SETUP).api
-    return dataclasses.replace(api, admin_key=None)
+    return dataclasses.replace(real_device or _shared(request, "shared_new_device"), admin_key=None)
 
 
 @pytest.fixture
 def authed_device_api(request: pytest.FixtureRequest, real_device: DeviceApi | None) -> DeviceApi:
     """The device under test, set up, with its admin key."""
-    api: DeviceApi = real_device or request.getfixturevalue("provisioned_device").api
-    return api
+    return real_device or _shared(request, "shared_provisioned_device")
+
+
+def _shared(request: pytest.FixtureRequest, fixture: str) -> DeviceApi:
+    device: Emulator = request.getfixturevalue(fixture)
+    request.config.stash[_LAST_USED] = device
+    device.check_running()
+    return device.api

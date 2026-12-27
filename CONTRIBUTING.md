@@ -49,7 +49,8 @@ target/xtensa-esp32-espidf/release/streamline-firmware` lists the largest symbol
 ### Firmware tests
 
 `crates/streamline-firmware/tests` tests a whole device through its API. `nix flake check`
-runs the tests in Espressif's emulator, with a new device for each one. While you work on one:
+runs the tests in Espressif's emulator. The tests of the API share a new device and one that
+is set up, and every other test has its own. While you work on one:
 
 ```sh
 nix run .#test-firmware -- -k update   # the tests whose names have "update"
@@ -59,11 +60,10 @@ nix run .#test-firmware -- --device    # test the device that .env names
 With `--device`, only the tests of the API run. They change nothing that lasts, so the
 device can stay in use. Those that erase or restart a device skip.
 
-A failed test shows the last output of the serial port, and names the directory with the
-whole serial log. The flash of the device is in the directory of its first boot. After a
-crash, its `coredump` partition holds a dump that decodes as
-[one of a real device](docs/diagnostics.md#crash-dumps). `nix build .#test-images` has the
-ELF file of each image.
+A failed test shows the last output of the serial port, and names the files with the whole
+serial log and the flash of the device. After a crash, the `coredump` partition of that
+flash holds a dump that decodes as [one of a real device](docs/diagnostics.md#crash-dumps).
+`nix build .#test-images` has the ELF file of each image.
 
 ### Serial port
 

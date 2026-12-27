@@ -71,6 +71,8 @@ const page = (name: string, input: string, copyPublicDir = false): EnvironmentOp
 });
 
 export default defineConfig(({ mode }) => ({
+  // Outside node_modules, which a Nix build cannot write to.
+  cacheDir: '.vite',
   plugins: [tailwindcss(), viteSingleFile(), msw(), inlineIcon],
   // React is Preact, which linen runs on through preact/compat. linen's Motion resolves
   // to its stand-in, so only the animations its stylesheet runs remain.

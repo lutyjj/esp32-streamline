@@ -10,6 +10,8 @@
 let
   load =
     callPackage: directory: lib.packagesFromDirectoryRecursive { inherit callPackage directory; };
+  # The container images and the test that runs them exist for Linux only.
+  available = lib.filterAttrs (_: lib.meta.availableOn pkgs.stdenv.hostPlatform);
 
   scope = lib.makeScope pkgs.newScope (
     self:
@@ -42,7 +44,7 @@ let
     }
   );
 
-  packages = load scope.callPackage ./packages;
+  packages = available (load scope.callPackage ./packages);
 in
 {
   inherit (scope) formatter;
@@ -50,7 +52,7 @@ in
   # Every package builds.
   checks =
     packages
-    // load scope.callPackage ./checks
+    // available (load scope.callPackage ./checks)
     // {
       formatting = scope.formatter.check ../.;
     };

@@ -1,8 +1,8 @@
 name: Check
 
-# Every push to mainline and every pull request runs the flake's checks: the
-# Rust core's build, clippy and tests, the contract it generates into docs/, the
-# web pages' build, types and tests, and the formatters.
+# Every push to mainline and every pull request runs the flake's checks: the build,
+# types and tests of the Rust core, the bridge with its images, and the web pages, the
+# contracts they generate into docs/, and the formatters.
 on:
   push:
     branches: [mainline]
@@ -32,3 +32,22 @@ jobs:
       - run: nix flake check
       # The development shell and formatter of the systems no runner here has.
       - run: nix flake check --all-systems --no-build
+
+  # The images are published for this architecture too. Its runners have no KVM for the
+  # test above, so this starts the bridge and waits until it is healthy.
+  aarch64:
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read # checks out the repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - run: nix build .#ha-addon-container .#checks.aarch64-linux.bridge-tests
+      - run: |
+          nix build .#bridge-container
+          ./result | docker load
+          STREAMLINE_VERSION=$(nix eval --raw .#bridge-container.imageTag)
+          export STREAMLINE_VERSION
+          docker compose --file bridge/compose.yaml up --detach --wait

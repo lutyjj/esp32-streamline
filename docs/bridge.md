@@ -160,7 +160,7 @@ them and closes PCM and recording workers.
 Encryption is switched from the bridge console (or `PUT /api/transport/mode`),
 not by a deployment option, so the coordinated cutover with the device happens
 in one place. The mode and the enrolled device keys persist together in the
-transport state file: Compose uses the private `transport-data` volume at
+transport state file: Compose uses the private `data` volume at
 `/data/transport.json`; the Home Assistant app uses its
 Supervisor-owned `/data` directory. The file is mode `0600`, bounded,
 owned by the bridge process user, validated before its contents are parsed, and

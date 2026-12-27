@@ -133,8 +133,8 @@ Neither side logs or reads back PSKs.
 Every published release asset and container image carries signed provenance
 recorded by GitHub attestations, and each release ships an SPDX SBOM
 (`streamline-<version>.spdx.json` beside the firmware binaries; image SBOMs
-are attached as attestations on the image digest, and the Home Assistant app's multi-arch
-image leaves its SBOMs to each architecture's image). Verify any artifact with
+are attached as attestations on the digest of each architecture's image, which the
+multi-architecture image refers to). Verify any artifact with
 one command:
 
 ```sh
@@ -209,8 +209,8 @@ check: it validates the image against the `sha256` the caller supplies from
 
 - The standalone container runs as an unprivileged fixed user. Its supported
   Compose configuration makes the image filesystem read-only, drops every
-  Linux capability, sets `no-new-privileges`, and mounts only `/tmp` and the
-  recording volume writable. It shares the host's network so its mDNS
+  Linux capability, sets `no-new-privileges`, and mounts only `/tmp`, the
+  bridge's data and the recording volume writable. It shares the host's network so its mDNS
   advertisement reaches the LAN. Sharing the network namespace also lets the
   bridge reach services bound to the host's loopback; `--tcp-bind` and
   `--http-bind` narrow its own listeners.
@@ -223,10 +223,11 @@ check: it validates the image against the `sha256` the caller supplies from
   additional writable host folder and does not request devices, privileged
   mode, the Docker socket, Home Assistant configuration, or the host-wide
   shared and media folders.
-- Runtime images pin their Python base image by digest. Dependabot owns digest
-  updates so reviewed dependency changes remain mechanical.
+- The images hold the bridge, Python and the libraries they need, all pinned by
+  `flake.lock`, and no other system. `nix run .#bridge-audit` reports the known
+  vulnerabilities of their Python packages, and runs weekly.
 - On AppArmor-enabled hosts, Supervisor applies the app's `apparmor.txt`.
-  It permits the bundled Python entrypoints, runtime libraries, TCP networking,
+  It permits the bundled Python interpreter, runtime libraries, TCP networking,
   UDP for mDNS, name resolution, and writes to application state and scratch storage. It does
   not grant shell execution or Linux capabilities. Shared runtime abstractions
   also permit access to devices such as `/dev/null` and `/dev/urandom`.

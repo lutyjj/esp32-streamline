@@ -4,14 +4,16 @@
   toolchain,
   nixfmt,
   biome,
+  ruff,
 }:
 
-# `nix fmt`, and the check that it ran. Biome also lints.
+# `nix fmt`, and the check that it ran. Biome and Ruff also lint.
 treefmt.withConfig {
   runtimeInputs = [
     toolchain
     nixfmt
     biome
+    ruff
   ];
   settings = {
     on-unmatched = "info";
@@ -42,6 +44,25 @@ treefmt.withConfig {
           "web/*.ts"
           "web/*.tsx"
         ];
+      };
+      ruff-lint = {
+        command = "ruff";
+        options = [
+          "check"
+          "--fix"
+          "--no-cache"
+        ];
+        includes = [ "*.py" ];
+      };
+      ruff-format = {
+        command = "ruff";
+        options = [
+          "format"
+          "--no-cache"
+        ];
+        includes = [ "*.py" ];
+        # After the fixes.
+        priority = 1;
       };
     };
   };

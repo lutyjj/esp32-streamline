@@ -32,7 +32,7 @@ from streamline_bridge.api_models import (
     TransportSnapshot,
     UnlockResult,
 )
-from streamline_bridge.fanout import ClientStream  # noqa: TC001 - FastAPI resolves it when it reads the route.
+from streamline_bridge.fanout import ClientStream
 from streamline_bridge.http_ingress import HttpIngressGuard
 from streamline_bridge.protocol import DEFAULT_FORMAT, PcmFormat
 from streamline_bridge.recording import RecordingError, recording_capabilities
@@ -50,7 +50,7 @@ if TYPE_CHECKING:
 HTTP_MAX_JSON_BODY_BYTES = 4096
 DEFAULT_MAX_HTTP_CONNECTIONS = 32
 DEFAULT_HTTP_REQUEST_TIMEOUT_SECONDS = 10.0
-CONSOLE_PAGE = files("streamline_bridge").joinpath("console.html").read_bytes()
+CONSOLE_PAGE = files("streamline_bridge").joinpath("console.html")
 RECORDING_ID_PATTERN = r"^[a-zA-Z0-9-]+$"
 TRANSPORT_KEY_ID_PATTERN = TRANSPORT_KEY_ID_PATTERN_TEXT
 RecordingId = Annotated[str, Path(pattern=RECORDING_ID_PATTERN)]
@@ -528,7 +528,7 @@ def make_app(
     def console() -> HTMLResponse:
         # The console requests everything relative to itself, so a path prefix in front works.
         nonce = secrets.token_urlsafe(18)
-        body = CONSOLE_PAGE.replace(b"<script", f'<script nonce="{nonce}"'.encode())
+        body = CONSOLE_PAGE.read_bytes().replace(b"<script", f'<script nonce="{nonce}"'.encode())
         body = body.replace(b"<style", f'<style nonce="{nonce}"'.encode())
         return HTMLResponse(
             body,

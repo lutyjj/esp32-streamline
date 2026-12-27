@@ -1,18 +1,18 @@
 [build-system]
-requires = ["hatchling==1.33.0"]
+requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
 name = "streamline-bridge"
 version = "0.22.0" # x-release-please-version
 description = "ESP32 StreamLine TCP PCM to HTTP WAV bridge"
-requires-python = ">=3.15"
+requires-python = ">=3.14"
 license = { text = "GPL-3.0-or-later" }
 dependencies = [
   # Sendspin majors break the client API; each one needs a code review.
   "aiosendspin>=14.0.0,<15",
   "fastapi>=0.141.1,<1",
-  "tenacity>=9.2.1,<10",
+  "tenacity>=9.2,<10",
   # The ingress guard drives h11 connection state directly; uvicorn already
   # resolves it, so this pin only names the contract we depend on.
   "h11>=0.16,<1",
@@ -22,28 +22,18 @@ dependencies = [
 
 [project.scripts]
 streamline-bridge = "streamline_bridge.server:main"
-streamline-ha-addon = "streamline_bridge.ha_addon:main"
-
-[dependency-groups]
-dev = [
-  "httpx2>=2.12.0,<3",
-  "mypy",
-  # aiosendspin's in-process server, which the Sendspin publisher tests run
-  # against, imports these through its artwork and visualizer roles.
-  "numpy",
-  "pillow",
-  "ruff",
-]
 
 [tool.ruff]
 line-length = 120
-target-version = "py315"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "T20", "T10", "G", "LOG", "RUF", "C4", "PIE", "RET", "ISC", "TC"]
 
+# FastAPI reads the annotations of a route when it registers it.
+[tool.ruff.lint.flake8-type-checking]
+runtime-evaluated-decorators = ["streamline_bridge.http.BridgeApi.get"]
+
 [tool.mypy]
-python_version = "3.15"
 strict = true
 warn_unreachable = true
 files = ["src/streamline_bridge", "tests"]

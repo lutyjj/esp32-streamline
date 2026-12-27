@@ -46,39 +46,11 @@ Adjust `-p` to your port: `/dev/cu.usbserial-0001` on macOS, `COM3` on Windows.
 
 **Home Assistant:** go to **Settings → Apps → Install app**, open the three-dot menu, choose **Repositories**, and add `https://github.com/lutyjj/esp32-streamline`. Then install **ESP32 StreamLine Bridge** and start it.
 
-**Docker:** save this as `docker-compose.yml` and run `docker compose up -d`:
+**Docker:** download the [Compose file](bridge/compose.yaml) and start it:
 
-```yaml
-services:
-  streamline-http:
-    image: ghcr.io/lutyjj/esp32-streamline-bridge:latest
-    restart: unless-stopped
-    network_mode: host
-    environment:
-      STREAMLINE_SOURCE_ALLOW: ${STREAMLINE_SOURCE_ALLOW:-}
-      STREAMLINE_RECORDINGS_DIR: ${STREAMLINE_RECORDINGS_DIR:-}
-      STREAMLINE_API_TOKEN: ${STREAMLINE_API_TOKEN:-}
-    command:
-      - --transport-state-file
-      - /data/transport.json
-      - --sendspin-state-dir
-      - /data/sendspin
-      - --sendspin-server-url
-      - ${STREAMLINE_SENDSPIN_SERVER_URL:-}
-    read_only: true
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    tmpfs:
-      - /tmp
-    volumes:
-      - streamline-recordings:/recordings
-      - streamline-transport:/data
-
-volumes:
-  streamline-recordings:
-  streamline-transport:
+```sh
+curl -O https://raw.githubusercontent.com/lutyjj/esp32-streamline/mainline/bridge/compose.yaml
+docker compose up -d
 ```
 
 Host networking lets devices [discover the bridge](docs/bridge.md#discovery) during setup, and it needs Docker Engine on Linux. On Docker Desktop, publish `39000:39000/tcp` and `8088:8088/tcp` instead and type the bridge's address on the device.
@@ -104,6 +76,7 @@ Compose reads these from your shell or a `.env` file beside it. The Home Assista
 | `STREAMLINE_API_TOKEN` | Bridge API token, at least 16 characters; Music Assistant and recordings need it |
 | `STREAMLINE_RECORDINGS_DIR` | `/recordings` turns on [lossless recordings](docs/recordings.md) |
 | `STREAMLINE_SOURCE_ALLOW` | Device IPv4 addresses allowed to stream, comma-separated |
+| `STREAMLINE_VERSION` | The release to run instead of the latest one |
 
 Every other bridge option is in the [bridge reference](docs/bridge.md#tuning-options).
 

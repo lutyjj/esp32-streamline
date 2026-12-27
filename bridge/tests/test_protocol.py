@@ -85,7 +85,7 @@ class ConformanceVectorTests(unittest.TestCase):
     ``nix run .#generate``; this test keeps the parser byte-exact with it.
     """
 
-    vectors = json.loads(Path("/repo/docs/pcm-frame-vectors.json").read_text(encoding="utf-8"))
+    vectors = json.loads((Path(__file__).parents[2] / "docs/pcm-frame-vectors.json").read_text(encoding="utf-8"))
 
     def test_constants_match_the_parser(self) -> None:
         constants = self.vectors["constants"]

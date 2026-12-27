@@ -1,9 +1,9 @@
 # Tools
 
 Host-side developer utilities, packaged as one project (`streamline-tools`).
-Nothing here ships to users or runs on the device. The layout mirrors
-`bridge/`: one `pyproject.toml`, one `Dockerfile`, one `Makefile` with the
-standard verbs (`format`, `lint`, `image`) plus run targets.
+Nothing here ships to users or runs on the device. One `pyproject.toml`, one
+`Dockerfile`, and one `Makefile` with the standard verbs (`lint`, `test`, `image`)
+plus run targets. `nix fmt` formats it.
 
 ## Layout
 
@@ -41,8 +41,8 @@ standard verbs (`format`, `lint`, `image`) plus run targets.
   port is a host resource containers cannot reach.
 - `streamline-pcm-source`: streams the firmware's conformance frames
   (`docs/pcm-frame-vectors.json`) to a bridge in real time and reconnects
-  when the bridge drops it. Stdlib-only, so the console journeys run it in
-  the bridge image as the source their bridge receives.
+  when the bridge drops it. Stdlib-only, so the flake's demo bridge and image
+  tests run it with the system `python3` as their source.
 - `streamline-smoke`: serial boot sanity for the USB-connected board:
   `make tools-smoke-device` resets it and verifies the boot transcript
   through Wi-Fi mode resolution on the host `python3`, then runs the device

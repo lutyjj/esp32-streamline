@@ -9,25 +9,29 @@ and [architecture](docs/architecture.md#document-ownership) maps the docs.
 You need [Nix](https://nixos.org/download/) with flakes, and Docker or Podman.
 `nix develop` opens a shell with every other tool.
 
-The flake builds the Rust core, which holds the device's logic and runs on any
-computer, and the web pages:
+The flake builds everything but the firmware: the Rust core, which holds the device's
+logic and runs on any computer, the bridge with its container images, and the web pages:
 
 ```sh
-cargo nextest run                      # the core's tests
-pnpm --dir web test                    # the pages' tests
-nix fmt                                # format Rust, Nix and the pages, and lint the pages
-nix flake check                        # tests, types, clippy, formatting, the generated contract
-nix run .#generate                     # rewrite the contract in docs/ and the pages' API clients
+nix flake check                        # every test, types, clippy, formatting, the contracts
+nix fmt                                # format, and lint Python and the pages
+nix run .#generate                     # rewrite the contracts in docs/ and the pages' API clients
+nix run .#bridge                       # run the bridge from source
+cargo nextest run                      # only the core's tests
+pnpm --dir web test                    # only the pages' unit tests
 ```
 
-The other components build in containers, through `make`:
+A check also runs alone, such as `nix build .#checks.x86_64-linux.bridge-tests`. The one
+that runs the container images, `containers`, starts virtual machines and needs KVM.
+
+The firmware, the developer tools and the repository checks run in containers,
+through `make`:
 
 ```sh
 make help                              # every target
-make lint && make test                 # device clippy, ruff, mypy --strict; tests
+make lint && make test                 # device clippy, mypy --strict; tests
 make repository-check                  # docs, metadata, versions, advisories
 make firmware-build                    # cross-compile the firmware
-make bridge-up                         # run the bridge from source
 ```
 
 ### Flashing and serial
@@ -75,36 +79,27 @@ Working against a real device? Copy [.env.example](.env.example) to `.env`
 (gitignored) and set your device's address there. `pnpm dev` in `web/` then
 serves the consoles and proxies the API to it.
 
-No device? `make web-dev-mock` serves the device console against an
-in-memory fake and the bridge console against a real bridge container, which
-`streamline-pcm-source` feeds with the firmware's conformance frames:
-<http://localhost:5173/> is the device console (`?scenario=first-boot`
-starts at onboarding), `/bridge.html` the bridge console, and `/flasher.html`
-the WebFlasher beside the site's manifest. The fake device
-unlocks with 48 `a`s as the admin key; the bridge with the token
-`streamline-dev-bridge-token` (override with `BRIDGE_TOKEN=…`).
-`make web-e2e` runs the Playwright journey specs against the same backends.
-Both publish the bridge on port 8088 of this computer; `BRIDGE_PORT` takes
-another.
+No device? `pnpm mock` serves the device console against an in-memory fake, and the
+bridge console against a real bridge on port 8088, to which a source streams the
+firmware's conformance frames: <http://localhost:5173/> is the device console
+(`?scenario=first-boot` starts at onboarding), `/bridge.html` the bridge console, and
+`/flasher.html` the WebFlasher beside the site's manifest. The fake device unlocks
+with 48 `a`s as the admin key, and the bridge with the token
+`streamline-demo-bridge-token`.
+
+The journeys in `tests/e2e` run in a browser beside the same backends.
+`nix build .#checks.x86_64-linux.web-e2e` runs them all and leaves a screenshot of every
+screen in `result`. To run one while you work on it, start Playwright from the
+development shell: `nix shell .#demo-bridge --command pnpm --dir web e2e bridge.spec.ts`.
 
 After changing `pnpm-lock.yaml`, for example with `pnpm update`, set the hash in
 `nix/pnpm-workspace.nix` as the comment there says. `@playwright/test` stays at the
 version of the flake's `playwright-driver`, whose browser it drives.
 
-### Home Assistant app
-
-The Home Assistant app's AppArmor profile has two gates.
-`make ha-addon-lint` compiles the profile, which cannot show that a kernel
-enforces it. `make ha-addon-apparmor-test` runs the Home Assistant app's
-container image under a disposable enforcing copy of the profile, so it needs
-a Docker host with AppArmor enabled. `make test` leaves it out; `make ha-addon-check` runs it.
-
 ### CI image cache
 
 GitHub-hosted build jobs use Google's `mirror.gcr.io` cache for Docker Hub
-images through the [runner setup action](.github/actions/docker-mirror/action.yml),
-except the release's Home Assistant app build, whose BuildKit builder cannot use a Docker
-daemon mirror.
+images through the [runner setup action](.github/actions/docker-mirror/action.yml).
 The action clears the runner's default Docker Hub login so the public cache
 accepts anonymous pulls. Other registry credentials are unaffected.
 Docker keeps the image references and digest checks and falls back to Docker Hub

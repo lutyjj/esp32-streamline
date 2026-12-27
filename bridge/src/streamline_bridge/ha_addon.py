@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 from typing import NoReturn
 
 from streamline_bridge.options import ADDON_CONTROL_OPTIONS, addon_options, option_value
 
-BRIDGE_EXECUTABLE = "streamline-bridge"
+BRIDGE_COMMAND = (sys.executable, "-Im", "streamline_bridge.server")
 OPTIONS_PATH = Path("/data/options.json")
 RECORDINGS_DIR = "/data/recordings"
 API_TOKEN_ENV = "STREAMLINE_API_TOKEN"
@@ -36,7 +37,6 @@ def bridge_argv(options: dict[str, object]) -> list[str]:
     if unknown_options:
         raise SystemExit(f"unknown Home Assistant option(s): {', '.join(unknown_options)}")
     argv = [
-        BRIDGE_EXECUTABLE,
         "--transport-state-file",
         TRANSPORT_STATE_FILE,
         "--sendspin-state-dir",
@@ -104,7 +104,8 @@ def normalize_source_allow(value: object) -> str:
 
 def main() -> NoReturn:
     options = load_options()
-    argv = bridge_argv(options)
-    environment = os.environ | bridge_environment(options)
-    os.execvpe(argv[0], argv, environment)
-    raise SystemExit(127)
+    os.execve(BRIDGE_COMMAND[0], [*BRIDGE_COMMAND, *bridge_argv(options)], os.environ | bridge_environment(options))
+
+
+if __name__ == "__main__":
+    main()

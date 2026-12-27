@@ -16,7 +16,7 @@ SMOKE_BRIDGE ?= $(call dotenv,STREAMLINE_SMOKE_BRIDGE)
 
 CONTAINER_RUN := $(CONTAINER) run --rm \
 	-v "$(CURDIR):/workspace" -v "$(REPO_ROOT):/repo:ro" -v "$(PYTHON_CACHE_VOLUME):/cache" \
-	-e RUFF_CACHE_DIR=/cache/ruff-tools -e MYPY_CACHE_DIR=/cache/mypy-tools \
+	-e MYPY_CACHE_DIR=/cache/mypy-tools \
 	-w /workspace $(DEV_IMAGE)
 LOCK_RUN := $(CONTAINER) run --rm --user "$(shell id -u):$(shell id -g)" \
 	-v "$(CURDIR):/workspace" -e UV_CACHE_DIR=/tmp/uv-cache \
@@ -26,7 +26,7 @@ LOCK_RUN := $(CONTAINER) run --rm --user "$(shell id -u):$(shell id -g)" \
 INPUT_DIRS = $(sort $(dir $(abspath $(REF))) $(dir $(abspath $(CAP))))
 INPUT_MOUNTS = $(foreach d,$(INPUT_DIRS),-v "$(d):$(d):ro")
 
-.PHONY: lock-image dev-image image qemu-image format lint lock lock-upgrade lock-check test analyze pcap icons smoke-qemu smoke-device
+.PHONY: lock-image dev-image image qemu-image lint lock lock-upgrade lock-check test analyze pcap icons smoke-qemu smoke-device
 
 lock-image:
 	$(CONTAINER) build -f Dockerfile --target lock-tool -t $(LOCK_IMAGE) .
@@ -46,11 +46,8 @@ dev-image:
 image:
 	$(CONTAINER) build -f Dockerfile --target runtime -t $(IMAGE) .
 
-format: dev-image
-	$(CONTAINER_RUN) sh -c 'ruff check --select I --fix src tests smoke && ruff format src tests smoke'
-
 lint: dev-image
-	$(CONTAINER_RUN) sh -c 'ruff format --check src tests smoke && ruff check src tests smoke && mypy'
+	$(CONTAINER_RUN) mypy
 
 test: dev-image
 	$(CONTAINER_RUN) sh -c 'PYTHONPATH=/workspace/src python3 -m unittest discover -s tests -v'

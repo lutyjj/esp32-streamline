@@ -7,7 +7,7 @@ shared: &shared
   - 'Makefile'
   - 'mk/**'
 
-# What the web pages are built from. The images embed them.
+# What the web pages are built from. The firmware embeds one.
 web: &web
   - 'web/**'
   - 'package.json'
@@ -35,7 +35,6 @@ repository:
   - 'docs/**'
   # The dependency audit owns every committed lockfile and its allowlist.
   - 'osv-scanner.toml'
-  - 'bridge/uv.lock'
   - 'pnpm-lock.yaml'
   - 'Cargo.lock'
   - 'tools/uv.lock'
@@ -45,47 +44,11 @@ repository:
   - 'crates/streamline-firmware/sdkconfig.defaults'
   - 'ha-addon/config.yaml'
 
-bridge:
-  - *shared
-  - *web
-  - 'bridge/**'
-  - 'docs/bridge-discovery.json'
-  - 'docs/pcm-protocol.md'
-  - 'docs/pcm-transport.json'
-  - 'docs/pcm-frame-vectors.json'
-  # The bridge option-contract test pins the add-on's config.
-  - 'ha-addon/config.yaml'
-
-# The e2e journeys drive the device console against its contract-derived
-# mock and the bridge console against the real bridge fed by the PCM source,
-# so the pages, the device contract, the bridge and that source all
-# retrigger them.
-web_e2e:
-  - *shared
-  - *web
-  - 'nix/devshell.nix'
-  - 'nix/packages/generate.nix'
-  - 'bridge/**'
-  - 'docs/pcm-frame-vectors.json'
-  - 'tools/src/streamline_tools/pcm_source.py'
-
 tools:
   - *shared
   - 'tools/**'
   # streamline-pcm-source's tests read the firmware's conformance frames.
   - 'docs/pcm-frame-vectors.json'
-
-ha-addon:
-  - *shared
-  - *web
-  - 'ha-addon/**'
-  - 'tools/src/streamline_tools/addon_confinement.py'
-  - 'docs/pcm-frame-vectors.json'
-  - 'repository.yaml'
-  - 'bridge/pyproject.toml'
-  - 'bridge/uv.lock'
-  - 'bridge/src/**'
-  - 'bridge/tests/**'
 
 # The image embeds the device console and its contract, so either can outgrow the
 # OTA slot.

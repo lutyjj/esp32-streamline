@@ -57,9 +57,9 @@ and `state` modules (`web/src/device/` and `web/src/bridge/`, with
 what the consoles share in `web/src/shared/`) and is tested with vitest
 on the host; components
 stay thin renderers over that state. A console behavior change ships with
-its test. To exercise a console without hardware, use `make web-dev-mock`
-or `make web-e2e`, which run the fake device in `web/src/device/mocks`
-beside a real bridge container that `streamline-pcm-source` feeds, instead of
+its test. To exercise a console without hardware, use `pnpm mock` or the
+journeys in `web/tests/e2e`, which run the fake device in
+`web/src/device/mocks` beside a real bridge that a source streams to, instead of
 a throwaway harness. Handlers
 Orval generates from the contract answer every device operation the fake
 keeps no state for, so a new endpoint whose answer depends on state needs a
@@ -117,36 +117,24 @@ PCM frame that `streamline-core`'s `protocol.rs` and the bridge's `protocol.py`
 implement byte-exactly; its two implementations remain a deliberate exception
 until that protocol has generation tooling.
 
-## Components share one build contract
+## The flake builds and checks
 
-Each component (`bridge/`, `crates/streamline-firmware/`,
-`tools/`, `ha-addon/`) owns its Makefile, container image or build target,
-dependency pins, and tool config. The Rust pins are the workspace's, in the
-root `Cargo.toml` and `Cargo.lock`. Component Makefiles expose the same verbs
-where they apply — `format`, `lint`, `test`, `image` — and include
-`mk/common.mk` for cross-cutting values. The root `Makefile` is the public
-interface: `make <component>-<verb>` forwards to the component, and
-`make lint | test | check | format` fan out across all of them. Prefer these
-targets over ad-hoc docker invocations. To add a component: give it a
-Makefile with the standard verbs, a `<name>-check` aggregate in the root
-Makefile, and a filter entry in `.github/ci-paths.yml`.
+The flake builds, formats, lints and tests `crates/streamline-core`, `web/` and
+`bridge/`, builds the container images, and generates the contracts in `docs/`
+and the pages' API clients. Each package and check is one file in
+`nix/packages` or `nix/checks`, and a new component starts there.
 
-`crates/streamline-core` and `web/` have no image: the flake builds, formats, lints
-and tests them, and generates the contract in `docs/` and the pages' API clients.
-Each package and check of the flake is one file in `nix/packages` or `nix/checks`.
-`web/Makefile` holds only what runs beside a real bridge.
+The firmware (`crates/streamline-firmware/`) and `tools/` build in containers.
+Each owns its Makefile, Dockerfile, dependency pins and tool config, exposes the
+same verbs where they apply (`lint`, `test`, `image`), and includes
+`mk/common.mk` for cross-cutting values. The Rust pins are the workspace's, in the
+root `Cargo.toml` and `Cargo.lock`. `make <component>-<verb>` in the root forwards to
+the component. Prefer these targets over ad-hoc docker invocations.
 
-## Self-contained beats shared
-
-Every component builds standalone: its Dockerfile starts `FROM` a public
-image and its pins live in its own files. Accept small pin duplication —
-Dependabot refreshes it according to the dependency boundary in
-[`docs/architecture.md`](docs/architecture.md#components). Do not introduce
-local base images or hidden include chains; a contributor must understand any
-one component without tracing build plumbing. Deliberate exceptions own their
-wiring locally: the firmware embeds the `device.html` of `nix build .#web`; the
-bridge packages its `bridge.html`; and the Home Assistant app packages `bridge/`.
-Their owning Makefiles build these inputs before the consuming image or binary.
+A Dockerfile starts `FROM` a public image and its pins live in its own files.
+Dependabot refreshes them according to the dependency boundary in
+[`docs/architecture.md`](docs/architecture.md#components). The firmware embeds
+the `device.html` of `nix build .#web`, which its Makefile builds first.
 
 ## No unchecked code
 
@@ -154,14 +142,13 @@ Every language passes a strict, pinned check in `nix flake check` or `make lint`
 Rust through rustfmt and `clippy -D warnings`, Python through ruff and
 `mypy --strict` (tests included), the web pages through Biome and `tsc`. Host-side
 Python lives in `tools/`, never as loose scripts. If you add a file type,
-add its check to the owning component's lint target.
+add its check to the flake.
 
 ## A change is ready only when it is clean
 
 A change is ready to commit only when the changed components build, pass tests,
-and pass formatting and lint. Run `nix flake check` for Rust, Nix and the web
-pages, and the matching `make <component>-lint`, `make <component>-test`, and build target when
-one applies. Run `make lint && make test` only for cross-component, CI, release,
+and pass formatting and lint. Run `nix flake check`, and for the firmware and the
+tools the matching `make <component>-lint`, `make <component>-test`, and build target. Run `make lint && make test` only for cross-component, CI, release,
 or integration changes, or when explicitly requested. A console-only change needs no local firmware build
 or test: CI runs them, because the image embeds the console.
 

@@ -3,17 +3,18 @@
   gitMinimal,
   rsync,
   contract,
+  bridge-contract,
   client,
 }:
 
 let
-  # From the contract of this source, which docs/ may not hold yet.
+  # From the contracts of this source, which docs/ may not hold yet.
   currentClient = client.overrideAttrs {
-    postPatch = "cp ${contract}/openapi.json docs/";
+    postPatch = "cp ${contract}/openapi.json ${bridge-contract}/bridge-openapi.json docs/";
   };
 in
-# Writes what the build generates into a checkout: the contract to docs/, where the
-# bridge, the pages and the tools read it, and the pages' API clients, which stay out
+# Writes what the build generates into a checkout: the contracts to docs/, where the
+# bridge, the pages and the tools read them, and the pages' API clients, which stay out
 # of git. Files that did not change keep their timestamps.
 writeShellApplication {
   name = "generate";
@@ -23,8 +24,8 @@ writeShellApplication {
   ];
   text = ''
     cd "$(git rev-parse --show-toplevel)"
-    rsync --recursive --checksum --chmod=u+w ${contract}/ docs/
+    rsync --recursive --checksum --chmod=u+w ${contract}/ ${bridge-contract}/ docs/
     rsync --recursive --checksum --delete --chmod=u+w ${currentClient}/ web/src/generated/
   '';
-  meta.description = "Generate the contract and the API clients";
+  meta.description = "Generate the contracts and the API clients";
 }

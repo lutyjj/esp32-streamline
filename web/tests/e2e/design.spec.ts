@@ -1,4 +1,5 @@
 import { expect, type Page, type TestInfo, test } from '@playwright/test';
+import { demoBridge } from './demoBridge';
 import { liveSource } from './liveSource';
 
 /** A screenshot's name for `path`, with the source's own id left out. */
@@ -71,7 +72,7 @@ for (const width of [390, 800, 1280]) {
       // Unlocked first, so Recordings shows its sessions and files.
       await page.goto('/bridge.html#/recordings');
       await page.getByRole('button', { name: 'Unlock to see recordings' }).click();
-      await page.getByLabel('Bridge API token').fill(process.env.STREAMLINE_API_TOKEN ?? '');
+      await page.getByLabel('Bridge API token').fill(demoBridge.token);
       await page.getByRole('button', { name: 'Unlock', exact: true }).click();
       // Each screen with the content that marks it drawn, not only its title.
       const screens: [string, string][] = [

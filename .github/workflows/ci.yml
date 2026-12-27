@@ -43,7 +43,6 @@ jobs:
       components: ${{ steps.matrix.outputs.components }}
       firmware: ${{ steps.filter.outputs.firmware }}
       qemu_smoke: ${{ steps.filter.outputs.qemu_smoke }}
-      web_e2e: ${{ steps.filter.outputs.web_e2e }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -56,7 +55,7 @@ jobs:
         # Every matched component except firmware and the internal pseudo-filters.
         run: |
           components=$(echo '${{ steps.filter.outputs.changes }}' \
-            | jq -c '. - ["firmware", "shared", "web", "qemu_smoke", "web_e2e"]')
+            | jq -c '. - ["firmware", "shared", "web", "qemu_smoke"]')
           echo "components=$components" >> "$GITHUB_OUTPUT"
 
   checks:
@@ -71,23 +70,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/docker-mirror
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       - run: make ${{ matrix.component }}-check
-
-  # `checks` builds the add-on for amd64 only; this builds and tests it natively on
-  # aarch64, the other architecture config.yaml publishes.
-  ha-addon-aarch64:
-    name: ha-addon (aarch64)
-    needs: changes
-    if: ${{ contains(fromJSON(needs.changes.outputs.components), 'ha-addon') }}
-    runs-on: ubuntu-24.04-arm
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/docker-mirror
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      - run: make ha-addon-test
 
   firmware:
     name: Firmware (clippy · release build)
@@ -216,32 +199,21 @@ jobs:
           retention-days: 3
           if-no-files-found: warn
 
-  web-e2e:
-    name: Web e2e journeys
-    needs: changes
-    if: ${{ needs.changes.outputs.web_e2e == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: ./.github/actions/docker-mirror
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      - run: nix develop --command make web-e2e
-
   # One result for all of the above. Skipped components count as passed.
   ci-complete:
     name: CI complete
     if: ${{ always() }}
-    needs: [changes, checks, ha-addon-aarch64, firmware, web-e2e]
+    needs: [changes, checks, firmware]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
       - name: Verify no required job failed
         run: |
-          echo "changes=${{ needs.changes.result }} checks=${{ needs.checks.result }} ha_addon_aarch64=${{ needs.ha-addon-aarch64.result }} firmware=${{ needs.firmware.result }} web_e2e=${{ needs.web-e2e.result }}"
+          echo "changes=${{ needs.changes.result }} checks=${{ needs.checks.result }} firmware=${{ needs.firmware.result }}"
           if [ "${{ needs.changes.result }}" != "success" ]; then
             echo "::error::change detection failed"; exit 1
           fi
-          for r in "${{ needs.checks.result }}" "${{ needs.ha-addon-aarch64.result }}" "${{ needs.firmware.result }}" "${{ needs.web-e2e.result }}"; do
+          for r in "${{ needs.checks.result }}" "${{ needs.firmware.result }}"; do
             case "$r" in
               success|skipped) ;;
               *) echo "::error::a required job did not pass ($r)"; exit 1 ;;

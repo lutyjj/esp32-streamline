@@ -68,7 +68,7 @@ TLS 1.2 PSK, TLS 1.3 PSK, VPN encapsulation, DTLS, and QUIC.
 | DTLS or QUIC | Yes | Yes | Replaces the proven ordered stream without a product need |
 
 [ESP-TLS](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32/api-reference/protocols/esp_tls.html)
-and [Python/OpenSSL](https://docs.python.org/3.15/library/ssl.html#ssl.SSLContext.set_psk_server_callback)
+and [Python/OpenSSL](https://docs.python.org/3/library/ssl.html#ssl.SSLContext.set_psk_server_callback)
 provide the selected client and server boundaries. The firmware enables only
 TLS 1.3 PSK with ephemeral key exchange. The bridge requires the exact TLS
 version and cipher before it creates a source.
@@ -78,9 +78,7 @@ exact profile with a 736.8 ms device handshake. The session consumes 36,476
 bytes of device heap, keeps at least 75,300 bytes free, and streams more than
 140 MB of 48 kHz stereo PCM for over ten uninterrupted minutes with zero network
 errors.
-Wrong keys and unknown identities fail before source admission. The Python 3.15
-bridge admits the same device profile and rejects an unknown identity; its
-handshake and streaming figures have not been measured.
+Wrong keys and unknown identities fail before source admission.
 
 ## Server Integration Options
 
@@ -158,7 +156,7 @@ It exposes:
 Run it:
 
 ```sh
-make bridge-up
+nix run .#bridge
 ```
 
 Home Assistant OS can run the same bridge as the Home Assistant app in

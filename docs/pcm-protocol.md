@@ -63,8 +63,8 @@ This framing remains specific to StreamLine and is not RTP.
 full 256-frame packets across the sequence range, and malformed frames the
 parser must reject, one per failure category, including short packets, which
 the encoder cannot represent. Regenerate it with `nix run .#generate` after a
-protocol change: `nix flake check` fails until the file matches the encoder, and
-`make bridge-test` fails until the parser matches the file.
+protocol change: `nix flake check` fails until the file matches the encoder and the
+parser matches the file.
 
 ## Receiver Playout
 

@@ -1,7 +1,7 @@
 name: audit
 
-# Weekly, so new advisories surface without a change. Pull requests run the same
-# target through the repository check.
+# Weekly, so new advisories surface without a change. Pull requests audit the lockfiles
+# through the repository check.
 on:
   schedule:
     - cron: "17 6 * * 1"
@@ -16,3 +16,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: make repository-dependency-audit
+
+  bridge-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - run: nix run .#bridge-audit

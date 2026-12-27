@@ -42,7 +42,7 @@ def registered(name: str = NAME) -> BridgeAdvertisement:
 
 class DiscoveryContractTests(unittest.TestCase):
     def test_advertisement_matches_the_machine_readable_discovery_contract(self) -> None:
-        contract = json.loads(Path("/repo/docs/bridge-discovery.json").read_text(encoding="utf-8"))
+        contract = json.loads((Path(__file__).parents[2] / "docs/bridge-discovery.json").read_text(encoding="utf-8"))
         info = service_info(NAME, "192.0.2.20", 39000, 8088)
 
         self.assertEqual(SERVICE_TYPE, f"{contract['service_type']}.local.")

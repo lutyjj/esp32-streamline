@@ -30,7 +30,6 @@ streamline-smoke = "streamline_tools.smoke:main"
 dev = [
   "mypy",
   "ruamel.yaml>=0.19.1,<0.20",
-  "ruff",
   "types-pexpect",
   "types-requests",
   "wcmatch>=13.0,<14",

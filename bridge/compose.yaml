@@ -1,12 +1,9 @@
 services:
-  streamline-http:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        VERSION: ${STREAMLINE_VERSION:-dev}
-    image: ${STREAMLINE_IMAGE:-esp32-streamline-bridge}:${STREAMLINE_IMAGE_TAG:-local}
+  bridge:
+    image: ghcr.io/lutyjj/esp32-streamline-bridge:${STREAMLINE_VERSION:-latest}
     restart: unless-stopped
+    # Devices discover the bridge over multicast DNS, which needs the host's network.
+    network_mode: host
     environment:
       STREAMLINE_SOURCE_ALLOW: ${STREAMLINE_SOURCE_ALLOW:-}
       STREAMLINE_RECORDINGS_DIR: ${STREAMLINE_RECORDINGS_DIR:-}
@@ -14,6 +11,10 @@ services:
     command:
       - --transport-state-file
       - /data/transport.json
+      - --sendspin-state-dir
+      - /data/sendspin
+      - --sendspin-server-url
+      - ${STREAMLINE_SENDSPIN_SERVER_URL:-}
     read_only: true
     security_opt:
       - no-new-privileges:true
@@ -22,10 +23,9 @@ services:
     tmpfs:
       - /tmp
     volumes:
+      - data:/data
       - recordings:/recordings
-      - transport-data:/data
-    network_mode: host
 
 volumes:
+  data:
   recordings:
-  transport-data:

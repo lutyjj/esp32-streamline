@@ -23,27 +23,25 @@ OSV_SCANNER_IMAGE := $(call tool_image,osv-scanner)
 # Command-line variables such as FEATURES already reach sub-makes through MAKEFLAGS.
 export VERSION
 
-.PHONY: check help lint test format clean smoke-qemu \
-	bridge-check firmware-check tools-check ha-addon-check repository-check repository-secret-check repository-dependency-audit docs-check version-check
+.PHONY: check help lint test clean smoke-qemu \
+	firmware-check tools-check repository-check repository-secret-check repository-dependency-audit docs-check version-check
 
-check: bridge-check firmware-check tools-check ha-addon-check repository-check
+check: firmware-check tools-check repository-check
 
 help:
-	@echo "The flake formats, lints and tests the Rust core and the web pages: nix fmt, nix flake check"
+	@echo "The flake builds, formats, lints and tests the rest: nix fmt, nix flake check"
 	@echo "Cross-project targets:"
-	@echo "  make lint | test | check | format   run across every component"
+	@echo "  make lint | test | check            run across every component"
 	@echo "  make smoke-qemu                      build QEMU images and smoke the emulated device"
-	@echo "  make <c>-check                       c = bridge | firmware | tools | ha-addon"
+	@echo "  make <c>-check                       c = firmware | tools"
 	@echo "  make <c>-<verb>                       forward <verb> to that component's Makefile,"
-	@echo "                                        e.g. firmware-flash, bridge-run, bridge-up, web-e2e"
+	@echo "                                        e.g. firmware-flash, tools-smoke-device"
 	@echo "  make repository-check                  validate docs, metadata, release versions, and dependency advisories"
 	@echo "  make version-check VERSION=X.Y.Z     require one version across the release-owned files"
 
-format: bridge-format tools-format ha-addon-format
+lint: firmware-lint tools-lint
 
-lint: bridge-lint firmware-lint tools-lint ha-addon-lint
-
-test: bridge-test firmware-build tools-test ha-addon-test
+test: firmware-build tools-test
 
 # Kept out of `make test`: it builds firmware images and boots an emulator.
 smoke-qemu:
@@ -55,15 +53,14 @@ clean: firmware-clean
 
 # The trailing `;` gives each an empty recipe, so the `<component>-%` rules do not
 # also run a `check` sub-target.
-bridge-check: bridge-lock-check bridge-lint bridge-test bridge-openapi-check bridge-image ;
 firmware-check: firmware-lint firmware-ota-size-self-test firmware-artifacts ;
 tools-check: tools-lock-check tools-lint tools-test tools-image tools-qemu-image ;
-ha-addon-check: ha-addon-lint ha-addon-test ha-addon-apparmor-test ;
 repository-check: version-check repository-secret-check repository-dependency-audit
 	$(READONLY_REPO_RUN) $(ACTIONLINT_IMAGE) -color
 	$(READONLY_REPO_RUN) $(MARKDOWNLINT_IMAGE) --config /repo/.markdownlint.json README.md CONTRIBUTING.md AGENTS.md SECURITY.md docs crates/streamline-firmware/README.md ha-addon/DOCS.md ha-addon/README.md tools/README.md
 	$(READONLY_REPO_RUN) $(LYCHEE_IMAGE) --config /repo/lychee.toml /repo
 	$(READONLY_REPO_RUN) --entrypoint sh $(YQ_IMAGE) -ec 'find .github -type f \( -name "*.yml" -o -name "*.yaml" \) -exec yq eval "." {} + >/dev/null; yq eval --exit-status "." repository.yaml >/dev/null; find docs -type f -name "*.json" -exec yq eval "." {} + >/dev/null'
+	@! grep -HnoE '\]\([^)]*\)' ha-addon/DOCS.md ha-addon/README.md | grep -v ':](https://' || (echo "Home Assistant renders its app's Markdown outside the repository; link with absolute https:// URLs" >&2; exit 1)
 	@test -z "$$(git grep -n 'actions/cache' -- .github/workflows)" || (echo "firmware cache actions belong in .github/actions/firmware-cache" >&2; exit 1)
 
 # New lockfiles join the scan unregistered; osv-scanner.toml holds accepted
@@ -81,20 +78,11 @@ repository-secret-check:
 docs-check: repository-check ;
 
 # Forward any `<component>-<verb>` to that component's Makefile.
-bridge-%:
-	$(MAKE) -C bridge $*
-
-web-%:
-	$(MAKE) -C web $*
-
 firmware-%:
 	$(MAKE) -C crates/streamline-firmware $*
 
 tools-%:
 	$(MAKE) -C tools $*
-
-ha-addon-%:
-	$(MAKE) -C ha-addon $*
 
 version-check:
 	@test -n "$(VERSION)" || (echo "VERSION is required" >&2; exit 2)

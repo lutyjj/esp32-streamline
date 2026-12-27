@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +13,8 @@ from streamline_bridge.options import (
     parse_args,
     validate_args,
 )
+
+CONFIG = Path(__file__).parents[2] / "ha-addon/config.yaml"
 
 
 class HomeAssistantAddonOptionTests(unittest.TestCase):
@@ -35,7 +36,6 @@ class HomeAssistantAddonOptionTests(unittest.TestCase):
         self.assertEqual(
             argv,
             [
-                "streamline-bridge",
                 "--transport-state-file",
                 "/data/transport.json",
                 "--sendspin-state-dir",
@@ -65,7 +65,6 @@ class HomeAssistantAddonOptionTests(unittest.TestCase):
         self.assertEqual(
             bridge_argv({"source_allow": "", "max_sources": 8}),
             [
-                "streamline-bridge",
                 "--transport-state-file",
                 "/data/transport.json",
                 "--sendspin-state-dir",
@@ -78,7 +77,7 @@ class HomeAssistantAddonOptionTests(unittest.TestCase):
     def test_adaptive_buffer_bounds_are_validated_by_the_bridge_entry_point(self) -> None:
         for argv in (
             ["--playout-buffer-seconds", "4"],
-            bridge_argv({"playout_buffer_seconds": 2.0, "max_playout_buffer_seconds": 1.0})[1:],
+            bridge_argv({"playout_buffer_seconds": 2.0, "max_playout_buffer_seconds": 1.0}),
         ):
             with self.assertRaisesRegex(SystemExit, "must be at least --playout"):
                 validate_args(parse_args(argv))
@@ -91,7 +90,6 @@ class HomeAssistantAddonOptionTests(unittest.TestCase):
         self.assertEqual(
             bridge_argv(options),
             [
-                "streamline-bridge",
                 "--transport-state-file",
                 "/data/transport.json",
                 "--sendspin-state-dir",
@@ -185,10 +183,7 @@ class HomeAssistantAddonOptionTests(unittest.TestCase):
                 self.assertEqual(str(cli.exception), str(addon.exception))
 
     def test_supervisor_config_matches_the_bridge_owned_option_contract(self) -> None:
-        config_path = Path(
-            os.environ.get("STREAMLINE_ADDON_CONFIG", Path(__file__).parents[2] / "ha-addon" / "config.yaml")
-        )
-        config = config_path.read_text(encoding="utf-8")
+        config = CONFIG.read_text(encoding="utf-8")
         options = self._yaml_section(config, "options")
         schema = self._yaml_section(config, "schema")
         contract: dict[str, BridgeOption | AddonControlOption] = {option.name: option for option in addon_options()}
@@ -201,10 +196,7 @@ class HomeAssistantAddonOptionTests(unittest.TestCase):
             self.assertEqual(schema[name], option.supervisor_schema)
 
     def test_supervisor_config_keeps_recordings_private_and_out_of_backups(self) -> None:
-        config_path = Path(
-            os.environ.get("STREAMLINE_ADDON_CONFIG", Path(__file__).parents[2] / "ha-addon" / "config.yaml")
-        )
-        config = config_path.read_text(encoding="utf-8")
+        config = CONFIG.read_text(encoding="utf-8")
 
         self.assertNotIn("\nmap:\n", config)
         self.assertIn("\nbackup_exclude:\n  - recordings\n", config)

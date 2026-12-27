@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "mock": "pnpm run \"/^mock:/\"",
+    "mock:bridge": "nix run ..#demo-bridge",
+    "mock:pages": "VITE_MOCK=1 STREAMLINE_BRIDGE=127.0.0.1:8088 vite --host",
     "build": "vite build --app",
     "generate": "orval --fail-on-warnings && node scripts/contractFacts.ts",
     "typecheck": "tsc",

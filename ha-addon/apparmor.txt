@@ -21,16 +21,10 @@ profile streamline_bridge flags=(attach_disconnected,mediate_deleted) {
   # asyncio wakes its event loop through a local socket pair.
   unix type=stream,
 
-  # The interpreter, its standard library, and the add-on's virtual environment.
-  # `streamline-ha-addon` execs `streamline-bridge` in the same profile. `m`
-  # covers the native extension modules the interpreter maps executable.
-  /usr/local/bin/python3{,.[0-9]*} rix,
-  /opt/venv/bin/streamline-{ha-addon,bridge} ix,
-  /usr/local/lib/python3*/{,**} mr,
-  /usr/local/lib/lib*.so* mr,
-  /opt/venv/{,**} mr,
-  /etc/ssl/openssl.cnf r,
-  /app/bridge/ r,
+  # The bridge, its interpreter and their libraries. The image holds nothing else.
+  /nix/store/** mr,
+  # Only Python runs, not the shell it depends on.
+  /nix/store/*-python3-*/bin/python3* ix,
 
   # Application state and scratch space; base also grants runtime devices.
   /data/{,**} rwk,
@@ -40,4 +34,6 @@ profile streamline_bridge flags=(attach_disconnected,mediate_deleted) {
   # huge-page size at startup.
   @{PROC}/@{pid}/{,**} r,
   /sys/kernel/mm/transparent_hugepage/hpage_pmd_size r,
+  # The CPU limit of the container, which sizes thread pools.
+  /sys/fs/cgroup/cpu.max r,
 }

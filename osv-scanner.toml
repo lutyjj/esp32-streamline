@@ -1,4 +1,4 @@
-# Accepted advisories for `make repository-dependency-audit`.
+# Accepted advisories for `make repository-dependency-audit` and `nix run .#bridge-audit`.
 #
 # Every entry needs the advisory id, a reason the finding is not actionable
 # here, and an expiry so the acceptance is re-argued instead of forgotten:
@@ -14,6 +14,11 @@ ignoreUntil = 2027-02-01T00:00:00Z
 reason = "chrono is unmaintained, not vulnerable; it reaches the firmware only through esp-idf-sys's build-time macro, which runs on the build host; re-check when esp-idf-sys drops it"
 
 [[IgnoredVulns]]
-id = "GHSA-rr9w-vmjp-9cg9"
-ignoreUntil = 2027-02-01T00:00:00Z
-reason = "pillow is a dev-only dependency of the bridge tests, which read no outside images; 13.0.0 is the latest release and has no fixed version for this advisory; re-check on expiry"
+id = "GHSA-mf5v-w3w3-f6cg"
+ignoreUntil = 2027-03-01T00:00:00Z
+reason = "FastAPI parses trace headers only with a tracer provider, and the bridge sets none; re-check when nixpkgs has opentelemetry-api 1.45.2"
+
+[[IgnoredVulns]]
+id = "GHSA-xcq7-p3pf-p88h"
+ignoreUntil = 2027-03-01T00:00:00Z
+reason = "FastAPI parses trace headers only with a tracer provider, and the bridge sets none; re-check when nixpkgs has opentelemetry-api 1.45.2"

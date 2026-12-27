@@ -1,14 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
+import { demoBridge } from './demoBridge';
 import { liveSource } from './liveSource';
 
-// The bridge console against the real bridge `make web-e2e` starts, fed by
-// streamline-pcm-source, so these specs prove the bridge's behaviour, not a model.
-const token = process.env.STREAMLINE_API_TOKEN;
-const bridge = process.env.STREAMLINE_BRIDGE;
-if (!token || !bridge) throw new Error('Run these specs through `make web-e2e`');
+// The bridge console against a real bridge that a source streams to, so these specs
+// prove the bridge's behaviour, not a model.
 
 /** Answer the credential dialog a write opened. */
-async function giveToken(page: Page, value = token ?? '') {
+async function giveToken(page: Page, value = demoBridge.token) {
   const field = page.getByLabel('Bridge API token');
   // The dialog hands the focus back only to what it saw holding it as it opened.
   await expect(field).toBeFocused();
@@ -173,13 +171,13 @@ test('the bridge serves its console at its root under its policy', async ({ page
   page.on('console', (message) => {
     if (/Content Security Policy/i.test(message.text())) violations.push(message.text());
   });
-  await page.goto(`http://${bridge}/#/sources`);
+  await page.goto(`http://${demoBridge.address}/#/sources`);
   await expect(page.getByRole('heading', { name: 'Sources', exact: true })).toBeVisible();
-  await page.goto(`http://${bridge}/#/settings/security`);
+  await page.goto(`http://${demoBridge.address}/#/settings/security`);
   await expect(page.getByRole('heading', { name: 'Listener' })).toBeVisible();
 
   expect(violations).toEqual([]);
-  expect((await page.request.get(`http://${bridge}/recordings`)).status()).toBe(404);
+  expect((await page.request.get(`http://${demoBridge.address}/recordings`)).status()).toBe(404);
 });
 
 // The dev server strips `/ingress` before the bridge, as Home Assistant's ingress

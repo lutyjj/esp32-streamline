@@ -317,7 +317,7 @@ class TransportAuthenticationTests(unittest.TestCase):
     token = "transport-test-token"
 
     def test_implementation_matches_the_machine_readable_transport_contract(self) -> None:
-        contract = json.loads(Path("/repo/docs/pcm-transport.json").read_text(encoding="utf-8"))
+        contract = json.loads((Path(__file__).parents[2] / "docs/pcm-transport.json").read_text(encoding="utf-8"))
 
         self.assertEqual(contract["contract_version"], CONTRACT_VERSION)
         self.assertEqual(contract["modes"], ["cleartext", "tls-psk"])

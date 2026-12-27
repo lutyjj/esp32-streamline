@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 /**
- * The id of the source streamline-pcm-source streams into the e2e bridge,
+ * The id of the source that streams into the demo bridge,
  * once the bridge, which starts beside this run, receives it.
  */
 export async function liveSource(page: Page): Promise<string> {

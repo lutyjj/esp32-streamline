@@ -46,14 +46,6 @@ updates:
     multi-ecosystem-group: firmware
 
   - package-ecosystem: uv
-    directory: /bridge
-    patterns:
-      - "*"
-    allow:
-      - dependency-type: all
-    multi-ecosystem-group: host
-
-  - package-ecosystem: uv
     directory: /tools
     patterns:
       - "*"
@@ -76,19 +68,7 @@ updates:
     multi-ecosystem-group: host
 
   - package-ecosystem: docker
-    directory: /bridge
-    patterns:
-      - "*"
-    multi-ecosystem-group: host
-
-  - package-ecosystem: docker
     directory: /tools
-    patterns:
-      - "*"
-    multi-ecosystem-group: host
-
-  - package-ecosystem: docker
-    directory: /ha-addon
     patterns:
       - "*"
     multi-ecosystem-group: host

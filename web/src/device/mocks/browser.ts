@@ -6,7 +6,8 @@
  */
 
 import { network } from 'virtual:msw';
-import { type DeviceScenario, FakeDevice } from './device';
+import { FakeDevice } from './device';
+import type { DeviceScenario } from './scenarios';
 
 const SCENARIOS: readonly DeviceScenario[] = ['steady', 'first-boot', 'recovery'];
 

@@ -1,9 +1,9 @@
 /**
  * In-memory fake device behind the generated device API. Reads serve one
- * state model, writes persist into it, and the unlock check, transport-key
- * lifecycle, and OTA phases follow the machines the firmware implements.
- * Writes check their bodies against the contract's generated rules. The
- * generated handlers answer every operation the fake does not keep state for.
+ * state model and writes persist into it, as the firmware does: a comment
+ * that starts with "Like the firmware" names what it copies. Writes check
+ * their bodies against the contract's generated rules. The generated handlers
+ * answer every operation the fake does not keep state for.
  */
 
 import { type HttpHandler, HttpResponse, http, type JsonBodyType } from 'msw';
@@ -12,13 +12,11 @@ import contract from '../../../../docs/openapi.json';
 import type {
   AudioProfileCatalog,
   BoardCatalogResponse,
-  BootLog,
   DiscoveredBridge,
   GetOpenapi200,
   LogsResponse,
   SettingsResponse,
   StatusResponse,
-  TransportKeyResponse,
 } from '../../generated/api';
 import {
   getGetCoredumpMockHandler,
@@ -30,15 +28,15 @@ import {
 } from '../../generated/api.msw';
 import { AUTHENTICATED_READS, RESTARTING_WRITES } from '../../generated/facts';
 import * as rules from '../../generated/rules';
-
-/** One captured line as the fake device holds it before rendering to text. */
-interface MockLogLine {
-  sequence: number;
-  text: string;
-}
-
-import { DIGEST_USERNAME, digestResponse, parseDigestFields } from '../lib/digest';
-import { deviceConfig, deviceStatus, discoveredBridges, setupNetwork } from './fixtures';
+import { DeviceLog } from './deviceLog';
+import { DigestLogin } from './digestLogin';
+import { FirmwareUpdates } from './firmwareUpdates';
+import { deviceStatus, discoveredBridges, setupNetwork } from './fixtures';
+import { type JoinFailure, joinFailure, ON_HOME_NETWORK, ON_SETUP_NETWORK } from './networks';
+import { Presence } from './presence';
+import { refuse } from './refuse';
+import { type DeviceScenario, SILENT_METRICS, startingState } from './scenarios';
+import { TransportKeys } from './transportKeys';
 
 /**
  * The admin key the fake device accepts once provisioned: the canonical
@@ -47,77 +45,17 @@ import { deviceConfig, deviceStatus, discoveredBridges, setupNetwork } from './f
  */
 export const MOCK_ADMIN_KEY = 'a'.repeat(48);
 
-/** The newest release the fake knows, and the version a custom image lands on. */
-const MOCK_UPDATED_VERSION = '0.5.0-mock';
-
 /** A stored crash dump's size, as the diagnostics guide shows one. */
 const MOCK_COREDUMP_BYTES = 23_972;
 
-/** The realm the firmware names in every digest challenge. */
-const DIGEST_REALM = 'streamline';
-
-/**
- * Where in the journey the fake device starts: `steady` is a provisioned,
- * streaming device; `first-boot` is an unconfigured one on its setup network;
- * `recovery` is a provisioned one that cannot find its saved Wi-Fi and serves
- * its setup network while it retries.
- */
-export type DeviceScenario = 'steady' | 'first-boot' | 'recovery';
-
-/** What a device off its home network reports: no capture, nothing sent. */
-const SILENT_METRICS = {
-  playing: false,
-  sequence: 0,
-  packets_total: 0,
-  bytes_total: 0,
-  peak_abs_left: 0,
-  peak_abs_right: 0,
-  rms_left: 0,
-  rms_right: 0,
-};
-
-/** The setup network's Wi-Fi fields, as the firmware reports them. */
-const SETUP_NETWORK_WIFI = { sta_ip: '', ap_ip: '192.168.71.1', rssi_dbm: 0 };
-
 /** Deterministic peak-level sweep, one step per status poll. */
 const PEAK_STEPS = [30800, 24500, 28100, 21900, 26400, 31200];
-
-/** Lines the fake device's log buffer holds before it evicts the oldest. */
-const MOCK_LOG_CAPACITY = 60;
-
-/** What a boot says before the console can reach it. */
-const BOOT_LOG = [
-  'boot: StreamLine 0.9.0 starting',
-  "board: using board descriptor 'ai-thinker-esp32-audio-kit-v2-2-es8388'",
-  'wifi: joined Study Wi-Fi, rssi -54',
-  'codec: ES8388 ready at 48000 Hz',
-  'httpd: console listening on :80',
-];
-
-/** How the boot before this one ended, so the previous-boot view has content. */
-const PREVIOUS_BOOT_TAIL = [
-  'ota: install requested for 0.9.0',
-  'ota: downloaded 1904832 bytes',
-  'ota: signature verified, boot slot set',
-  'system: restarting into the new image',
-];
-
-/**
- * The networks the fake device can reach, with the password each takes; null
- * is an open network. A join elsewhere fails the way the firmware reports it.
- */
-const NETWORKS_IN_RANGE: Readonly<Record<string, string | null>> = {
-  home: 'correct horse',
-  'Cafe guest': null,
-};
 
 /** Status reads the device stays silent for while it restarts and tries a network. */
 const JOIN_ATTEMPT_READS = 4;
 
 /** Status reads until a restarted device answers again; the last one is answered. */
 const RESTART_READS = 2;
-
-type JoinFailure = NonNullable<StatusResponse['wifi']['join_failure']>;
 
 /** The codec check of a board whose codec answered, and of one whose did not. */
 const CODEC_RUNS = {
@@ -154,31 +92,19 @@ export class FakeDevice {
   private status!: StatusResponse;
   private config!: SettingsResponse;
   private profiles!: AudioProfileCatalog;
-  /** The accepted admin key; null while the device has none (setup mode). */
-  private adminKey!: string | null;
+  private log!: DeviceLog;
+  private login!: DigestLogin;
+  private transportKeys!: TransportKeys;
+  private updates!: FirmwareUpdates;
+  private readonly presence = new Presence();
   /** The saved Wi-Fi password, which the device never reads back. */
-  private wifiPassword = '';
-  /** Status reads before the device answers on this browser's network again; Infinity once it left. */
-  private absentReads = 0;
-  /** What the device looks like when it answers again. */
-  private onReturn: (() => void) | null = null;
+  private wifiPassword!: string;
   private poll = 0;
-  private keySerial = 0;
-  /** This boot's captured log, and the one the last restart left behind. */
-  private logLines: MockLogLine[] = [];
-  private logSequence = 0;
-  private logDropped = 0;
-  private previousBootLog: BootLog | null = null;
-  /** OTA phases still to play out, one per status poll. */
-  private otaSteps: Array<() => void> = [];
   /** The stored crash dump's bytes; null while none is stored. */
   private coredump: ArrayBuffer | null = null;
   private readonly builtInBoard = deviceStatus().board;
   /** The setup network's credentials, stable for the device's life. */
-  private setupNetwork = setupNetwork();
-  /** The live digest nonce and its accepted count, as the firmware tracks. */
-  private nonce: { value: string; lastNc: number } | null = null;
-  private nonceSerial = 0;
+  private readonly setupNetwork = setupNetwork();
 
   constructor(scenario: DeviceScenario = 'steady') {
     this.reset(scenario);
@@ -191,15 +117,15 @@ export class FakeDevice {
       http.get('*/api/bridges', () =>
         this.status.mode === 'provisioned'
           ? HttpResponse.json({ bridges: this.bridges })
-          : reject(503, 'bridge discovery needs the home network'),
+          : refuse(503, 'bridge discovery needs the home network'),
       ),
-      http.get('*/api/logs', () => HttpResponse.json(this.nextLogs())),
+      http.get('*/api/logs', () => HttpResponse.json(this.nextLog())),
       http.get('*/api/coredump/image', () =>
         this.coredump
           ? new HttpResponse(this.coredump, {
               headers: { 'Content-Type': 'application/octet-stream' },
             })
-          : reject(404, 'no crash dump is stored'),
+          : refuse(404, 'no crash dump is stored'),
       ),
       getGetCoredumpMockHandler(() => ({
         present: this.coredump !== null,
@@ -250,13 +176,13 @@ export class FakeDevice {
       ),
       this.write('put', '/api/settings/led', rules.LedSettingsRequest, (body) => {
         const led = this.config.led_roles.find((role) => role.id === body.id);
-        if (!led) return reject(400, 'This board has no such LED.', 'id');
+        if (!led) return refuse(400, 'This board has no such LED.', 'id');
         led.role = body.role;
         return { ok: true };
       }),
       this.write('put', '/api/settings/button', rules.ButtonSettingsRequest, (body) => {
         const button = this.config.button_actions.find((entry) => entry.id === body.id);
-        if (!button) return reject(400, 'This board has no such button.', 'id');
+        if (!button) return refuse(400, 'This board has no such button.', 'id');
         button.action = body.action;
         return { ok: true };
       }),
@@ -274,47 +200,26 @@ export class FakeDevice {
         this.activateProfile(body.profile_id ?? null),
       ),
       this.write('put', '/api/settings/admin-key', rules.AdminKeySettingsRequest, (body) => {
-        this.adminKey = body.admin_key;
+        this.login.adminKey = body.admin_key;
         return { ok: true };
       }),
       this.write('put', '/api/settings/firmware', rules.FirmwareSettingsRequest, (body) => {
         this.config.auto_update_schedule = body.auto_update_schedule;
         return { ok: true };
       }),
-      // Like the firmware, a new mode restarts the device; the same one does not.
-      this.write('put', '/api/transport/mode', rules.TransportModeRequest, ({ mode }) => {
-        if (mode === this.transport().mode) return { ok: true };
-        this.transport().mode = mode;
-        this.status.target.transport = mode;
-        return { ok: true, rebooting: true };
-      }),
-      this.write('post', '/api/transport/keys/stage', null, () => this.stageKey()),
-      this.write('post', '/api/transport/keys/verify', null, () => {
-        if (!this.transport().pending_key_id) return reject(409, NO_PENDING_KEY);
-        this.transport().pending_verified = true;
-        return { ok: true };
-      }),
-      this.write('post', '/api/transport/keys/activate', null, () => this.activateKey()),
-      this.write('post', '/api/transport/keys/discard', null, () => {
-        if (!this.transport().pending_key_id) return reject(409, NO_PENDING_KEY);
-        this.transport().pending_key_id = null;
-        this.transport().pending_verified = false;
-        return { ok: true };
-      }),
-      // Like the firmware, recovery keeps only the active key and stages beside it.
-      this.write('post', '/api/transport/recover', null, () => {
-        Object.assign(this.transport(), {
-          mode: 'cleartext',
-          pending_key_id: null,
-        });
-        this.status.target.transport = 'cleartext';
-        return this.stageKey();
-      }),
-      this.write('post', '/api/ota/update', rules.InstallUpdateRequest, (body) =>
-        this.startUpdate(body),
+      this.write('put', '/api/transport/mode', rules.TransportModeRequest, ({ mode }) =>
+        this.transportKeys.setMode(mode),
       ),
-      this.write('post', '/api/ota/check', null, () => this.checkForUpdate()),
-      this.write('post', '/api/ota/rollback', null, () => this.rollbackUpdate()),
+      this.write('post', '/api/transport/keys/stage', null, () => this.transportKeys.stage()),
+      this.write('post', '/api/transport/keys/verify', null, () => this.transportKeys.verify()),
+      this.write('post', '/api/transport/keys/activate', null, () => this.transportKeys.activate()),
+      this.write('post', '/api/transport/keys/discard', null, () => this.transportKeys.discard()),
+      this.write('post', '/api/transport/recover', null, () => this.transportKeys.recover()),
+      this.write('post', '/api/ota/update', rules.InstallUpdateRequest, ({ url }) =>
+        this.updates.install(url),
+      ),
+      this.write('post', '/api/ota/check', null, () => this.updates.check()),
+      this.write('post', '/api/ota/rollback', null, () => this.updates.rollBack()),
       this.write('post', '/api/restart', null, () => ({ ok: true, rebooting: true })),
       // Reset erases the configuration but keeps the setup password: it is
       // device identity, and the response repeats the label credentials.
@@ -332,45 +237,24 @@ export class FakeDevice {
     const boot = this.status ? this.status.system.boot : null;
     // A device in use has panicked once; a reset erases the dump with the rest.
     this.coredump = scenario === 'steady' ? elfImage(MOCK_COREDUMP_BYTES) : null;
-    if (scenario === 'steady') {
-      this.status = deviceStatus({ metrics: { playing: true } });
-      this.config = deviceConfig();
-      this.adminKey = MOCK_ADMIN_KEY;
-      this.wifiPassword = NETWORKS_IN_RANGE[this.config.ssid] ?? '';
-    } else if (scenario === 'recovery') {
-      // The saved network is out of range, so the device serves recovery.
-      this.config = deviceConfig({ ssid: 'Old router' });
-      this.wifiPassword = 'old password';
-      this.status = deviceStatus({
-        mode: 'recovery',
-        wifi: {
-          ...SETUP_NETWORK_WIFI,
-          ssid: this.config.ssid,
-          join_failure: 'network-not-found',
-        },
-        diagnostics: {
-          last_fallback:
-            'v0.9.0: Wi-Fi station connection failed (network-not-found): Wi-Fi connect failed after 3 attempts',
-        },
-        metrics: SILENT_METRICS,
-      });
-      this.adminKey = MOCK_ADMIN_KEY;
-    } else {
-      this.status = deviceStatus({
-        mode: 'setup',
-        auth_required: false,
-        wifi: { ...SETUP_NETWORK_WIFI, ssid: '' },
-        target: { target_host: '' },
-        // The contract example streams; an unconfigured device is silent.
-        metrics: SILENT_METRICS,
-      });
-      this.config = deviceConfig({ ssid: '', target_host: '' });
-      this.adminKey = null;
-    }
-    if (boot !== null) this.status.system.boot = boot;
-    this.status.ota.rollback_available = false;
-    this.config.led_roles = [{ id: 'status', role: 'status' }];
-    this.resetLog(scenario);
+    const { status, config, wifiPassword } = startingState(scenario);
+    if (boot !== null) status.system.boot = boot;
+    this.status = status;
+    this.config = config;
+    this.wifiPassword = wifiPassword;
+    this.login = new DigestLogin(scenario === 'first-boot' ? null : MOCK_ADMIN_KEY);
+    this.transportKeys = new TransportKeys(config.transport, status.target);
+    this.updates = new FirmwareUpdates(status, (change) =>
+      this.presence.leave(RESTART_READS, () => {
+        this.restart();
+        change();
+      }),
+    );
+    // A provisioned device has restarted at least once, a new one has not.
+    this.log =
+      scenario === 'steady'
+        ? DeviceLog.afterRestart(status.system.boot)
+        : new DeviceLog(status.system.boot);
     this.forgetProfiles();
   }
 
@@ -392,97 +276,16 @@ export class FakeDevice {
    */
   private gate(): HttpHandler {
     return http.all('*/api/*', ({ request }) => {
-      if (!this.here(request)) return HttpResponse.error();
+      if (!this.presence.answers(request)) return HttpResponse.error();
       const path = new URL(request.url).pathname;
       const denied =
-        request.method !== 'GET' || AUTHENTICATED_READS.has(path) ? this.deny(request) : null;
+        request.method !== 'GET' || AUTHENTICATED_READS.has(path) ? this.login.deny(request) : null;
       if (denied) return denied;
       if (this.status.ota.busy && RESTARTING_WRITES.has(path)) {
-        return reject(409, 'a firmware update or check is in progress; retry after it finishes');
+        return refuse(409, 'a firmware update or check is in progress; retry after it finishes');
       }
       return undefined;
     });
-  }
-
-  /**
-   * Whether the device answers on this browser's network now. A device that
-   * left answers nothing; each status read counts down an absence, and the
-   * read that ends it is answered by the device as it came back.
-   */
-  private here(request: Request): boolean {
-    if (this.absentReads === 0) return true;
-    if (new URL(request.url).pathname !== '/api/status') return false;
-    this.absentReads -= 1;
-    if (this.absentReads > 0) return false;
-    this.onReturn?.();
-    this.onReturn = null;
-    return true;
-  }
-
-  /** Leave this browser's network, for `reads` status reads or for good. */
-  private leave(reads: number, onReturn: (() => void) | null = null): void {
-    this.absentReads = reads;
-    this.onReturn = onReturn;
-  }
-
-  /**
-   * 401 with a fresh digest challenge, the header shape the firmware sends.
-   * Minting invalidates the previous nonce, as the firmware's bounded nonce
-   * table eventually does.
-   */
-  private challenge(): Response {
-    this.nonceSerial += 1;
-    this.nonce = { value: `mock-nonce-${this.nonceSerial}`, lastNc: 0 };
-    return HttpResponse.json(
-      { error: 'unauthorized' },
-      {
-        status: 401,
-        headers: {
-          'WWW-Authenticate': `Digest realm="${DIGEST_REALM}", qop="auth", algorithm=SHA-256, nonce="${this.nonce.value}"`,
-        },
-      },
-    );
-  }
-
-  /**
-   * The firmware's digest admin check: verify the RFC 7616 response over the
-   * live nonce and a strictly increasing count. Null when authorized; an
-   * unprovisioned device (no key) accepts everything.
-   */
-  private deny(request: Request): Response | null {
-    if (!this.adminKey) return null;
-    const fields = parseDigestFields(request.headers.get('authorization'));
-    if (!fields) return this.challenge();
-    const url = new URL(request.url);
-    const uri = url.pathname + url.search;
-    const nc = fields.get('nc') ?? '';
-    const count = Number.parseInt(nc, 16);
-    if (
-      fields.get('username') !== DIGEST_USERNAME ||
-      fields.get('realm') !== DIGEST_REALM ||
-      fields.get('uri') !== uri ||
-      fields.get('algorithm') !== 'SHA-256' ||
-      fields.get('qop') !== 'auth' ||
-      !this.nonce ||
-      fields.get('nonce') !== this.nonce.value ||
-      !Number.isFinite(count) ||
-      count <= this.nonce.lastNc
-    ) {
-      return this.challenge();
-    }
-    const expected = digestResponse(
-      DIGEST_USERNAME,
-      DIGEST_REALM,
-      this.adminKey,
-      request.method,
-      uri,
-      this.nonce.value,
-      nc,
-      fields.get('cnonce') ?? '',
-    );
-    if (fields.get('response') !== expected) return this.challenge();
-    this.nonce.lastNc = count;
-    return null;
   }
 
   /**
@@ -503,7 +306,7 @@ export class FakeDevice {
         if (!checked.success) {
           const [issue] = checked.issues;
           const field = issue.path?.[0]?.key;
-          return reject(400, issue.message, typeof field === 'string' ? field : null);
+          return refuse(400, issue.message, typeof field === 'string' ? field : null);
         }
         body = checked.output;
       }
@@ -516,7 +319,7 @@ export class FakeDevice {
 
   /** A restarting write: silent while it restarts, unless a join already took it away. */
   private boot(): void {
-    if (this.absentReads === 0) this.leave(RESTART_READS);
+    if (!this.presence.away) this.presence.leave(RESTART_READS);
     this.restart();
   }
 
@@ -525,11 +328,10 @@ export class FakeDevice {
    * log of the boot that ended kept as the previous one.
    */
   private restart(): void {
-    this.previousBootLog = this.currentLog();
     this.status.system.boot += 1;
     this.status.system.uptime_seconds = 0;
     this.status.stream.enabled = true;
-    this.startLog();
+    this.log.restart(this.status.system.boot);
   }
 
   /** One status poll: audio moves while playing, and pending OTA phases advance. */
@@ -554,7 +356,7 @@ export class FakeDevice {
     }
     this.status.system.uptime_seconds += 2;
     this.poll += 1;
-    this.otaSteps.shift()?.();
+    this.updates.advance();
     return this.status;
   }
 
@@ -568,22 +370,22 @@ export class FakeDevice {
    */
   private join(body: v.InferOutput<typeof rules.WifiSettingsRequest>): JsonBodyType | Response {
     const ssid = body.ssid.trim();
-    if (!ssid) return reject(400, 'A network name is required.', 'ssid');
+    if (!ssid) return refuse(400, 'A network name is required.', 'ssid');
     // Like the firmware: only `open_network` makes a network open, and a request
     // without a password keeps a stored one, which a saved open network lacks.
     const open = body.open_network;
     if (open && body.password) {
-      return reject(400, 'An open network has no password.', 'password');
+      return refuse(400, 'An open network has no password.', 'password');
     }
     const storedPassword = this.config.ssid !== '' && !this.config.open_network;
     if (!open && !body.password && !storedPassword) {
-      return reject(
+      return refuse(
         400,
         'A protected network needs its password; the device stores none.',
         'password',
       );
     }
-    if (body.admin_key) this.adminKey = body.admin_key;
+    if (body.admin_key) this.login.adminKey = body.admin_key;
     const fromHome = this.status.mode === 'provisioned';
     const sameNetwork = ssid === this.config.ssid;
     this.wifiPassword = open ? '' : body.password || this.wifiPassword;
@@ -596,79 +398,33 @@ export class FakeDevice {
       this.status.target.target_host = this.config.target_host;
       this.status.target.target_port = this.config.target_port;
     }
-    this.status.auth_required = this.adminKey !== null;
-    const failure = this.joinFailure(ssid, open);
+    this.status.auth_required = this.login.adminKey !== null;
+    const failure = joinFailure(ssid, open, this.wifiPassword);
     if (failure) {
-      if (fromHome) this.leave(Number.POSITIVE_INFINITY);
-      else this.leave(JOIN_ATTEMPT_READS, () => this.recover(failure));
+      if (fromHome) this.presence.leave(Number.POSITIVE_INFINITY);
+      else this.presence.leave(JOIN_ATTEMPT_READS, () => this.recover(failure));
     } else if (fromHome && sameNetwork) {
       this.joined();
     } else {
-      this.leave(Number.POSITIVE_INFINITY);
+      this.presence.leave(Number.POSITIVE_INFINITY);
     }
     return { ok: true, rebooting: true };
   }
 
-  /** Why joining `ssid` fails from here, or null when it works. */
-  private joinFailure(ssid: string, open: boolean): JoinFailure | null {
-    if (!(ssid in NETWORKS_IN_RANGE)) return 'network-not-found';
-    const password = NETWORKS_IN_RANGE[ssid];
-    if ((password === null) !== open) return 'security-mismatch';
-    if (password !== null && this.wifiPassword !== password) return 'credentials-rejected';
-    return null;
-  }
-
   private joined(): void {
     this.status.mode = 'provisioned';
-    Object.assign(this.status.wifi, {
-      ssid: this.config.ssid,
-      sta_ip: '192.0.2.10',
-      ap_ip: '',
-      rssi_dbm: -55,
-      join_failure: null,
-    });
+    Object.assign(this.status.wifi, { ...ON_HOME_NETWORK, ssid: this.config.ssid });
   }
 
   /** Back on the setup network beside a station that keeps retrying the saved one. */
   private recover(failure: JoinFailure): void {
     this.status.mode = 'recovery';
     Object.assign(this.status.wifi, {
-      ...SETUP_NETWORK_WIFI,
+      ...ON_SETUP_NETWORK,
       ssid: this.config.ssid,
       join_failure: failure,
     });
     Object.assign(this.status.metrics, SILENT_METRICS);
-  }
-
-  private transport() {
-    return this.config.transport;
-  }
-
-  private stageKey(): TransportKeyResponse | Response {
-    const transport = this.transport();
-    if (transport.pending_key_id) return reject(409, 'a pending PCM transport key already exists');
-    this.keySerial += 1;
-    const serial = this.keySerial.toString(16);
-    transport.pending_key_id = `eli1-${serial.padStart(32, '0')}`;
-    transport.pending_verified = false;
-    return {
-      key_id: transport.pending_key_id,
-      psk: serial.padStart(64, '0'),
-    };
-  }
-
-  private activateKey(): JsonBodyType | Response {
-    const transport = this.transport();
-    if (!transport.pending_key_id) return reject(409, NO_PENDING_KEY);
-    if (!transport.pending_verified) {
-      return reject(409, 'pending PCM transport key has not been verified');
-    }
-    transport.active_key_id = transport.pending_key_id;
-    transport.pending_key_id = null;
-    transport.pending_verified = false;
-    transport.mode = 'tls-psk';
-    this.status.target.transport = 'tls-psk';
-    return { ok: true, rebooting: true };
   }
 
   private boards(): BoardCatalogResponse {
@@ -679,10 +435,10 @@ export class FakeDevice {
     body: v.InferOutput<typeof rules.BoardSettingsRequest>,
   ): JsonBodyType | Response {
     if (body.board_id && body.board_id !== this.builtInBoard.id) {
-      return reject(400, `unknown board descriptor '${body.board_id}'`, 'board_id');
+      return refuse(400, `unknown board descriptor '${body.board_id}'`, 'board_id');
     }
     if (body.descriptor?.id === this.builtInBoard.id) {
-      return reject(
+      return refuse(
         400,
         `board descriptor id '${body.descriptor.id}' is a built-in; choose a different id for a custom board`,
         'descriptor',
@@ -699,7 +455,7 @@ export class FakeDevice {
    */
   private replaceProfiles(catalog: AudioProfileCatalog): JsonBodyType | Response {
     if (catalog.board_id !== this.status.board.id) {
-      return reject(400, 'These profiles are for another board.', 'board_id');
+      return refuse(400, 'These profiles are for another board.', 'board_id');
     }
     const active = this.profiles.active_profile_id;
     this.profiles = {
@@ -711,7 +467,7 @@ export class FakeDevice {
 
   private activateProfile(profileId: string | null): JsonBodyType | Response {
     if (profileId && !this.profiles.profiles.some((profile) => profile.id === profileId)) {
-      return reject(400, 'No profile has that id.', 'profile_id');
+      return refuse(400, 'No profile has that id.', 'profile_id');
     }
     this.profiles.active_profile_id = profileId;
     const profile = this.profiles.profiles.find((entry) => entry.id === profileId);
@@ -730,141 +486,16 @@ export class FakeDevice {
   }
 
   /**
-   * Play the install out over the next status polls, ending on the new image.
-   * Like the firmware, a request without an address installs the latest release.
-   */
-  private startUpdate(body: v.InferOutput<typeof rules.InstallUpdateRequest>): JsonBodyType {
-    const ota = this.status.ota;
-    const from = this.status.firmware_version;
-    const release = ota.latest_version && ota.latest_version !== from ? ota.latest_version : '';
-    const target = !body.url && release ? release : MOCK_UPDATED_VERSION;
-    ota.busy = true;
-    ota.bytes_total = 1500000;
-    ota.bytes_written = 0;
-    ota.phase = 'downloading';
-    ota.message = 'audio paused while the update installs';
-    this.otaSteps = [
-      () => {
-        ota.bytes_written = 750000;
-      },
-      () => {
-        ota.bytes_written = ota.bytes_total;
-        ota.phase = 'verifying';
-      },
-      () => {
-        ota.phase = 'installed';
-        ota.message = 'Restarting into the new image';
-      },
-      () => {
-        // The device restarts into the new image and answers from it.
-        this.leave(RESTART_READS, () => {
-          this.restart();
-          this.status.firmware_version = target;
-          ota.last_result = 'installed';
-          ota.busy = false;
-          ota.phase = 'idle';
-          ota.message = '';
-          ota.rollback_available = true;
-          ota.rollback_version = from;
-          ota.running_slot = otherSlot(ota.running_slot);
-        });
-      },
-    ];
-    return { ok: true, started: true };
-  }
-
-  /** Like the firmware, a check runs beside the poll and ends in its verdict. */
-  private checkForUpdate(): JsonBodyType {
-    const ota = this.status.ota;
-    ota.busy = true;
-    ota.phase = 'checking';
-    ota.message = 'checking for a newer release';
-    this.otaSteps = [
-      // One poll sees the check under way.
-      () => undefined,
-      () => {
-        const newer = this.status.firmware_version !== MOCK_UPDATED_VERSION;
-        ota.busy = false;
-        ota.latest_version = MOCK_UPDATED_VERSION;
-        ota.phase = newer ? 'update-available' : 'up-to-date';
-        ota.message = newer
-          ? `v${MOCK_UPDATED_VERSION} is available`
-          : `v${MOCK_UPDATED_VERSION} is the latest release`;
-      },
-    ];
-    return { ok: true, started: true };
-  }
-
-  private rollbackUpdate(): JsonBodyType | Response {
-    const ota = this.status.ota;
-    if (!ota.rollback_available) return reject(400, 'no previous image to roll back to');
-    this.status.firmware_version = ota.rollback_version;
-    ota.last_result = 'rolled-back';
-    ota.running_slot = otherSlot(ota.running_slot);
-    ota.rollback_available = false;
-    ota.rollback_version = '';
-    return { ok: true, rebooting: true };
-  }
-
-  /**
-   * Start this boot's log. A provisioned device has restarted at least once,
-   * so it can show the boot before this one; a first-boot device cannot.
-   */
-  private resetLog(scenario: DeviceScenario): void {
-    this.startLog();
-    this.previousBootLog =
-      scenario === 'steady'
-        ? {
-            boot: this.status.system.boot - 1,
-            first_sequence: 12,
-            dropped: 12,
-            text: [...this.logLines.map((line) => line.text), ...PREVIOUS_BOOT_TAIL]
-              .map((line) => `${line}\n`)
-              .join(''),
-          }
-        : null;
-  }
-
-  private startLog(): void {
-    this.logLines = [];
-    this.logSequence = 0;
-    this.logDropped = 0;
-    for (const text of BOOT_LOG) this.appendLog(text);
-  }
-
-  /** This boot's log as the device reports it. */
-  private currentLog(): BootLog {
-    return {
-      boot: this.status.system.boot,
-      first_sequence: this.logSequence - this.logLines.length,
-      dropped: this.logDropped,
-      text: this.logLines.map((line) => `${line.text}\n`).join(''),
-    };
-  }
-
-  private appendLog(text: string): void {
-    this.logLines.push({
-      sequence: this.logSequence,
-      text: `I (${this.logSequence * 137}) ${text}`,
-    });
-    this.logSequence += 1;
-    if (this.logLines.length > MOCK_LOG_CAPACITY) {
-      this.logDropped += this.logLines.length - MOCK_LOG_CAPACITY;
-      this.logLines = this.logLines.slice(-MOCK_LOG_CAPACITY);
-    }
-  }
-
-  /**
    * One read of the device log. The device keeps logging between reads, so
    * each read adds a line and a follower sees the log move.
    */
-  private nextLogs(): LogsResponse {
-    this.appendLog(
+  private nextLog(): LogsResponse {
+    this.log.append(
       this.status.metrics.playing
         ? `stream: sent ${this.status.metrics.packets_total} packets`
         : 'capture: input silent, stream paused',
     );
-    return { current: this.currentLog(), previous: this.previousBootLog };
+    return this.log.read();
   }
 
   private metricsText(): string {
@@ -883,17 +514,4 @@ function elfImage(size: number): ArrayBuffer {
   const image = new Uint8Array(size);
   image.set([0x7f, 0x45, 0x4c, 0x46]);
   return image.buffer;
-}
-
-/** The firmware's refusal of a key write that needs a staged key; key-state refusals are 409. */
-const NO_PENDING_KEY = 'no pending PCM transport key exists';
-
-/** The OTA slot an install writes and a rollback boots. */
-function otherSlot(slot: string): string {
-  return slot === 'ota_0' ? 'ota_1' : 'ota_0';
-}
-
-/** A refusal shaped like the device's: its reason, and the request field it names. */
-function reject(status: number, message: string, field: string | null = null): Response {
-  return HttpResponse.json({ error: message, field }, { status });
 }

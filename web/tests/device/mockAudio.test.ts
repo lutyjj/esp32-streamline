@@ -2,7 +2,8 @@ import { getResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { forgetAdminKey, unlockSettings } from '../../src/device/lib/adminKey';
 import { setTransport } from '../../src/device/lib/http';
-import { type DeviceScenario, FakeDevice, MOCK_ADMIN_KEY } from '../../src/device/mocks/device';
+import { FakeDevice, MOCK_ADMIN_KEY } from '../../src/device/mocks/device';
+import type { DeviceScenario } from '../../src/device/mocks/scenarios';
 import {
   activateAudioProfile,
   getAudioProfiles,

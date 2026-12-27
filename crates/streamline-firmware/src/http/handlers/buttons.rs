@@ -12,7 +12,7 @@ use super::super::{
 
 pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
     server.handler(api::SET_BUTTON, move |mut request, state| {
-        // The poll task reads the live configuration, so a new assignment fires
+        // A press reads the live configuration, so a new assignment fires
         // without a reboot whether it persisted or was staged.
         let result = (|| -> Result<(), MutationError> {
             let form: api::ButtonSettingsRequest = form(&mut request)?;

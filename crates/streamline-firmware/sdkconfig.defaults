@@ -11,10 +11,10 @@ CONFIG_LWIP_TCP_TMR_INTERVAL=25
 CONFIG_ESP_WIFI_AMPDU_TX_ENABLED=n
 
 # Boot composes the complete persisted state, including both transport-key
-# slots, before it moves long-running work onto dedicated tasks.
+# slots. Afterwards the same task runs the actions of the buttons, and one that
+# changes the audio writes that state again.
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288
 CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=3072
-CONFIG_FREERTOS_IDLE_TASK_STACKSIZE=2048
 CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT=4096
 
 # 4 MB flash, the common ESP32 module size; an 8 MB board runs this image and

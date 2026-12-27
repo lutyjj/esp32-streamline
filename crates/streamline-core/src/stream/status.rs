@@ -8,9 +8,9 @@ use crate::{codec::CaptureInput, levels::LevelStats};
 /// Running 64-bit totals. This target's native atomics stop at 32 bits, so the
 /// totals live behind one short blocking lock; every hold is a handful of plain
 /// field reads or writes with nothing blocking inside. A reader that arrives
-/// mid-update must sleep, never spin: a spinning high-priority reader (an HTTP
-/// scrape, the status-light task) starves a preempted lower-priority streaming
-/// writer on the same core, and both sides hang forever.
+/// mid-update must sleep, never spin: a spinning high-priority reader, such as
+/// an HTTP scrape, starves a preempted lower-priority streaming writer on the
+/// same core, and both sides hang forever.
 #[derive(Default)]
 struct Totals {
     packets: u64,
@@ -248,6 +248,10 @@ impl StreamStatus {
         }
     }
 
+    pub fn playing(&self) -> bool {
+        self.playing.load(Ordering::Relaxed)
+    }
+
     pub fn snapshot(&self) -> StreamSnapshot {
         let totals = self.totals();
         StreamSnapshot {
@@ -272,7 +276,7 @@ impl StreamStatus {
             rms_left: self.rms_left.load(Ordering::Relaxed),
             rms_right: self.rms_right.load(Ordering::Relaxed),
             noise_floor: self.noise_floor.load(Ordering::Relaxed),
-            playing: self.playing.load(Ordering::Relaxed),
+            playing: self.playing(),
             streaming_enabled: self.streaming_enabled(),
         }
     }

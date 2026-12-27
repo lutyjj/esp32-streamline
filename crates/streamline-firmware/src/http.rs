@@ -47,8 +47,7 @@ const OPENAPI_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/openapi.json
 pub struct ApiState {
     /// Serializes complete control operations across HTTP and physical buttons.
     pub control: Mutex<()>,
-    pub restart: Arc<streamline_core::restart::Restart>,
-    pub button_action: streamline_core::task_start::TaskSlot,
+    pub restart: streamline_core::restart::Restart,
     pub mode: Mode,
     pub hostname: String,
     pub board_catalog: Arc<Vec<board::Board>>,
@@ -116,7 +115,17 @@ pub fn probe(endpoint: Endpoint) -> Result<()> {
 /// therefore unwrap, and no path answers a 500 that only unwinding could
 /// produce.
 impl ApiState {
-    fn lock_config(&self) -> MutexGuard<'_, RuntimeConfig> {
+    fn lock_control(&self) -> MutexGuard<'_, ()> {
+        self.control.lock().expect("control lock poisoned")
+    }
+
+    /// The control lock when no request holds it. The main loop never waits for
+    /// a request, which can take seconds to answer a slow client.
+    pub fn try_lock_control(&self) -> Option<MutexGuard<'_, ()>> {
+        self.control.try_lock().ok()
+    }
+
+    pub fn lock_config(&self) -> MutexGuard<'_, RuntimeConfig> {
         self.config.lock().expect("configuration lock poisoned")
     }
 
@@ -200,8 +209,8 @@ impl<'a> ContractServer<'a> {
         self.inner
             .fn_handler(endpoint.path, method(endpoint), move |request| {
                 let state = gate.wait();
-                let _control = (!api::OUTSIDE_CONTROL.contains(&endpoint))
-                    .then(|| state.control.lock().expect("control lock poisoned"));
+                let _control =
+                    (!api::OUTSIDE_CONTROL.contains(&endpoint)).then(|| state.lock_control());
                 if let Err(challenge) = auth::authorized_for(&request, state, endpoint) {
                     return responses::unauthorized(request, &challenge);
                 }
@@ -282,26 +291,12 @@ pub fn bind() -> Result<Listener> {
     })
 }
 
-/// Serve `state` from the listener's routes, and restart the device once an
-/// endpoint schedules a restart.
+/// Serve `state` from the listener's routes.
 pub fn start(
     listener: &Listener,
     state: Arc<ApiState>,
     captive_portal_address: Option<Ipv4Addr>,
 ) -> Result<()> {
-    let restart = Arc::clone(&state.restart);
-    crate::task::prepare(
-        esp_idf_svc::hal::task::thread::ThreadSpawnConfiguration {
-            stack_size: 3072,
-            ..Default::default()
-        },
-        move || {
-            restart.wait();
-            esp_idf_svc::hal::delay::FreeRtos::delay_ms(500);
-            unsafe { esp_idf_svc::sys::esp_restart() };
-        },
-    )?
-    .commit();
     let console_url = captive_portal_address.map(|address| {
         CString::new(streamline_core::captive_portal::console_url(address))
             .expect("a URL has no NUL byte")

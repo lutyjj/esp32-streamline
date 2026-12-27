@@ -24,6 +24,7 @@ mod pins;
 mod random;
 mod runtime;
 mod status_light;
+mod supervisor;
 mod system;
 mod task;
 mod tcp;
@@ -32,19 +33,22 @@ mod wifi;
 
 use std::{
     sync::{Arc, Mutex},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use anyhow::Result;
-#[cfg(not(feature = "qemu"))]
-use esp_idf_svc::hal::{i2c::I2C0, i2s::I2S0};
 use esp_idf_svc::{
     eventloop::EspSystemEventLoop,
-    hal::{delay::FreeRtos, peripherals::Peripherals},
+    hal::{peripherals::Peripherals, reset},
     nvs::EspDefaultNvsPartition,
 };
 #[cfg(not(feature = "qemu"))]
-use streamline_core::{analog_passthrough::AnalogPassthroughRoute, reconnect};
+use esp_idf_svc::{
+    eventloop::{EspSubscription, System},
+    hal::{i2c::I2C0, i2s::I2S0},
+};
+#[cfg(not(feature = "qemu"))]
+use streamline_core::analog_passthrough::AnalogPassthroughRoute;
 use streamline_core::{
     analog_passthrough::AnalogPassthroughState,
     board::{self, Board},
@@ -59,6 +63,10 @@ use streamline_core::{
     update,
 };
 
+use crate::{
+    buttons::Buttons, http::ApiState, mdns::Mdns, nvs::ConfigStore, random::EspRandom,
+    status_light::StatusLight, supervisor::Supervisor,
+};
 #[cfg(not(feature = "qemu"))]
 use crate::{
     captive_portal::DnsResponder,
@@ -66,19 +74,24 @@ use crate::{
     pins::{AudioPins, I2cBusPins},
     tcp::{TargetAddress, TlsKeyVerifier},
 };
-use crate::{http::ApiState, mdns::Mdns, nvs::ConfigStore, random::EspRandom};
 
 fn main() {
-    // The HTTP listener outlives `run`, so a fatal error restarts the device
+    // The HTTP listener outlives `boot`, so a fatal error restarts the device
     // with the server still running instead of tearing it down.
     let mut listener = None;
-    if let Err(error) = run(&mut listener) {
-        log::error!("firmware startup failed: {error:#}");
-        unsafe { esp_idf_svc::sys::esp_restart() };
+    match boot(&mut listener) {
+        Ok(device) => device.run(),
+        Err(error) => {
+            log::error!("firmware startup failed: {error:#}");
+            reset::restart()
+        }
     }
 }
 
-fn run(listener: &mut Option<http::Listener>) -> Result<()> {
+/// Never inlined: its variables take most of the main task's stack, which the
+/// actions of the buttons need after the boot.
+#[inline(never)]
+fn boot(listener: &mut Option<http::Listener>) -> Result<Device> {
     // Required by esp-idf-sys to link runtime patches on an ESP-IDF target.
     esp_idf_svc::sys::link_patches();
     // Before anything else logs: this both starts the capture and rescues the
@@ -91,7 +104,7 @@ fn run(listener: &mut Option<http::Listener>) -> Result<()> {
     let peripherals = Peripherals::take()?;
     let event_loop = EspSystemEventLoop::take()?;
     #[cfg(not(feature = "qemu"))]
-    let _wifi_events = wifi::observe_station_events(&event_loop)?;
+    let wifi_events = wifi::observe_station_events(&event_loop)?;
     let store = Arc::new(Mutex::new(ConfigStore::open(
         EspDefaultNvsPartition::take()?,
     )?));
@@ -148,14 +161,6 @@ fn run(listener: &mut Option<http::Listener>) -> Result<()> {
         persisted,
         &setup_network,
     )?;
-    // The composition root holds the network link for the life of the process.
-    // On hardware the recovery boot loop drives station retries through it; the
-    // QEMU link has no radio and only needs to stay alive.
-    #[cfg(not(feature = "qemu"))]
-    let mut network = network;
-    #[cfg(feature = "qemu")]
-    let _network = network;
-
     // A restart before commissioning drops the levels an activation staged but
     // keeps the catalog, whose active profile then names levels not in use.
     audio_profiles.reconcile_active_audio(config.audio);
@@ -189,7 +194,6 @@ fn run(listener: &mut Option<http::Listener>) -> Result<()> {
     let state = Arc::new(ApiState {
         control: Mutex::new(()),
         restart: Default::default(),
-        button_action: Default::default(),
         mode,
         hostname: local_hostname,
         config: Arc::new(Mutex::new(config)),
@@ -220,18 +224,14 @@ fn run(listener: &mut Option<http::Listener>) -> Result<()> {
     };
     #[cfg(feature = "qemu")]
     let captive_portal_address = None;
-    if let Err(error) = status_light::start(
-        Arc::clone(&state.board),
-        Arc::clone(&state.config),
-        mode.setup_network_active(),
-        state.health.status,
-        state.stream.clone(),
-    ) {
+    let status_light = StatusLight::new(&state.board).unwrap_or_else(|error| {
         log::warn!("status light unavailable: {error:#}");
-    }
-    if let Err(error) = buttons::start(Arc::clone(&state)) {
+        StatusLight::default()
+    });
+    let buttons = Buttons::new(&state.board).unwrap_or_else(|error| {
         log::warn!("buttons unavailable: {error:#}");
-    }
+        Buttons::default()
+    });
     streamline_core::boot_health::start(
         mode,
         || http::start(listener, Arc::clone(&state), captive_portal_address),
@@ -241,7 +241,7 @@ fn run(listener: &mut Option<http::Listener>) -> Result<()> {
     .map_err(|error| management_startup_error(&state.store, error))?;
     log::info!("console ready");
     #[cfg(not(feature = "qemu"))]
-    let _dns_responder = match captive_portal_address {
+    let dns_responder = match captive_portal_address {
         Some(address) => match DnsResponder::start(address) {
             Ok(responder) => {
                 log::info!("setup captive portal ready at http://{address}/");
@@ -254,120 +254,53 @@ fn run(listener: &mut Option<http::Listener>) -> Result<()> {
         },
         None => None,
     };
-    let booted_at = Instant::now();
-    let mut auto_update_timer = update::AutoUpdateTimer::default();
+    Ok(Device {
+        state,
+        buttons,
+        status_light,
+        supervisor: Supervisor::new(network),
+        #[cfg(not(feature = "qemu"))]
+        _wifi_events: wifi_events,
+        #[cfg(not(feature = "qemu"))]
+        _dns_responder: dns_responder,
+    })
+}
+
+/// The device after its boot. The main task runs everything here that repeats,
+/// because each task of its own would hold a stack for good.
+struct Device {
+    state: Arc<ApiState>,
+    buttons: Buttons,
+    status_light: StatusLight,
+    supervisor: Supervisor,
     #[cfg(not(feature = "qemu"))]
-    let mut link = reconnect::LinkSupervisor::default();
+    _wifi_events: EspSubscription<'static, System>,
     #[cfg(not(feature = "qemu"))]
-    let mut reconnect_timer = reconnect::ReconnectTimer::default();
-    loop {
-        FreeRtos::delay_ms(1_000);
-        if state.restart.is_pending() {
-            continue;
-        }
-        match mode {
-            Mode::Provisioned => {
-                #[cfg(not(feature = "qemu"))]
-                match link.tick(booted_at.elapsed(), wifi::station_connected(&network)) {
-                    reconnect::LinkAction::Wait => {}
-                    reconnect::LinkAction::Retry => {
-                        wifi::reconnect_station(&mut network);
-                    }
-                    // Boot retries the saved network and falls back to recovery
-                    // while it stays absent. Startup already confirmed the image.
-                    reconnect::LinkAction::Restart => {
-                        let admitted =
-                            state
-                                .restart
-                                .request_when_idle(&state.control, &state.ota, || {
-                                    Ok::<_, std::convert::Infallible>(())
-                                });
-                        if matches!(admitted, Ok(true)) {
-                            log::warn!(
-                                "Wi-Fi lost for {} s; restarting to fall back to the setup network",
-                                reconnect::RECOVERY_AFTER.as_secs()
-                            );
-                        }
-                        continue;
-                    }
-                }
-                if state
-                    .stream
-                    .as_ref()
-                    .is_some_and(|stream| stream.restart_needed())
-                {
-                    let admitted =
-                        state
-                            .restart
-                            .request_when_idle(&state.control, &state.ota, || {
-                                Ok::<_, std::convert::Infallible>(())
-                            });
-                    if matches!(admitted, Ok(true)) {
-                        log::warn!("audio queue memory stayed unavailable; restarting");
-                    }
-                    continue;
-                }
-                let schedule = state
-                    .config
-                    .lock()
-                    .map_err(|_| anyhow::anyhow!("configuration lock poisoned"))?
-                    .auto_update_schedule;
-                let audio_idle = state
-                    .stream
-                    .as_ref()
-                    .map(|stream| !stream.snapshot().playing)
-                    .unwrap_or(true);
-                if auto_update_timer.take_due(booted_at.elapsed(), schedule, audio_idle) {
-                    let _control = state.control.lock().expect("control lock poisoned");
-                    if state.restart.is_pending() {
-                        continue;
-                    }
-                    log::info!("automatic firmware update check started");
-                    if let Err(error) = ota::spawn_update(
-                        Arc::clone(&state.ota),
-                        Arc::clone(&state.store),
-                        ota::Source::LatestRelease,
-                        state.stream.clone(),
-                    ) {
-                        log::warn!("automatic firmware update check could not start: {error:#}");
-                        auto_update_timer.start_failed(booted_at.elapsed());
-                    }
-                }
+    _dns_responder: Option<DnsResponder>,
+}
+
+impl Device {
+    /// The cadence that [`Buttons`] debounces at.
+    const TICK: Duration = Duration::from_millis(20);
+    const SUPERVISION_INTERVAL: Duration = Duration::from_secs(1);
+    /// How long a client has to receive the answer that announces a restart.
+    const RESTART_DELAY: Duration = Duration::from_millis(500);
+
+    fn run(mut self) -> ! {
+        let started = Instant::now();
+        let mut supervise_at = Self::SUPERVISION_INTERVAL;
+        while !self.state.restart.is_pending() {
+            std::thread::sleep(Self::TICK);
+            let now = started.elapsed();
+            self.buttons.poll(&self.state);
+            self.status_light.render(&self.state, now);
+            if now >= supervise_at {
+                supervise_at = now + Self::SUPERVISION_INTERVAL;
+                self.supervisor.tick(&self.state, now);
             }
-            // A device that fell back to recovery keeps its setup AP up while it
-            // retries the saved Wi-Fi. Once the home network answers, confirm the
-            // running slot (reaching it proves the image boots) and reboot into
-            // the normal provisioned path, which brings up audio, mDNS, and the
-            // stream. Confirming before the reboot keeps a transient outage right
-            // after an OTA from tripping the pending-verify rollback.
-            #[cfg(not(feature = "qemu"))]
-            Mode::Recovery if reconnect_timer.take_due(booted_at.elapsed()) => {
-                log::info!("recovery: retrying the saved Wi-Fi");
-                if wifi::reconnect_station(&mut network) {
-                    let probes = streamline_core::boot_health::PROBES
-                        .into_iter()
-                        .try_for_each(http::probe);
-                    if let Err(error) = probes {
-                        log::warn!("recovery: management probe failed: {error:#}");
-                        continue;
-                    }
-                    match state.restart.request_when_idle(
-                        &state.control,
-                        &state.ota,
-                        ota::mark_current_valid,
-                    ) {
-                        Ok(true) => log::info!("recovery: rejoining the saved network"),
-                        Ok(false) => {
-                            log::info!("recovery: rejoin deferred while device is busy")
-                        }
-                        Err(error) => {
-                            log::warn!("recovery: slot confirmation failed: {error:#}")
-                        }
-                    }
-                }
-            }
-            _ => {}
         }
+        std::thread::sleep(Self::RESTART_DELAY);
+        reset::restart()
     }
 }
 
@@ -384,12 +317,10 @@ fn management_startup_error(store: &Mutex<ConfigStore>, error: anyhow::Error) ->
 /// What every `network_boot` variant delivers: the live network link, which
 /// the composition root holds for the life of the process, and the resolved
 /// boot state everything downstream consumes.
-type NetworkBoot = (NetworkLink, SetupState);
-
 #[cfg(not(feature = "qemu"))]
-type NetworkLink = wifi::WifiController<'static>;
+type NetworkBoot = (wifi::Link, SetupState);
 #[cfg(feature = "qemu")]
-type NetworkLink = openeth::EthConnection;
+type NetworkBoot = (openeth::Link, SetupState);
 
 // ---------------------------------------------------------------------------
 // Hardware image: Wi-Fi station with the setup-AP fallback, audio bring-up.

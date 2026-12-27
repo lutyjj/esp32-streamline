@@ -5,8 +5,8 @@ use embedded_svc::io::Write;
 use serde::Serialize;
 use streamline_core::{api, buffered_writer::BufferedWriter, mutation::MutationError};
 
-/// Hand off to the reserved restart worker before writing the response.
-/// A disconnected client cannot cancel a committed configuration change.
+/// Request the restart before writing the response, so a disconnected client
+/// cannot cancel a committed configuration change.
 pub(super) fn reboot_response<C>(
     request: embedded_svc::http::server::Request<C>,
     restart: &streamline_core::restart::Restart,

@@ -29,7 +29,7 @@ pub const AUTO_UPDATE_INITIAL_DELAY: Duration = Duration::from_secs(10 * 60);
 /// Monotonic schedule for automatic release installs.
 ///
 /// The clock stays outside this unit so host tests use plain durations and the
-/// ESP-IDF boot loop supplies its own monotonic elapsed time.
+/// ESP-IDF main loop supplies its own monotonic elapsed time.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct AutoUpdateTimer {
     last_attempt: Option<Duration>,

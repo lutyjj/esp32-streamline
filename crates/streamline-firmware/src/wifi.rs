@@ -35,6 +35,8 @@ use streamline_core::{
 };
 
 pub type WifiController<'d> = BlockingWifi<EspWifi<'d>>;
+/// The live Wi-Fi connection. Dropping it stops the radio.
+pub type Link = WifiController<'static>;
 
 /// The latest station disconnect reason; zero while associated or before any
 /// attempt.
@@ -139,10 +141,6 @@ const CONNECT_RETRY_DELAY_MS: u32 = 2_000;
 /// five seconds total.
 const AP_READY_POLLS: u32 = 50;
 const AP_READY_POLL_INTERVAL_MS: u32 = 100;
-/// Bounded poll for the station address after a recovery association attempt,
-/// covering the DHCP lease. About five seconds total.
-const STATION_READY_POLLS: u32 = 50;
-const STATION_READY_POLL_INTERVAL_MS: u32 = 100;
 
 /// Apply the saved home network as the station configuration, shared by the
 /// initial connect and recovery. The auth mode is ESP-IDF's threshold: a
@@ -272,7 +270,7 @@ pub fn start_setup_ap(
 /// Start the setup AP alongside a station that keeps retrying the saved Wi-Fi.
 /// A provisioned device that fell back to recovery runs both interfaces, so the
 /// owner keeps a reachable console while the device rejoins its home network on
-/// its own through repeated [`reconnect_station`] calls. The AP stays up whether
+/// its own through repeated [`reconnect`] calls. The AP stays up whether
 /// or not the station associates.
 pub fn start_recovery_ap(
     wifi: &mut WifiController<'_>,
@@ -335,34 +333,16 @@ fn wait_access_point_ready(wifi: &mut WifiController<'_>, ap_only: bool) -> Resu
 }
 
 /// Association and DHCP must both be live; a cached lease is not connectivity.
-pub fn station_connected(wifi: &WifiController<'_>) -> bool {
+pub fn is_connected(wifi: &Link) -> bool {
     wifi.is_connected().unwrap_or(false) && station_ip().is_some()
 }
 
-/// Drive one station association attempt without tearing down the setup AP.
-///
-/// The station configuration is already set at boot, so this initiates
-/// association in provisioned or recovery mode and reports whether
-/// the station obtained an address. A failure leaves the AP up for the next
-/// attempt; success means the home network is reachable again.
-pub fn reconnect_station(wifi: &mut WifiController<'_>) -> bool {
-    // A prior attempt may have associated but leased an address only after its
-    // poll window closed; if the station now holds one, the network is back and
-    // there is no need to reconnect an already-connected station.
-    if station_connected(wifi) {
-        return true;
+/// Start one attempt to join the saved network, without waiting for its result,
+/// which [`is_connected`] shows. The setup AP stays up.
+pub fn reconnect(wifi: &mut Link) {
+    if let Err(error) = wifi.wifi_mut().connect() {
+        log::info!("Wi-Fi retry did not start: {error}");
     }
-    if let Err(error) = wifi.connect() {
-        log::info!("Wi-Fi retry did not associate: {error}");
-        return false;
-    }
-    for _ in 0..STATION_READY_POLLS {
-        if station_connected(wifi) {
-            return true;
-        }
-        FreeRtos::delay_ms(STATION_READY_POLL_INTERVAL_MS);
-    }
-    false
 }
 
 /// Make the setup AP's DNS responder authoritative in every DHCP lease.

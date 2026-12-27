@@ -1,24 +1,29 @@
-//! One-way restart handoff to a worker reserved before management starts.
+//! One-way request for a restart, which the device's main loop carries out.
 
-use std::sync::{Condvar, Mutex};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
 
 #[derive(Default)]
 pub struct Restart {
-    pending: Mutex<bool>,
-    ready: Condvar,
+    pending: AtomicBool,
 }
 
 impl Restart {
-    /// Admit an automatic restart only while no OTA worker or restart owns the
-    /// device. OTA admission must use the same control mutex. `prepare` runs
-    /// under that mutex, so it must not call the management HTTP server.
+    /// Admit an automatic restart only while no request, OTA worker or restart
+    /// owns the device; the caller tries again later. OTA admission must use the
+    /// same control mutex. `prepare` runs under that mutex, so it must not call
+    /// the management HTTP server.
     pub fn request_when_idle<E>(
         &self,
         control: &Mutex<()>,
         ota: &crate::update::progress::OtaProgress,
         prepare: impl FnOnce() -> Result<(), E>,
     ) -> Result<bool, E> {
-        let _control = control.lock().expect("control lock poisoned");
+        let Ok(_control) = control.try_lock() else {
+            return Ok(false);
+        };
         if self.is_pending() || ota.require_idle().is_err() {
             return Ok(false);
         }
@@ -28,23 +33,11 @@ impl Restart {
     }
 
     pub fn request(&self) {
-        *self.pending.lock().expect("restart lock poisoned") = true;
-        self.ready.notify_one();
+        self.pending.store(true, Ordering::Release);
     }
 
     pub fn is_pending(&self) -> bool {
-        *self.pending.lock().expect("restart lock poisoned")
-    }
-
-    pub fn wait(&self) {
-        drop(
-            self.ready
-                .wait_while(
-                    self.pending.lock().expect("restart lock poisoned"),
-                    |pending| !*pending,
-                )
-                .expect("restart lock poisoned"),
-        );
+        self.pending.load(Ordering::Acquire)
     }
 }
 
@@ -52,7 +45,6 @@ impl Restart {
 mod tests {
     use super::*;
     use crate::update::progress::{OtaProgress, Phase};
-    use std::sync::Arc;
 
     #[test]
     fn automatic_restart_defers_to_every_active_ota_phase() {
@@ -73,6 +65,21 @@ mod tests {
             );
             assert!(!restart.is_pending());
         }
+    }
+
+    #[test]
+    fn automatic_restart_defers_to_a_running_request() {
+        let control = Mutex::new(());
+        let restart = Restart::default();
+        let request = control.lock().unwrap();
+        assert_eq!(
+            restart.request_when_idle(&control, &OtaProgress::default(), || -> Result<(), ()> {
+                panic!("a running request must prevent slot confirmation");
+            }),
+            Ok(false)
+        );
+        drop(request);
+        assert!(!restart.is_pending());
     }
 
     #[test]
@@ -110,26 +117,5 @@ mod tests {
             restart.request_when_idle(&control, &ota, || Ok::<(), ()>(())),
             Ok(true)
         );
-    }
-
-    #[test]
-    fn request_survives_a_late_worker_and_cannot_be_cancelled() {
-        let restart = Restart::default();
-        assert!(!restart.is_pending());
-        restart.request();
-        restart.wait();
-        assert!(restart.is_pending());
-        restart.request();
-        assert!(restart.is_pending());
-    }
-
-    #[test]
-    fn request_wakes_the_reserved_worker() {
-        let restart = Arc::new(Restart::default());
-        let worker_restart = Arc::clone(&restart);
-        let worker = std::thread::spawn(move || worker_restart.wait());
-        restart.request();
-        worker.join().unwrap();
-        assert!(restart.is_pending());
     }
 }

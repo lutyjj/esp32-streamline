@@ -1,11 +1,11 @@
-//! Station retry cadence, and the sustained-loss rule that hands a provisioned
-//! device to recovery.
+//! Station retry cadence, the sustained-loss rule that hands a provisioned
+//! device to recovery, and the rule that brings it back.
 //!
-//! The boot loop supplies elapsed time and the Wi-Fi adapter attempts association.
+//! The main loop supplies elapsed time and the Wi-Fi adapter attempts association.
 
 use std::time::Duration;
 
-/// Wait this long after the boot loop starts before the first station retry,
+/// Wait this long after the main loop starts before the first station retry,
 /// giving a home router that powered up with the device time to finish booting.
 pub const RECONNECT_INITIAL_DELAY: Duration = Duration::from_secs(30);
 /// Spacing between station retries.
@@ -19,7 +19,7 @@ pub const RECOVERY_AFTER: Duration = Duration::from_secs(90);
 /// Monotonic schedule for background station retries.
 ///
 /// The clock stays outside this unit so host tests use plain durations and the
-/// ESP-IDF boot loop supplies its own monotonic elapsed time, matching
+/// ESP-IDF main loop supplies its own monotonic elapsed time, matching
 /// [`crate::update::AutoUpdateTimer`].
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ReconnectTimer {
@@ -28,9 +28,9 @@ pub struct ReconnectTimer {
 
 impl ReconnectTimer {
     /// Reserve a due station retry. The first attempt waits
-    /// [`RECONNECT_INITIAL_DELAY`] after the boot loop starts; later attempts are
+    /// [`RECONNECT_INITIAL_DELAY`] after the main loop starts; later attempts are
     /// spaced by [`RECONNECT_INTERVAL`]. Returns `true` at most once per window,
-    /// so the boot loop makes exactly one attempt per due tick.
+    /// so the main loop makes exactly one attempt per due tick.
     pub fn take_due(&mut self, now: Duration) -> bool {
         let due_at = self
             .last_attempt
@@ -44,7 +44,7 @@ impl ReconnectTimer {
     }
 }
 
-/// What the provisioned boot loop does about its station link on one tick.
+/// What a provisioned device does about its station link on one tick.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LinkAction {
     /// The link is up, or the next retry is not due yet.
@@ -77,6 +77,37 @@ impl LinkSupervisor {
             LinkAction::Retry
         } else {
             LinkAction::Wait
+        }
+    }
+}
+
+/// What a device in recovery does about its station link on one tick.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RecoveryAction {
+    /// The saved network is absent, and the next retry is not due yet.
+    Wait,
+    /// Attempt one station association.
+    Retry,
+    /// The saved network is back: restart into the provisioned boot. Repeats
+    /// every tick until the restart is admitted or the link is lost again.
+    Rejoin,
+}
+
+/// Station supervision for a boot that fell back to recovery: retries on the
+/// [`ReconnectTimer`] cadence until the saved network answers.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct RecoverySupervisor {
+    retries: ReconnectTimer,
+}
+
+impl RecoverySupervisor {
+    pub fn tick(&mut self, now: Duration, connected: bool) -> RecoveryAction {
+        if connected {
+            RecoveryAction::Rejoin
+        } else if self.retries.take_due(now) {
+            RecoveryAction::Retry
+        } else {
+            RecoveryAction::Wait
         }
     }
 }
@@ -164,6 +195,36 @@ mod tests {
         assert_eq!(
             link.tick(lost_again + RECOVERY_AFTER, false),
             LinkAction::Restart
+        );
+    }
+
+    #[test]
+    fn recovery_retries_an_absent_network_on_the_cadence() {
+        let mut recovery = RecoverySupervisor::default();
+        assert_eq!(recovery.tick(Duration::ZERO, false), RecoveryAction::Wait);
+        assert_eq!(
+            recovery.tick(RECONNECT_INITIAL_DELAY, false),
+            RecoveryAction::Retry
+        );
+        assert_eq!(
+            recovery.tick(RECONNECT_INITIAL_DELAY + SECOND, false),
+            RecoveryAction::Wait
+        );
+        assert_eq!(
+            recovery.tick(RECONNECT_INITIAL_DELAY + RECONNECT_INTERVAL, false),
+            RecoveryAction::Retry
+        );
+    }
+
+    #[test]
+    fn recovery_rejoins_until_the_restart_is_admitted() {
+        let mut recovery = RecoverySupervisor::default();
+        recovery.tick(RECONNECT_INITIAL_DELAY, false);
+        let joined_at = RECONNECT_INITIAL_DELAY + SECOND * 4;
+        assert_eq!(recovery.tick(joined_at, true), RecoveryAction::Rejoin);
+        assert_eq!(
+            recovery.tick(joined_at + SECOND, true),
+            RecoveryAction::Rejoin
         );
     }
 }

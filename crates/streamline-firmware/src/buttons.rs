@@ -1,12 +1,10 @@
-//! ESP-IDF GPIO poll task for the board's assignable buttons.
+//! The board's assignable buttons: reads them, and runs the action of each press.
 //!
-//! Each tick debounces every button through [`streamline_core::button::PressDetector`]
-//! and resolves a press to its effective action from the live configuration,
-//! so an assignment through the API applies without a reboot. Every action is
-//! the press-driven twin of an API capability and goes through the same flow
-//! the HTTP handler uses; a press can never do what a client cannot.
-
-use std::sync::Arc;
+//! [`streamline_core::button::PressDetector`] debounces every button, and the
+//! live configuration names its action, so an assignment through the API applies
+//! without a reboot. Every action is the press-driven twin of an API capability
+//! and goes through the same flow the HTTP handler uses; a press can never do
+//! what a client cannot.
 
 use anyhow::Result;
 use esp_idf_svc::hal::{
@@ -14,7 +12,7 @@ use esp_idf_svc::hal::{
     gpio::{Input, PinDriver, Pull},
 };
 use streamline_core::{
-    board,
+    board::{self, Board, Button},
     button::{self, ButtonAction, PressDetector},
     config::AudioSettings,
 };
@@ -24,25 +22,53 @@ use crate::{
     pins,
 };
 
-const POLL_MS: u32 = 20;
+/// The buttons of a board, each bound to its GPIO for the process lifetime, so
+/// no runtime path shares a pin.
+#[derive(Default)]
+pub struct Buttons(Vec<PolledButton>);
 
-/// The resident poll task only reads GPIOs and debounces; it matches the
-/// status-light task's budget. Keeping this small matters: thread stacks are
-/// heap allocations, and the OTA check's TLS peak needs most of the free heap.
-const POLL_STACK_BYTES: usize = 4_096;
-
-/// Executing an action can serialize a complete state generation, the same
-/// work the HTTP server sizes its stack for — so each press runs on a
-/// transient worker that returns its stack to the heap when the action ends.
-const ACTION_STACK_BYTES: usize = 16_384;
-
-/// A board button bound to its GPIO for the process lifetime, so no runtime
-/// path shares a pin.
 struct PolledButton {
-    id: String,
-    active_low: bool,
+    button: Button,
     input: PinDriver<'static, Input>,
     detector: PressDetector,
+}
+
+impl Buttons {
+    pub fn new(board: &Board) -> Result<Self> {
+        board
+            .buttons
+            .iter()
+            .map(|button| {
+                let pull = button_pull(button.gpio, button.active_low);
+                Ok(PolledButton {
+                    button: button.clone(),
+                    input: PinDriver::input(pins::input_pin(button.gpio), pull)?,
+                    detector: PressDetector::default(),
+                })
+            })
+            .collect::<Result<_>>()
+            .map(Self)
+    }
+
+    /// Run the action of every pressed button. While an API request holds the
+    /// control lock, the press waits for a later poll.
+    pub fn poll(&mut self, state: &ApiState) {
+        for polled in &mut self.0 {
+            let pressed = polled.input.is_low() == polled.button.active_low;
+            if !polled.detector.update(pressed) {
+                continue;
+            }
+            let Some(_control) = state.try_lock_control() else {
+                continue;
+            };
+            polled.detector.handled();
+            let action = state.lock_config().button_action(&polled.button);
+            log::info!("button '{}' pressed: {}", polled.button.id, action.as_str());
+            if !state.restart.is_pending() {
+                execute(state, action);
+            }
+        }
+    }
 }
 
 /// How long the boot-time probe lets the pull settle before sampling.
@@ -51,9 +77,9 @@ const PROBE_SETTLE_MS: u32 = 10;
 /// Whether the board's first button is held right now. Sampled once at boot,
 /// before the setup AP starts: a held button is the physical-presence signal
 /// that opens the AP for one boot when the password is unavailable (a worn
-/// label, a lost note). The pin driver is dropped before the poll task
+/// label, a lost note). The pin driver is dropped before [`Buttons`]
 /// claims it. A board without buttons has no override.
-pub fn setup_override_held(board: &board::Board) -> bool {
+pub fn setup_override_held(board: &Board) -> bool {
     let Some(spec) = board.buttons.first() else {
         return false;
     };
@@ -82,81 +108,7 @@ fn button_pull(gpio: u8, active_low: bool) -> Pull {
     }
 }
 
-/// Start polling the board's buttons. A board with no buttons starts no task.
-pub fn start(state: Arc<ApiState>) -> Result<()> {
-    if state.board.buttons.is_empty() {
-        return Ok(());
-    }
-    let mut buttons = Vec::with_capacity(state.board.buttons.len());
-    for spec in &state.board.buttons {
-        let pull = button_pull(spec.gpio, spec.active_low);
-        buttons.push(PolledButton {
-            id: spec.id.clone(),
-            active_low: spec.active_low,
-            input: PinDriver::input(pins::input_pin(spec.gpio), pull)?,
-            detector: PressDetector::new(),
-        });
-    }
-    std::thread::Builder::new()
-        .name("buttons".to_owned())
-        .stack_size(POLL_STACK_BYTES)
-        .spawn(move || loop {
-            for polled in &mut buttons {
-                let pressed = polled.input.is_low() == polled.active_low;
-                if polled.detector.update(pressed) {
-                    let action = effective_action(&state, &polled.id);
-                    log::info!("button '{}' pressed: {}", polled.id, action.as_str());
-                    spawn_action(&state, action);
-                }
-            }
-            FreeRtos::delay_ms(POLL_MS);
-        })?;
-    Ok(())
-}
-
-/// Run one press's action on a transient worker and return. Spawn failure —
-/// for example no heap for the stack while an OTA runs — drops the press with
-/// a log line instead of taking the poll task down.
-fn spawn_action(state: &Arc<ApiState>, action: ButtonAction) {
-    if action == ButtonAction::None {
-        return;
-    }
-    let Some(lease) = state.button_action.try_acquire() else {
-        log::warn!("button action ignored: another action is running");
-        return;
-    };
-    let state = Arc::clone(state);
-    let spawned = std::thread::Builder::new()
-        .name("button-action".to_owned())
-        .stack_size(ACTION_STACK_BYTES)
-        .spawn(move || {
-            let _lease = lease;
-            let _control = state.control.lock().expect("control lock poisoned");
-            if !state.restart.is_pending() {
-                execute(&state, action);
-            }
-        });
-    if let Err(error) = spawned {
-        log::warn!(
-            "button action '{}' could not start: {error}",
-            action.as_str()
-        );
-    }
-}
-
-/// The pressed button's action from the live configuration, falling back to
-/// its descriptor default when the configuration is unreadable.
-fn effective_action(state: &ApiState, id: &str) -> ButtonAction {
-    let Some(spec) = state.board.button(id) else {
-        return ButtonAction::None;
-    };
-    match state.config.lock() {
-        Ok(config) => config.button_action(spec),
-        Err(_) => spec.default_action,
-    }
-}
-
-fn execute(state: &Arc<ApiState>, action: ButtonAction) {
+fn execute(state: &ApiState, action: ButtonAction) {
     if matches!(action, ButtonAction::Restart | ButtonAction::FactoryReset) {
         if let Err(error) = state.ota.require_idle() {
             log::warn!("{} ignored: {error}", action.as_str());
@@ -201,7 +153,7 @@ fn execute(state: &Arc<ApiState>, action: ButtonAction) {
         }
         ButtonAction::Restart => {
             log::info!("restarting on button press");
-            restart();
+            state.restart.request();
         }
         ButtonAction::FactoryReset => {
             if let Err(error) = http::factory_reset(state) {
@@ -209,7 +161,7 @@ fn execute(state: &Arc<ApiState>, action: ButtonAction) {
                 return;
             }
             log::info!("settings erased on button press; rebooting into setup");
-            restart();
+            state.restart.request();
         }
     }
 }
@@ -219,17 +171,11 @@ fn execute(state: &Arc<ApiState>, action: ButtonAction) {
 /// — a step already at its limit — writes nothing, so a held button at the
 /// end of a range cannot wear flash.
 fn change_audio(
-    state: &Arc<ApiState>,
+    state: &ApiState,
     action: ButtonAction,
-    next: impl FnOnce(&streamline_core::board::Board, AudioSettings) -> AudioSettings,
+    next: impl FnOnce(&Board, AudioSettings) -> AudioSettings,
 ) {
-    let current = match state.config.lock() {
-        Ok(config) => config.audio,
-        Err(_) => {
-            log::error!("{} failed: configuration lock poisoned", action.as_str());
-            return;
-        }
-    };
+    let current = state.lock_config().audio;
     let audio = next(state.board.as_ref(), current);
     if audio == current {
         log::info!("{}: already at the limit", action.as_str());
@@ -245,8 +191,4 @@ fn change_audio(
         ),
         Err(error) => log::warn!("{} failed: {}", action.as_str(), error.message()),
     }
-}
-
-fn restart() -> ! {
-    unsafe { esp_idf_svc::sys::esp_restart() }
 }

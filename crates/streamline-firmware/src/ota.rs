@@ -368,7 +368,7 @@ fn install_and_reboot(
     // Let the console's status poll (1.5 s interval) observe the final state
     // before the reboot; a shorter window can fall between two polls.
     esp_idf_svc::hal::delay::FreeRtos::delay_ms(3_000);
-    unsafe { esp_idf_svc::sys::esp_restart() }
+    esp_idf_svc::hal::reset::restart()
 }
 
 /// Persist where an install stands, so the boot after it reads its outcome.

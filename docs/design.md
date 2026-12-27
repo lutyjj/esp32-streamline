@@ -357,15 +357,15 @@ what a client cannot:
 - **none** ignores the press.
 
 A button with no assignment fires its descriptor `default_action`.
-`POST /api/settings/button` takes an `id` and an `action`; the poll task reads
+`POST /api/settings/button` takes an `id` and an `action`; a press reads
 the live configuration, so a change applies without a reboot. `/api/status`
 reports each button under `capabilities.buttons` and the effective action under
 `button_actions` in `/api/settings`.
 
-A poll task debounces every button through an edge detector that fires exactly
-once per released-to-pressed transition and stays silent about the boot-time
-level. A button held at power-on or a line pinned at a constant level never
-fires. Internal pull resistors are enabled where the pin has
+An edge detector debounces every button, fires once per released-to-pressed
+transition and stays silent about the boot-time level. A press waits while an
+API request runs; more presses of that button in the meantime count as one. A button held at power-on or a line pinned at a constant
+level never fires. Internal pull resistors are enabled where the pin has
 them; input-only pins (GPIO 34–39) rely on the board's own resistor.
 
 The official ES8388 preset maps its six keys: KEY1 (GPIO36) toggles streaming,

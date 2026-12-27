@@ -121,30 +121,25 @@ pub const DEBOUNCE_POLLS: u8 = 2;
 
 /// Debounced edge detector for one polled button.
 ///
-/// Feed it the pressed level each poll; it reports `true` exactly once per
-/// released-to-pressed transition. The first poll seeds the state without
-/// firing, so a button held at boot — or a line QEMU holds at a constant
-/// level — produces no event until it is released and pressed again.
-#[derive(Debug)]
+/// Feed it the pressed level each poll; from a released-to-pressed transition
+/// on it reports the press until the caller says that it is [`Self::handled`].
+/// The first poll seeds the state without firing, so a button held at boot — or
+/// a line QEMU holds at a constant level — produces no event until it is
+/// released and pressed again.
+#[derive(Debug, Default)]
 pub struct PressDetector {
     /// The debounced level, `None` until the first poll seeds it.
     stable: Option<bool>,
     /// The level seen last poll and how many consecutive polls it has held.
     candidate: bool,
     held_polls: u8,
+    /// A press that the caller has not handled yet.
+    waiting: bool,
 }
 
 impl PressDetector {
-    pub const fn new() -> Self {
-        Self {
-            stable: None,
-            candidate: false,
-            held_polls: 0,
-        }
-    }
-
-    /// Advance one poll with the current pressed level. Returns `true` when a
-    /// debounced released-to-pressed transition completes.
+    /// Advance one poll with the current pressed level. Returns whether a press
+    /// waits to be handled; presses that come while one waits count as one.
     pub fn update(&mut self, pressed: bool) -> bool {
         if pressed == self.candidate {
             self.held_polls = self.held_polls.saturating_add(1);
@@ -152,17 +147,16 @@ impl PressDetector {
             self.candidate = pressed;
             self.held_polls = 1;
         }
-        if self.held_polls < DEBOUNCE_POLLS {
-            return false;
+        if self.held_polls >= DEBOUNCE_POLLS {
+            let previous = self.stable.replace(pressed);
+            self.waiting |= previous == Some(false) && pressed;
         }
-        let previous = self.stable.replace(pressed);
-        matches!(previous, Some(false)) && pressed
+        self.waiting
     }
-}
 
-impl Default for PressDetector {
-    fn default() -> Self {
-        Self::new()
+    /// Take the waiting press, whose action runs now.
+    pub fn handled(&mut self) {
+        self.waiting = false;
     }
 }
 
@@ -252,34 +246,60 @@ mod tests {
         assert_eq!(stepped_attenuation(&board, 0, false), 0);
     }
 
+    /// One poll of a caller that handles every press at once.
+    fn poll(detector: &mut PressDetector, pressed: bool) -> bool {
+        let fired = detector.update(pressed);
+        if fired {
+            detector.handled();
+        }
+        fired
+    }
+
     #[test]
     fn a_debounced_press_fires_exactly_once() {
-        let mut detector = PressDetector::new();
+        let mut detector = PressDetector::default();
         for _ in 0..4 {
-            assert!(!detector.update(false));
+            assert!(!poll(&mut detector, false));
         }
         assert!(
-            !detector.update(true),
+            !poll(&mut detector, true),
             "first pressed poll is not debounced"
         );
-        assert!(detector.update(true), "debounced press fires");
+        assert!(poll(&mut detector, true), "debounced press fires");
         for _ in 0..10 {
-            assert!(!detector.update(true), "holding fires nothing further");
+            assert!(!poll(&mut detector, true), "holding fires nothing further");
+        }
+    }
+
+    #[test]
+    fn a_press_waits_until_it_is_handled_and_then_counts_once() {
+        let mut detector = PressDetector::default();
+        for _ in 0..2 {
+            for pressed in [false, true] {
+                for _ in 0..DEBOUNCE_POLLS {
+                    detector.update(pressed);
+                }
+            }
+        }
+        assert!(detector.update(false), "a released press still waits");
+        detector.handled();
+        for _ in 0..DEBOUNCE_POLLS {
+            assert!(!detector.update(false));
         }
     }
 
     #[test]
     fn release_and_press_again_fires_again() {
-        let mut detector = PressDetector::new();
+        let mut detector = PressDetector::default();
         let mut presses = 0;
         for _ in 0..3 {
             for _ in 0..DEBOUNCE_POLLS + 1 {
-                if detector.update(false) {
+                if poll(&mut detector, false) {
                     presses += 1;
                 }
             }
             for _ in 0..DEBOUNCE_POLLS + 1 {
-                if detector.update(true) {
+                if poll(&mut detector, true) {
                     presses += 1;
                 }
             }
@@ -289,14 +309,14 @@ mod tests {
 
     #[test]
     fn bounce_shorter_than_the_debounce_window_fires_nothing() {
-        let mut detector = PressDetector::new();
+        let mut detector = PressDetector::default();
         for _ in 0..4 {
-            detector.update(false);
+            poll(&mut detector, false);
         }
         // Alternating polls never hold a level for the debounce window.
         for _ in 0..10 {
-            assert!(!detector.update(true));
-            assert!(!detector.update(false));
+            assert!(!poll(&mut detector, true));
+            assert!(!poll(&mut detector, false));
         }
     }
 
@@ -305,16 +325,16 @@ mod tests {
         // QEMU emulates no pull resistors, so an active-low key can read as
         // pressed forever; a held button at power-on looks the same. Neither
         // may fire an action.
-        let mut detector = PressDetector::new();
+        let mut detector = PressDetector::default();
         for _ in 0..100 {
-            assert!(!detector.update(true));
+            assert!(!poll(&mut detector, true));
         }
         // Only a real release and press produces an event.
         for _ in 0..DEBOUNCE_POLLS {
-            assert!(!detector.update(false));
+            assert!(!poll(&mut detector, false));
         }
-        assert!(!detector.update(true));
-        assert!(detector.update(true));
+        assert!(!poll(&mut detector, true));
+        assert!(poll(&mut detector, true));
     }
 
     fn default_board() -> board::Board {

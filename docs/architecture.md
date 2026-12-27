@@ -95,8 +95,9 @@ The core may define narrow traits that adapters implement, and it does not depen
 6. Startup publishes the device state to the HTTP routes; a request that arrives earlier waits for it. An empty admin key permits first commissioning; a stored key gates every write. Provisioned firmware is confirmed only after management probes succeed; in setup mode, an accepted Wi-Fi write confirms it before its reboot.
 7. Startup health records whether audio initialized and whether a bridge target exists. It does not control OTA rollback.
 
-Management startup reserves one restart worker before it publishes the device state to the routes.
-A successful rebooting mutation signals that worker before sending its response;
+After the boot, the main task runs one loop: it reads the buttons, drives the LEDs, supervises the network link and the automatic updates, and restarts the device on request. Work that repeats belongs there, because every task of its own keeps a stack allocated.
+
+A successful rebooting mutation requests the restart before sending its response;
 a disconnected client cannot cancel the reboot. Further HTTP and button writes
 are refused until restart. In setup mode, the board and the saved profiles
 persist at once. Every other setting stays in memory until commissioning
@@ -124,10 +125,10 @@ drivers own register order, muting, settling, and rollback. The hardware adapter
 binds their register bus to ESP-IDF I2C with a bounded write timeout.
 
 HTTP and physical-button operations share one control lock across validation,
-hardware application, persistence, and publication to readers. Button admission
-permits one transient action worker; it releases the slot on spawn failure or
-completion. This bounds stack use while preventing stale configuration copies
-from overwriting concurrent changes.
+hardware application, persistence, and publication to readers, so no operation
+overwrites a concurrent change with a stale copy of the configuration. The main
+task never waits for that lock: while a request holds it, a button press and the
+supervision wait for a later pass.
 
 For each captured packet, portable code computes levels and updates the signal gate. The firmware sends PCM while the gate reports playback and header-only silence records while idle. Both advance the capture sequence. Pausing streaming (`POST /api/stream` or a button assigned to it) stops both kinds of record. A bounded drop-oldest queue prevents a stalled network from blocking capture. The [PCM protocol](pcm-protocol.md) owns the bytes; the [PCM transport record](tcp-transport.md) owns mode selection, key lifecycle, task placement, timeouts, and reconnect behavior.
 

@@ -1,7 +1,8 @@
 /**
  * A Wi-Fi save: what the owner entered, the fields it sends, and the words
- * for a value the contract's rule refuses. A blank password keeps the one the
- * device stores, so an open network is an explicit choice (`open_network`).
+ * for a value the contract's rule refuses. A request without a password keeps
+ * the one the device stores, so an open network is an explicit choice
+ * (`open_network`).
  */
 
 import * as v from 'valibot';
@@ -24,13 +25,13 @@ export function storesWifiPassword(config: SettingsResponse | null | undefined):
   return Boolean(config?.ssid) && config?.open_network === false;
 }
 
-/** The network fields a save sends. An open network sends no password. */
+/** The network fields a save sends. A blank field and an open network send no password. */
 export function wifiRequest(
   entry: WifiEntry,
 ): Pick<WifiSettingsRequest, 'ssid' | 'password' | 'open_network'> {
   return {
     ssid: entry.ssid.trim(),
-    password: entry.open ? '' : entry.password,
+    password: entry.open || entry.password === '' ? undefined : entry.password,
     open_network: entry.open,
   };
 }
@@ -46,7 +47,7 @@ export function ssidProblem(value: string): string | null {
 
 /** Why the contract refuses `value` as the password; a blank one is the device's to judge. */
 export function passwordProblem(value: string): string | null {
-  return v.is(wifiRule.entries.password, value)
+  return value === '' || v.is(wifiRule.entries.password, value)
     ? null
     : 'A Wi-Fi password has 8 to 63 characters, or is the 64-digit hexadecimal key.';
 }

@@ -40,9 +40,8 @@ staying cloud-free.
 
 ## Authentication
 
-- Mutating endpoints (`/api/settings/*`, `/api/restart`, `/api/factory-reset`,
-  `/api/ota/*`, `/api/transport/*`, `/api/stream`) and the no-op key check
-  (`/api/unlock`) require the admin key through **RFC 7616 digest
+- Every `PUT`, `POST` and `DELETE`, the no-op key check at `/api/unlock`
+  included, requires the admin key through **RFC 7616 digest
   authentication**: the device answers an unauthenticated write with a 401
   challenge (`realm="streamline"`, `algorithm=SHA-256`, `qop=auth`), and the
   client proves possession by hashing the key with the challenge nonce, a

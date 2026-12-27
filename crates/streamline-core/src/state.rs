@@ -12,6 +12,10 @@ use crate::{
 
 /// Two snapshots, the marker and Wi-Fi state fit the 24 KB NVS partition with spare pages.
 pub const MAX_STATE_BYTES: usize = 3_840;
+/// Room that a snapshot without a configuration keeps free for one with the
+/// longest network values and an assignment for each LED and button, so that
+/// setup can finish on the board it accepted.
+const CONFIG_RESERVE_BYTES: usize = 1_344;
 pub const MAX_MARKER_BYTES: usize = 256;
 const COMMIT_KEY: &str = "state_commit";
 
@@ -105,7 +109,7 @@ pub enum StateError<E> {
     Storage(E),
     #[error("invalid configuration snapshot")]
     InvalidRecord,
-    #[error("complete configuration exceeds the {MAX_STATE_BYTES}-byte storage budget")]
+    #[error("the settings, the board and the audio profiles do not fit the storage together")]
     OversizedState,
 }
 
@@ -166,7 +170,12 @@ impl<S: GenerationStorage> StateStore<S> {
 
     pub fn save(&self, state: &PersistentState) -> Result<(), StateError<S::Error>> {
         let encoded = serde_json::to_string(state).map_err(|_| StateError::InvalidRecord)?;
-        if encoded.len() > MAX_STATE_BYTES {
+        let reserve = if state.config.is_some() {
+            0
+        } else {
+            CONFIG_RESERVE_BYTES
+        };
+        if encoded.len() + reserve > MAX_STATE_BYTES {
             return Err(StateError::OversizedState);
         }
         let current = self.committed()?;
@@ -694,5 +703,39 @@ mod tests {
         candidate.board_descriptor.as_mut().unwrap().push('x');
         assert_eq!(store.save(&candidate), Err(StateError::OversizedState));
         assert_eq!(store.storage.values(), before);
+    }
+
+    #[test]
+    fn a_board_accepted_before_setup_leaves_room_for_the_configuration() {
+        let store = StateStore::new(FakeStorage::default());
+        let mut config = state("setup").config.unwrap();
+        config.ssid = "s".repeat(crate::config::MAX_SSID_BYTES);
+        config.password = "a".repeat(64);
+        config.target_host = "h".repeat(253);
+        config.device_name = "ü".repeat(crate::config::MAX_DEVICE_NAME_CHARS);
+        config.led_roles = (0..board::MAX_LEDS)
+            .map(|n| (format!("status-led-{n}"), crate::led::LedRole::Status))
+            .collect();
+        config.button_actions = (0..board::MAX_BUTTONS)
+            .map(|n| {
+                (
+                    format!("side-button-{n}"),
+                    crate::button::ButtonAction::AttenuationDown,
+                )
+            })
+            .collect();
+        let mut candidate = state("setup");
+        candidate.config = None;
+        candidate.board_descriptor = Some(String::new());
+        let overhead = serde_json::to_string(&candidate).unwrap().len();
+        let room = MAX_STATE_BYTES - CONFIG_RESERVE_BYTES - overhead;
+
+        candidate.board_descriptor = Some("x".repeat(room + 1));
+        assert_eq!(store.save(&candidate), Err(StateError::OversizedState));
+        candidate.board_descriptor = Some("x".repeat(room));
+        assert_eq!(store.save(&candidate), Ok(()));
+
+        candidate.config = Some(config);
+        assert_eq!(store.save(&candidate), Ok(()));
     }
 }

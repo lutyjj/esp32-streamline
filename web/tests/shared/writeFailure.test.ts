@@ -7,7 +7,7 @@ const FAILED = 'The profiles did not change.';
 describe('writeFailure', () => {
   it('says a refusal did not happen, in the device’s words, field or not', () => {
     for (const error of [
-      new ApiError(400, 'A device keeps at most 8 profiles.', 'catalog'),
+      new ApiError(400, 'A device keeps at most 8 profiles.', 'profiles'),
       new ApiError(500, 'The device could not store the profiles.'),
     ]) {
       expect(writeFailure(error, FAILED, 'device')).toEqual({

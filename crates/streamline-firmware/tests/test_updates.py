@@ -227,7 +227,7 @@ def test_a_refused_update_leaves_the_device_running(
 
 def test_a_device_finds_and_installs_only_a_newer_release(provisioned_device: Emulator, test_images: Path) -> None:
     def ask(operation: str) -> Any:
-        provisioned_device.api.post(f"/api/ota/{operation}", status=202)
+        provisioned_device.api.post(f"/api/ota/{operation}", {}, status=202)
         deadline = time.monotonic() + _DOWNLOAD_TIMEOUT
         while (ota := _status(provisioned_device)["ota"])["busy"]:
             assert time.monotonic() < deadline, ota
@@ -279,14 +279,14 @@ def test_an_update_refuses_every_request_that_restarts(
     update_server.install("/stalled.bin", provisioned_device)
     assert update_server.stalled.wait(30)
 
-    # A handler would refuse the empty forms with 400.
-    for path in (
-        "/api/restart",
-        "/api/factory-reset",
-        "/api/ota/rollback",
-        "/api/settings/target",
-        "/api/settings/wifi",
+    # A handler would refuse the empty bodies with 400.
+    for refusal in (
+        device.post("/api/restart", status=409),
+        device.post("/api/factory-reset", status=409),
+        device.post("/api/ota/rollback", status=409),
+        device.put("/api/settings/target", {}, status=409),
+        device.put("/api/settings/wifi", {}, status=409),
     ):
-        assert "firmware update or check is in progress" in device.post(path, {}, status=409).text, path
-    device.post("/api/settings/name", {"name": "during-update"})
+        assert "firmware update or check is in progress" in refusal.text, refusal.request.path_url
+    device.put("/api/settings/name", {"name": "during-update"})
     assert _status(provisioned_device)["ota"]["phase"] == "downloading"

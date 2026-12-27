@@ -1,22 +1,26 @@
 /**
- * Writes on Device → Hardware that apply without a restart: the name and
- * what each button and LED does. Each needs the admin key and resolves null
- * when the owner declines to unlock; afterwards the console reads back where
- * the device reports the change, so a row shows what the device holds.
+ * Writes on Device → Hardware: the name, the board, and what each button and
+ * LED does. Each needs the admin key and resolves null when the owner declines
+ * to unlock. The device restarts to run as another board; after the others the
+ * console reads back where the device reports the change, so a row shows what
+ * the device holds.
  */
 
 import * as v from 'valibot';
 import {
   type Ack,
+  type Board,
   type ButtonAction,
   type LedRole,
+  setBoard,
   setButton,
   setLed,
   setName,
 } from '../../generated/api';
 import { NameSettingsRequest as nameRule } from '../../generated/rules';
 import { readAgain } from '../../shared/queries';
-import { withAccess } from './access';
+import { parseJsonFile } from '../lib/jsonFile';
+import { withAccess, withRestart } from './access';
 import { readBack } from './device';
 import { settingsQuery } from './queries';
 
@@ -24,6 +28,17 @@ async function settingsWrite(write: () => Promise<Ack>): Promise<Ack | null> {
   const done = await withAccess(write);
   if (done) await readAgain(settingsQuery);
   return done;
+}
+
+/** Run as the built-in board `id`. */
+export function selectBoard(id: string): Promise<Ack | null> {
+  return withRestart('the board', () => setBoard({ board_id: id }));
+}
+
+/** Run as the board that a file with `text` describes. */
+export async function loadBoard(text: string): Promise<Ack | null> {
+  const descriptor = parseJsonFile(text) as Board;
+  return withRestart('the board', () => setBoard({ descriptor }));
 }
 
 export function assignButton(id: string, action: ButtonAction): Promise<Ack | null> {

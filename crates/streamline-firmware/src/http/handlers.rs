@@ -102,8 +102,8 @@ pub(super) static ROUTES: [(Endpoint, Handler); api::ENDPOINTS.len()] = [
     ),
 ];
 
-/// The router refuses writes while the device restarts or updates, so no `POST`
-/// may stand in the table as a read.
+/// The router refuses writes while the device restarts or updates, so only a
+/// `GET` may stand in the table as a read.
 const _: () = {
     let mut index = 0;
     while index < ROUTES.len() {
@@ -117,7 +117,7 @@ const _: () = {
                 Read(_)
             ) | (
                 Endpoint {
-                    method: HttpMethod::Post,
+                    method: HttpMethod::Post | HttpMethod::Put | HttpMethod::Delete,
                     ..
                 },
                 Write(_)

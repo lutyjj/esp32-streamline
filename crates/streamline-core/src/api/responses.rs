@@ -387,7 +387,7 @@ pub struct AnalogPassthroughStatus {
     pub fault: Option<String>,
 }
 
-/// Runtime streaming control, flipped by `POST /api/stream` and the
+/// Runtime streaming control, flipped by `PUT /api/stream` and the
 /// `toggle_stream` button action. Not persisted: a reboot resumes streaming.
 #[derive(Serialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
@@ -408,7 +408,7 @@ pub struct IndicatorStatus {
 ///
 /// A panic writes an ELF core dump to its flash partition, where it survives
 /// the reboot and any rollback. `GET /api/coredump/image` downloads the bytes
-/// for `espcoredump.py`; `POST /api/coredump/erase` clears them.
+/// for `espcoredump.py`; `DELETE /api/coredump` clears them.
 #[derive(Serialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct CoredumpResponse {

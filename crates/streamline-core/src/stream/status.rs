@@ -66,7 +66,7 @@ pub struct StreamStatus {
     input: Mutex<Option<CaptureInput>>,
     /// Streaming pause: while set, captured packets are analyzed for the
     /// meters but never enqueued. Runtime-only state — a reboot resumes
-    /// streaming — flipped by `POST /api/stream` and the `toggle_stream`
+    /// streaming — flipped by `PUT /api/stream` and the `toggle_stream`
     /// button action.
     paused: AtomicBool,
     /// Transport quiesce: while set, capture stops enqueuing and the network

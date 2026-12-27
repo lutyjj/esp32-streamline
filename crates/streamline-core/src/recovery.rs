@@ -42,25 +42,29 @@ pub enum WifiPassword {
 }
 
 impl WifiPassword {
-    /// Read a form's password and open-network choice. A blank password keeps
-    /// the stored one, so only the explicit choice makes a network open.
-    pub fn from_form(password: String, open_network: bool) -> Result<Self, ConfigError> {
-        match (open_network, password.is_empty()) {
-            (true, true) => Ok(Self::Open),
-            (true, false) => Err(ConfigError::PasswordForOpenNetwork),
-            (false, true) => Ok(Self::Keep),
-            (false, false) => Ok(Self::Replace(password)),
+    /// Read a request's password and open-network choice. A stored empty
+    /// password marks an open network, so an empty one is refused here: only
+    /// the explicit choice makes a network open.
+    pub fn from_request(password: Option<String>, open_network: bool) -> Result<Self, ConfigError> {
+        match (open_network, password) {
+            (true, None) => Ok(Self::Open),
+            (true, Some(_)) => Err(ConfigError::PasswordForOpenNetwork),
+            (false, None) => Ok(Self::Keep),
+            (false, Some(password)) if password.is_empty() => {
+                Err(ConfigError::MalformedWifiPassword)
+            }
+            (false, Some(password)) => Ok(Self::Replace(password)),
         }
     }
 }
 
-/// Apply a Wi-Fi form without requiring the write-only values again. Missing
+/// Apply a Wi-Fi request without requiring the write-only values again. Missing
 /// target fields preserve their values, as they do outside recovery mode.
 pub fn replace_wifi(
     mut current: RuntimeConfig,
     ssid: String,
     password: WifiPassword,
-    admin_key: String,
+    admin_key: Option<String>,
     target_host: Option<String>,
     target_port: Option<u16>,
 ) -> Result<RuntimeConfig, ConfigError> {
@@ -73,7 +77,7 @@ pub fn replace_wifi(
         WifiPassword::Open => current.password.clear(),
     }
     current.ssid = ssid;
-    if !admin_key.is_empty() {
+    if let Some(admin_key) = admin_key {
         current.admin_key = admin_key;
     }
     current.update_target(target_host, target_port);
@@ -145,13 +149,13 @@ mod tests {
     }
 
     #[test]
-    fn blank_write_only_fields_and_omitted_target_preserve_the_recovery_baseline() {
+    fn omitted_fields_preserve_the_recovery_baseline() {
         let before = configured();
         let after = replace_wifi(
             before.clone(),
             "new-wifi".to_owned(),
             WifiPassword::Keep,
-            String::new(),
+            None,
             None,
             None,
         )
@@ -174,22 +178,24 @@ mod tests {
 
     #[test]
     fn only_the_explicit_choice_makes_a_network_open() {
-        assert_eq!(
-            WifiPassword::from_form(String::new(), true),
-            Ok(WifiPassword::Open)
-        );
-        assert_eq!(
-            WifiPassword::from_form(String::new(), false),
-            Ok(WifiPassword::Keep)
-        );
-        assert_eq!(
-            WifiPassword::from_form("home-password".to_owned(), false),
-            Ok(WifiPassword::Replace("home-password".to_owned()))
-        );
-        assert_eq!(
-            WifiPassword::from_form("home-password".to_owned(), true),
-            Err(ConfigError::PasswordForOpenNetwork)
-        );
+        let given = Some("home-password".to_owned());
+        for (password, open_network, expected) in [
+            (None, true, Ok(WifiPassword::Open)),
+            (None, false, Ok(WifiPassword::Keep)),
+            (
+                given.clone(),
+                false,
+                Ok(WifiPassword::Replace("home-password".to_owned())),
+            ),
+            (given, true, Err(ConfigError::PasswordForOpenNetwork)),
+            (
+                Some(String::new()),
+                false,
+                Err(ConfigError::MalformedWifiPassword),
+            ),
+        ] {
+            assert_eq!(WifiPassword::from_request(password, open_network), expected);
+        }
     }
 
     #[test]
@@ -199,7 +205,7 @@ mod tests {
             configured(),
             "cafe".to_owned(),
             WifiPassword::Open,
-            String::new(),
+            None,
             None,
             None,
         )
@@ -219,7 +225,7 @@ mod tests {
                     current,
                     "home-wifi".to_owned(),
                     WifiPassword::Keep,
-                    crate::config::TEST_ADMIN_KEY.to_owned(),
+                    Some(crate::config::TEST_ADMIN_KEY.to_owned()),
                     None,
                     None,
                 ),
@@ -244,7 +250,7 @@ mod tests {
             staged.clone(),
             "home-wifi".to_owned(),
             WifiPassword::Replace("home-password".to_owned()),
-            crate::config::TEST_ADMIN_KEY.to_owned(),
+            Some(crate::config::TEST_ADMIN_KEY.to_owned()),
             None,
             None,
         )
@@ -267,7 +273,7 @@ mod tests {
             current.clone(),
             "new-wifi".to_owned(),
             WifiPassword::Keep,
-            String::new(),
+            None,
             None,
             None,
         )
@@ -296,7 +302,7 @@ mod tests {
                 current,
                 "new-wifi".to_owned(),
                 WifiPassword::Keep,
-                String::new(),
+                None,
                 host.map(str::to_owned),
                 port,
             )

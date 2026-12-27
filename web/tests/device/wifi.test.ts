@@ -19,16 +19,16 @@ describe('wifiRequest', () => {
   it('sends no password for an open network, whatever the field holds', () => {
     expect(
       wifiRequest(entry({ ssid: ' home ', password: 'typed before ticking', open: true })),
-    ).toEqual({ ssid: 'home', password: '', open_network: true });
+    ).toEqual({ ssid: 'home', open_network: true });
   });
 
-  it('sends the typed password, or a blank one that keeps the stored password', () => {
+  it('sends the typed password, or none, which keeps the stored password', () => {
     expect(wifiRequest(entry({}))).toEqual({
       ssid: 'home',
       password: 'correct horse',
       open_network: false,
     });
-    expect(wifiRequest(entry({ password: '' })).password).toBe('');
+    expect(wifiRequest(entry({ password: '' })).password).toBeUndefined();
   });
 });
 

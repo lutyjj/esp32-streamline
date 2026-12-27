@@ -17,9 +17,6 @@ pub use catalog::{DEFAULT_BOARD_ID, builtin_catalog, find, resolve};
 pub use selection::{BoardSelection, select};
 pub use update::{BoardUpdate, BoardUpdateError, resolve_update};
 
-/// Largest custom descriptor accepted by the API and persistent store.
-pub const MAX_DESCRIPTOR_BYTES: usize = 3_072;
-
 /// Most LEDs a single board descriptor may advertise. Bounds the descriptor and
 /// the per-LED role map that rides in the persisted configuration record.
 pub const MAX_LEDS: usize = 8;

@@ -97,7 +97,7 @@ impl AudioProfileCatalog {
         &mut self,
         id: Option<&str>,
     ) -> Result<Option<AudioSettings>, AudioProfileError> {
-        let Some(id) = id.filter(|id| !id.is_empty()) else {
+        let Some(id) = id else {
             self.active_profile_id = None;
             return Ok(None);
         };

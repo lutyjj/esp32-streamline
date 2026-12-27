@@ -3,7 +3,7 @@
 //!
 //! A board advertises the buttons it wires (`crate::board::Button`); the user
 //! assigns each one an action. Every action is the press-driven twin of an
-//! API capability — `toggle_stream` is `POST /api/stream`, `restart` is
+//! API capability — `toggle_stream` is `PUT /api/stream`, `restart` is
 //! `POST /api/restart` — so a button can never do something a client cannot.
 //! A new action extends this enum with one variant and one dispatch arm.
 //!

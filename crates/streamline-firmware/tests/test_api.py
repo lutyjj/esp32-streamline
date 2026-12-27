@@ -246,7 +246,7 @@ def test_logs_capture_rust_records_behind_the_admin_key(authed_device_api: Devic
     # Reapply the current name to emit a Rust mDNS record without changing
     # device settings. This exercises the logger registration, not just its formatter.
     settings = authed_device_api.get("/api/settings").json()
-    authed_device_api.post("/api/settings/name", {"name": settings["device_name"]})
+    authed_device_api.put("/api/settings/name", {"name": settings["device_name"]})
     current = authed_device_api.get("/api/logs").json()["current"]
     assert "streamline_firmware::mdns: mDNS instance name set to" in current["text"]
 
@@ -257,12 +257,13 @@ def test_coredump_status_names_a_coherent_state(authed_device_api: DeviceApi) ->
     if status["present"]:
         pytest.skip("the device has a real crash dump, which this test would erase")
     authed_device_api.get("/api/coredump/image", status=404)
-    authed_device_api.post("/api/coredump/erase")
+    authed_device_api.delete("/api/coredump")
 
 
 def test_ota_refuses_an_address_that_it_cannot_use(authed_device_api: DeviceApi) -> None:
     # The latest release is for a request without an address only.
-    authed_device_api.post("/api/ota/update", {"url": "ftp://198.51.100.9/streamline.bin"}, status=400)
+    for body in (None, {"url": ""}, {"url": "ftp://198.51.100.9/streamline.bin"}):
+        authed_device_api.post("/api/ota/update", body, status=400)
 
 
 def test_rollback_is_refused_when_no_slot_is_available(authed_device_api: DeviceApi) -> None:
@@ -278,15 +279,16 @@ def test_rollback_is_refused_when_no_slot_is_available(authed_device_api: Device
 
 def test_invalid_wifi_credentials_leave_configuration_intact(authed_device_api: DeviceApi) -> None:
     before = authed_device_api.get("/api/settings").json()
-    for fields, refused in [
+    for body, refused in [
         ({"ssid": "x" * 33, "password": "test-password"}, "ssid"),
         ({"ssid": "é" * 17, "password": "test-password"}, "ssid"),
         ({"ssid": "test-network", "password": "x" * 65}, "password"),
         ({"ssid": "test-network", "password": "short"}, "password"),
+        ({"ssid": "test-network", "password": ""}, "password"),
         ({"ssid": "test-network", "password": "abc\0defgh"}, "password"),
-        ({"ssid": "test-network", "password": "test-password", "open_network": "true"}, "password"),
+        ({"ssid": "test-network", "password": "test-password", "open_network": True}, "password"),
         ({"ssid": "test-network", "password": "test-password", "target_host": "my bridge"}, "target_host"),
     ]:
-        refusal = authed_device_api.post("/api/settings/wifi", fields, status=400).json()
-        assert refusal["field"] == refused, (fields, refusal)
+        refusal = authed_device_api.put("/api/settings/wifi", body, status=400).json()
+        assert refusal["field"] == refused, (body, refusal)
     assert authed_device_api.get("/api/settings").json() == before

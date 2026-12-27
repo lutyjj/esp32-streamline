@@ -18,10 +18,10 @@ function handoff() {
 const HOME: WifiEntry = { ssid: '  studio ', password: 'correct horse', open: false };
 
 /** Answer every request as the device would to a saved Wi-Fi, keeping the body. */
-function accepting(): { body: URLSearchParams } {
-  const sent = { body: new URLSearchParams() };
+function accepting(): { body: unknown } {
+  const sent: { body: unknown } = { body: null };
   setTransport(async (request) => {
-    sent.body = new URLSearchParams(await request.text());
+    sent.body = await request.json();
     return new Response('{"rebooting":true}', { status: 200 });
   });
   return sent;
@@ -76,11 +76,12 @@ describe('joinNetwork', () => {
   it('sends the network with the generated admin key, and no bridge', async () => {
     const sent = accepting();
     await expect(joinNetwork(HOME)).resolves.toBe('confirmed');
-    expect(sent.body.get('ssid')).toBe('studio');
-    expect(sent.body.get('password')).toBe('correct horse');
-    expect(sent.body.get('open_network')).toBe('false');
-    expect(sent.body.get('admin_key')).toBe('generated-key');
-    expect(sent.body.has('target_host')).toBe(false);
+    expect(sent.body).toEqual({
+      ssid: 'studio',
+      password: 'correct horse',
+      open_network: false,
+      admin_key: 'generated-key',
+    });
   });
 
   it('hands off instead of waiting for a restart, and unlocks for a failed join', async () => {
@@ -95,8 +96,7 @@ describe('joinNetwork', () => {
     setupKey.value = '';
     const sent = accepting();
     await joinNetwork({ ssid: 'studio', password: '', open: false });
-    expect(sent.body.get('password')).toBe('');
-    expect(sent.body.get('admin_key')).toBe('');
+    expect(sent.body).toEqual({ ssid: 'studio', open_network: false });
     expect(isUnlocked()).toBe(false);
   });
 

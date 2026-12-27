@@ -220,8 +220,9 @@ The standalone container and Home Assistant app run the same process. `settings.
 Persistent and cross-boundary values enter business logic only after parsing and validation. Secrets never appear in read APIs, build artifacts, logs, issues, or documentation examples.
 
 The complete serialized configuration snapshot is limited to 3,840 UTF-8 bytes,
-including JSON escaping, custom board descriptors, and profiles. A save checks
-that limit before writing. The 24 KB NVS partition holds two snapshots and the
+including JSON escaping, custom board descriptors, and profiles. Before setup, a
+board and its profiles may use 2,496 of them, so that the configuration still
+fits. A save checks these limits before writing. The 24 KB NVS partition holds two snapshots and the
 commit marker as blobs, plus setup credentials, diagnostics, and radio
 calibration data. The Wi-Fi driver keeps its configuration in RAM because every
 boot applies the saved snapshot. NVS keeps a string within one page but splits

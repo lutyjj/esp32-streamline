@@ -209,12 +209,11 @@ Board support has three tiers:
   vendor, board family or revision, and codec variant when that affects
   behavior.
 - **Custom descriptors** use the same JSON contract as official presets. A
-  user-supplied descriptor is posted to `/api/settings/board`, stored in NVS,
+  user-supplied descriptor is sent to `/api/settings/board`, stored in NVS,
   resolved at boot, and accepted only when its compiled codec driver supports
   its I2C address, input lines, gain range, and attenuation range. The
-  descriptor is capped at 3,072 bytes to fit the configuration snapshot's
-  storage budget, so this path is for one selected board definition rather than
-  a downloaded board library.
+  descriptor shares the configuration snapshot's storage budget, so this path is
+  for one selected board definition rather than a downloaded board library.
 - **Custom firmware** covers boards that need a new codec driver, different
   clocking, or hardware behavior outside the descriptor contract. The hardware
   layer changes there; capture, transport, settings, and the console stay on
@@ -282,7 +281,7 @@ feeds the board's 3.5 mm output. The signal does not pass through the ADC,
 ESP32, or DAC. The route uses fixed 0 dB mixer and output settings. The unused
 `LOUT1/ROUT1` speaker path and its GPIO-controlled amplifier stay off.
 
-`POST /api/settings/analog-passthrough` persists the desired On/Off state. The
+`PUT /api/settings/analog-passthrough` persists the desired On/Off state. The
 settings response reports that intent; status reports intent, observed active
 state, and an optional codec fault. Enabling is rejected on an unsupported
 board. A codec write failure mutes and powers down the output pair, keeps the
@@ -318,7 +317,7 @@ A board descriptor advertises the LEDs it wires as `leds`, each with a stable
 
 A LED with no assignment uses its descriptor `default_role`, so a board author
 can wire a status light and leave decorative LEDs dark without any user action.
-`POST /api/settings/led` takes an `id` and a `role`; the render task reads the
+`PUT /api/settings/led` takes an `id` and a `role`; the render task reads the
 live configuration, so a change applies without a reboot. `/api/status` reports
 each LED under `capabilities.leds`, the effective role under `led_roles`, and
 whether any LED currently renders status under `indicator.available`.
@@ -338,18 +337,18 @@ action is the press-driven twin of an API capability, so a button can never do
 what a client cannot:
 
 - **toggle_stream** pauses or resumes streaming to the bridge, the same flip
-  as `POST /api/stream`. Capture and the level meters keep running; paused
+  as `PUT /api/stream`. Capture and the level meters keep running; paused
   packets consume sequence numbers so the bridge sees an honest timeline gap.
   `/api/status` reports this runtime state under `stream.enabled`. A reboot
   resumes streaming.
 - **cycle_input** selects the next advertised input line through the same flow
-  as `POST /api/settings/audio`, returning to custom settings.
+  as `PUT /api/settings/audio`, returning to custom settings.
 - **gain_up** and **gain_down** walk the input gain across the board's
   advertised range in eight steps. The official codec's nine-notch 3 dB
   PGA map advances one notch per press. **attenuation_up** and **attenuation_down**
   step the ADC attenuation 3 dB per press; more attenuation is quieter. All
   four clamp at the range ends, write nothing when already at a limit, and go
-  through the same `POST /api/settings/audio` flow.
+  through the same `PUT /api/settings/audio` flow.
 - **restart** and **factory_reset** mirror `POST /api/restart` and
   `POST /api/factory-reset`. Assigning factory reset gives an unreachable
   device a physical path to setup. It cannot be a descriptor default because
@@ -357,7 +356,7 @@ what a client cannot:
 - **none** ignores the press.
 
 A button with no assignment fires its descriptor `default_action`.
-`POST /api/settings/button` takes an `id` and an `action`; a press reads
+`PUT /api/settings/button` takes an `id` and an `action`; a press reads
 the live configuration, so a change applies without a reboot. `/api/status`
 reports each button under `capabilities.buttons` and the effective action under
 `button_actions` in `/api/settings`.
@@ -402,10 +401,11 @@ contract which reads need the bridge API token; it fails when a bridge write
 is not gated, since the bridge console sends the token with every write. The hand-written
 `deviceFetch` adapter owns admin-key injection, error normalization, and the
 replaceable transport used by tests. TypeScript rejects an unknown operation,
-form field, or response shape. The console's API section gives the address of
+request field, or response shape. The console's API section gives the address of
 the served contract, so a script reads the document the console was built from.
 
-Endpoint paths use nouns for state and verbs for actions. Every write requires
+Paths use nouns for state and verbs for actions, and bodies are JSON. `GET` reads state, `PUT`
+replaces it, `DELETE` erases it, and `POST` starts an action or creates something. Every write requires
 the admin key ([security.md](security.md)). Reads are open where they return
 facts chosen for publication; `/api/logs` and the `/api/coredump` reads are the
 exceptions, because they return whatever the firmware logged or held in memory

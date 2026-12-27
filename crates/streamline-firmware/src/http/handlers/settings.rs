@@ -7,7 +7,7 @@ use streamline_core::{
 
 use super::super::{
     Request,
-    requests::form,
+    requests::json,
     responses::{Answer, json_response},
 };
 use crate::device::Device;
@@ -73,7 +73,7 @@ pub(super) fn set_wifi(
     request: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {
-    let form: api::WifiSettingsRequest = form(request)?;
+    let body: api::WifiSettingsRequest = json(request)?;
     let current = device.lock_config().clone();
     // Commissioning may set the initial stream target in the same write,
     // because the device reboots onto the home network right after and the two
@@ -81,11 +81,11 @@ pub(super) fn set_wifi(
     // steady-state Wi-Fi change leaves the target alone.
     let next = recovery::replace_wifi(
         current,
-        form.ssid,
-        recovery::WifiPassword::from_form(form.password, form.open_network)?,
-        form.admin_key,
-        form.target_host,
-        form.target_port,
+        body.ssid,
+        recovery::WifiPassword::from_request(body.password, body.open_network)?,
+        body.admin_key,
+        body.target_host,
+        body.target_port,
     )?;
     // Validate and confirm before saving, so a rejected write changes nothing.
     device.validate_configuration(&next)?;
@@ -105,9 +105,9 @@ pub(super) fn set_target(
     request: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {
-    let form: api::TargetSettingsRequest = form(request)?;
+    let body: api::TargetSettingsRequest = json(request)?;
     device.update_configuration(|next| {
-        next.update_target(Some(form.target_host), form.target_port);
+        next.update_target(Some(body.target_host), body.target_port);
         Ok(Answer::AppliesAtBoot)
     })
 }
@@ -118,8 +118,8 @@ pub(super) fn set_name(
     request: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {
-    let form: api::NameSettingsRequest = form(request)?;
-    device.set_name(form.name.trim())?;
+    let body: api::NameSettingsRequest = json(request)?;
+    device.set_name(body.name.trim())?;
     Ok(Answer::Applied)
 }
 
@@ -131,12 +131,12 @@ pub(super) fn set_admin_key(
     request: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {
-    let form: api::AdminKeySettingsRequest = form(request)?;
+    let body: api::AdminKeySettingsRequest = json(request)?;
     device
         .mode
         .require_commissioned("replacing the admin key")?;
     device.update_configuration(|next| {
-        next.admin_key = form.admin_key;
+        next.admin_key = body.admin_key;
         Ok(Answer::Applied)
     })
 }
@@ -145,8 +145,8 @@ pub(super) fn set_firmware(
     request: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {
-    let form: api::FirmwareSettingsRequest = form(request)?;
-    let auto_update_schedule = match form.auto_update_schedule {
+    let body: api::FirmwareSettingsRequest = json(request)?;
+    let auto_update_schedule = match body.auto_update_schedule {
         api::AutoUpdateScheduleRequest::Disabled => AutoUpdateSchedule::Disabled,
         api::AutoUpdateScheduleRequest::Daily => AutoUpdateSchedule::Daily,
         api::AutoUpdateScheduleRequest::Weekly => AutoUpdateSchedule::Weekly,

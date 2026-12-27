@@ -3,7 +3,7 @@
 use std::sync::Mutex;
 
 use streamline_core::{
-    api::{Endpoint, HttpMethod},
+    api::Endpoint,
     auth::{DigestAuthenticator, Verdict},
 };
 
@@ -24,14 +24,10 @@ pub(super) fn authorize(
     admin_key: &str,
     authenticator: &Mutex<DigestAuthenticator>,
 ) -> Result<(), String> {
-    let method = match endpoint.method {
-        HttpMethod::Get => "GET",
-        HttpMethod::Post => "POST",
-    };
     let mut authenticator = authenticator.lock().expect("authenticator lock poisoned");
     let verdict = authenticator.authorize(
         admin_key,
-        method,
+        endpoint.method.as_str(),
         request.uri(),
         request.header("Authorization"),
         now_ms(),

@@ -1,6 +1,4 @@
-//! Request DTOs the device deserializes at its write endpoints.
-//!
-//! Form-encoded or JSON bodies validated at the boundary. The route table that
+//! The JSON bodies that the write operations take. The route table that
 //! references them and the response types live beside this module in `super`.
 //!
 //! JSON Schema counts characters, and the device counts some lengths in UTF-8
@@ -9,6 +7,8 @@
 //! accepts, and the device's refusal names the field for the rest.
 
 use serde::{Deserialize, Serialize};
+
+use crate::board::Board;
 
 #[derive(Debug, Deserialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
@@ -21,17 +21,16 @@ pub struct WifiSettingsRequest {
     )]
     pub ssid: String,
     /// WPA2 password: 8 to 63 bytes or a 64-digit hexadecimal PSK, without NUL.
-    /// Empty keeps the stored password, so a protected network that has none
-    /// stored needs one. Must be empty when `open_network` is true.
-    #[serde(default)]
+    /// Without one, a protected network keeps the stored password and needs one
+    /// to be stored. An open network takes none.
     #[cfg_attr(
         feature = "contract",
         schema(
             max_length = 64,
-            pattern = r"^(?:[\u0001-\u007F]{8,63}|[0-9A-Fa-f]{64}|[^\u0000]*[^\u0000-\u007F][^\u0000]*)?$"
+            pattern = r"^(?:[\u0001-\u007F]{8,63}|[0-9A-Fa-f]{64}|[^\u0000]*[^\u0000-\u007F][^\u0000]*)$"
         )
     )]
-    pub password: String,
+    pub password: Option<String>,
     /// Join `ssid` as an open network, without a password. The device then
     /// joins only an open network by that name.
     #[serde(default)]
@@ -42,11 +41,10 @@ pub struct WifiSettingsRequest {
     pub target_host: Option<String>,
     #[cfg_attr(feature = "contract", schema(minimum = 1, maximum = 65535))]
     pub target_port: Option<u16>,
-    /// Generated 48-character lowercase-hex admin key. Empty preserves the
-    /// stored key.
-    #[serde(default)]
-    #[cfg_attr(feature = "contract", schema(pattern = "^$|^[0-9a-f]{48}$"))]
-    pub admin_key: String,
+    /// Generated 48-character lowercase-hex admin key. Without one, the device
+    /// keeps the stored key.
+    #[cfg_attr(feature = "contract", schema(pattern = "^[0-9a-f]{48}$"))]
+    pub admin_key: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -55,7 +53,6 @@ pub struct WifiSettingsRequest {
 pub struct TargetSettingsRequest {
     /// Hostname or IP without a scheme, port, path, or spaces. Empty clears
     /// the target.
-    #[serde(default)]
     #[cfg_attr(feature = "contract", schema(pattern = r"^\s*[^:/\s]*\s*$"))]
     pub target_host: String,
     #[cfg_attr(feature = "contract", schema(minimum = 1, maximum = 65535))]
@@ -65,20 +62,17 @@ pub struct TargetSettingsRequest {
 #[derive(Debug, Deserialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
-pub struct TransportSettingsRequest {
-    pub contract_version: u8,
+pub struct TransportModeRequest {
     pub mode: crate::transport::TransportMode,
 }
 
 #[derive(Debug, Deserialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
-/// Select exactly one built-in id or a JSON-encoded custom descriptor.
+/// Name one built-in board or describe a custom one.
 pub struct BoardSettingsRequest {
     pub board_id: Option<String>,
-    /// JSON-encoded descriptor, capped at 3072 UTF-8 bytes by the device.
-    #[cfg_attr(feature = "contract", schema(max_length = 3072))]
-    pub descriptor: Option<String>,
+    pub descriptor: Option<Board>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -128,18 +122,9 @@ pub struct StreamRequest {
 #[derive(Debug, Deserialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
-pub struct AudioProfilesSettingsRequest {
-    /// JSON-encoded `AudioProfileCatalog`.
-    pub catalog: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-#[serde(deny_unknown_fields)]
 pub struct ActiveAudioProfileRequest {
-    /// Empty returns to custom audio settings.
-    #[serde(default)]
-    pub profile_id: String,
+    /// Null returns to custom audio settings.
+    pub profile_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -147,8 +132,7 @@ pub struct ActiveAudioProfileRequest {
 #[serde(deny_unknown_fields)]
 pub struct NameSettingsRequest {
     /// The name in mDNS too, which expects Unicode normalization form C there
-    /// (RFC 6763). The device keeps the text as sent.
-    #[serde(default)]
+    /// (RFC 6763). The device keeps the text as sent. Empty clears the name.
     #[cfg_attr(feature = "contract", schema(max_length = 32))]
     pub name: String,
 }
@@ -194,8 +178,8 @@ impl From<crate::config::AutoUpdateSchedule> for AutoUpdateScheduleRequest {
 #[derive(Default, Deserialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
-/// Empty installs the latest release if it is newer.
-pub struct OtaUpdateRequest {
+/// Without an address, the device installs the latest release if it is newer.
+pub struct InstallUpdateRequest {
     /// Address of a custom image to install instead, whatever its version. It
     /// needs a signature of the key that the device trusts. Query parameters
     /// are preserved; userinfo and fragments are rejected.
@@ -212,22 +196,18 @@ mod tests {
 
     #[test]
     fn request_dtos_reject_fields_outside_the_contract() {
-        let result = serde_urlencoded::from_str::<AudioSettingsRequest>(
-            "input_line=2&input_gain=0&adc_attenuation_db=0&unexpected=true",
+        let result = serde_json::from_str::<AudioSettingsRequest>(
+            r#"{"input_line":2,"input_gain":0,"adc_attenuation_db":0,"unexpected":true}"#,
         );
         assert!(result.is_err());
     }
 
     #[test]
-    fn request_dtos_decode_browser_urlencoded_forms() {
-        let form: WifiSettingsRequest =
-            serde_urlencoded::from_str("ssid=Studio+WiFi&target_host=bridge%2Elocal")
-                .expect("valid form");
-        assert_eq!(form.ssid, "Studio WiFi");
-        assert_eq!(form.target_host.as_deref(), Some("bridge.local"));
-        assert!(!form.open_network);
-        let form: WifiSettingsRequest =
-            serde_urlencoded::from_str("ssid=Cafe&open_network=true").expect("valid form");
-        assert!(form.open_network);
+    fn a_wifi_request_needs_only_a_name() {
+        let request: WifiSettingsRequest =
+            serde_json::from_str(r#"{"ssid":"Studio WiFi"}"#).expect("valid request");
+        assert_eq!(request.ssid, "Studio WiFi");
+        assert!(!request.open_network);
+        assert!(request.password.is_none() && request.admin_key.is_none());
     }
 }

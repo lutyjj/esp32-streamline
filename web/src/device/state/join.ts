@@ -46,7 +46,7 @@ export async function joinNetwork(entry: WifiEntry): Promise<JoinOutcome> {
   const request = wifiRequest(entry);
   let outcome: JoinOutcome;
   try {
-    await setWifi({ ...request, admin_key: setupKey.value });
+    await setWifi({ ...request, admin_key: setupKey.value || undefined });
     outcome = 'confirmed';
   } catch (error) {
     if (error instanceof ApiError) throw error;

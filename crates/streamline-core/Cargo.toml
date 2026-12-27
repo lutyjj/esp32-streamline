@@ -41,5 +41,3 @@ digest_auth = "0.4"
 # Proves the generated id pattern the console imports matches the device's own id
 # validation.
 regex = "1"
-# Reads forms as the device does.
-serde_urlencoded.workspace = true

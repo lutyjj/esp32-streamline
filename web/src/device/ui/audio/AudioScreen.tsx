@@ -147,7 +147,7 @@ function ProfileRow() {
             }))}
             value={catalog.active_profile_id ?? ''}
             disabled={choose.isPending || held !== null}
-            onValueChange={(next) => choose.mutate(next)}
+            onValueChange={(next) => choose.mutate(next || null)}
           />
         )}
         <Link href="/audio/profiles" className={buttonClass()}>

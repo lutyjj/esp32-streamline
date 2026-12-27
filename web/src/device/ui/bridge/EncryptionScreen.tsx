@@ -345,7 +345,7 @@ function Advanced({ transport }: { transport: TransportStatus }) {
         confirmLabel="Switch"
         destructive
         failed="The device stayed encrypted."
-        write={() => returnToCleartext(transport)}
+        write={() => returnToCleartext()}
       />
     </Card>
   );

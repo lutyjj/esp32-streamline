@@ -180,7 +180,7 @@ def provisioned_device(boot_device: BootDevice, provisioned_flash: Path, tmp_pat
 
 def commission(device: Emulator) -> None:
     """Set up the Wi-Fi and the admin key, which restarts the device."""
-    device.api.post(
+    device.api.put(
         "/api/settings/wifi", {"ssid": "qemu-test-network", "password": WIFI_PASSWORD, "admin_key": ADMIN_KEY}
     )
     device.wait_for_restart()

@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 it.each([
-  [{ password: '' }, 'needs its password'],
+  [{}, 'needs its password'],
   [{ password: 'correct horse', open_network: true }, 'has no password'],
   // The contract's rule refuses this one before the device's own checks.
   [{ password: 'short' }, ''],

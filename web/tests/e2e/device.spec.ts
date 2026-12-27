@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 
 // The device console against the fake device (src/device/mocks): linen's
@@ -357,16 +358,22 @@ test('a factory reset ends on the setup network it names', async ({ page }) => {
 test('a loaded board file says where the board comes from and offers the built-in one back', async ({
   page,
 }) => {
+  const builtIn = '../crates/streamline-core/boards/ai-thinker-esp32-audio-kit-v2-2-es8388.json';
   await page.goto('/#/device/hardware');
   await expect(page.getByText('This firmware', { exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Built-in board' })).toHaveCount(0);
-  await page.locator('input[type=file]').setInputFiles({
-    name: 'custom-board.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from('{}'),
-  });
+  await page.locator('input[type=file]').setInputFiles(builtIn);
   await page.getByRole('alertdialog').getByRole('button', { name: 'Restart' }).click();
   await answerKey(page, mockAdminKey);
+  await expect(page.getByText('choose a different id', { exact: false })).toBeVisible();
+
+  const own = { ...JSON.parse(readFileSync(builtIn, 'utf8')), id: 'own-board' };
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'own-board.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(own)),
+  });
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Restart' }).click();
   await expect(page.getByText('A board file', { exact: true })).toBeVisible();
 
   await page.getByRole('combobox', { name: 'Built-in board' }).click();

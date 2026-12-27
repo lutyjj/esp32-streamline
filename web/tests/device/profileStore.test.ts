@@ -75,9 +75,8 @@ describe('profile operations', () => {
     await deleteProfile(catalog()?.profiles[0]?.id ?? '');
     await importProfiles(exported);
     expect(names()).toEqual(['Turntable']);
-    await expect(importProfiles('{"not":"a catalog"}')).rejects.toMatchObject({
-      field: 'catalog',
-    });
+    await expect(importProfiles('{"not":"a catalog"}')).rejects.toMatchObject({ status: 400 });
+    await expect(importProfiles('not JSON')).rejects.toThrow('The file is not valid JSON.');
     const otherBoard = JSON.stringify({ ...JSON.parse(exported), board_id: 'another-board' });
     await expect(importProfiles(otherBoard)).rejects.toThrow(
       'These profiles are for another board.',
@@ -86,7 +85,7 @@ describe('profile operations', () => {
   });
 
   it('pass on the reason the device refuses a name', async () => {
-    await expect(saveProfile('x'.repeat(40))).rejects.toMatchObject({ field: 'catalog' });
+    await expect(saveProfile('x'.repeat(40))).rejects.toMatchObject({ field: 'profiles' });
     expect(names()).toEqual([]);
   });
 });
@@ -111,7 +110,7 @@ describe('switching profiles', () => {
     reads.length = 0;
     device.codecRunning = false;
     await refresh();
-    await expect(switchProfile('')).resolves.toMatchObject({ rebooting: true });
+    await expect(switchProfile(null)).resolves.toMatchObject({ rebooting: true });
     expect(reads).toEqual(['/api/status']);
   });
 });

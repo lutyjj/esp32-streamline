@@ -1,6 +1,5 @@
 """Setup of an emulated device, and the factory reset that returns to it."""
 
-import json
 import re
 from pathlib import Path
 
@@ -40,14 +39,14 @@ def test_settings_of_a_device_in_setup_wait_for_its_commissioning(boot_device: B
     device = boot_device(SETUP)
 
     # A restart would lose what these staged, so none of them restarts the device.
-    for path, fields in {
+    for path, body in {
         "/api/settings/name": {"name": "staged-name"},
-        "/api/settings/audio": {"input_line": "1", "input_gain": "0", "adc_attenuation_db": "9"},
-        "/api/settings/target": {"target_host": "192.0.2.20", "target_port": "39001"},
-        "/api/settings/analog-passthrough": {"enabled": "true"},
+        "/api/settings/audio": {"input_line": 1, "input_gain": 0, "adc_attenuation_db": 9},
+        "/api/settings/target": {"target_host": "192.0.2.20", "target_port": 39001},
+        "/api/settings/analog-passthrough": {"enabled": True},
         "/api/settings/firmware": {"auto_update_schedule": "disabled"},
     }.items():
-        assert device.api.post(path, fields).json() == {"ok": True}, path
+        assert device.api.put(path, body).json() == {"ok": True}, path
     staged = {
         "device_name": "staged-name",
         "input_line": 1,
@@ -72,8 +71,8 @@ def test_a_restart_before_commissioning_keeps_profiles_and_activates_none(boot_d
     levels = {"input_line": 1, "input_gain": 0, "adc_attenuation_db": 9}
     profiles = [{"id": "vinyl", "name": "Vinyl", "audio": levels}]
     saved = device.api.get("/api/audio-profiles").json() | {"profiles": profiles}
-    device.api.post("/api/settings/audio-profiles", {"catalog": json.dumps(saved)})
-    device.api.post("/api/settings/audio-profile", {"profile_id": "vinyl"})
+    device.api.put("/api/audio-profiles", saved)
+    device.api.put("/api/audio-profiles/active", {"profile_id": "vinyl"})
     assert device.api.get("/api/audio-profiles").json() == saved | {"active_profile_id": "vinyl"}
 
     device.api.post("/api/restart")
@@ -89,21 +88,21 @@ def test_a_restart_before_commissioning_keeps_profiles_and_activates_none(boot_d
 def test_only_an_explicit_choice_sets_up_an_open_network(boot_device: BootDevice) -> None:
     device = boot_device(SETUP)
     network = {"ssid": "qemu-open-network", "admin_key": ADMIN_KEY}
-    for fields, reason in [
+    for body, reason in [
         # On a device that has a password, a request without one keeps it.
         (network, "needs its password"),
-        (network | {"password": WIFI_PASSWORD, "open_network": "true"}, "has no password"),
+        (network | {"password": WIFI_PASSWORD, "open_network": True}, "has no password"),
     ]:
-        refusal = device.api.post("/api/settings/wifi", fields, status=400).json()
+        refusal = device.api.put("/api/settings/wifi", body, status=400).json()
         assert refusal["field"] == "password" and reason in refusal["error"], refusal
-    device.api.post("/api/settings/wifi", network | {"open_network": "true"})
+    device.api.put("/api/settings/wifi", network | {"open_network": True})
     device.wait_for_restart()
 
     provisioned = boot_device(PROVISIONED, flash=device.flash)
     settings = provisioned.api.get("/api/settings").json()
     assert (settings["ssid"], settings["open_network"]) == ("qemu-open-network", True)
     # A change from an open network to a protected one needs its password.
-    refusal = provisioned.api.post("/api/settings/wifi", {"ssid": "qemu-test-network"}, status=400).json()
+    refusal = provisioned.api.put("/api/settings/wifi", {"ssid": "qemu-test-network"}, status=400).json()
     assert refusal["field"] == "password", refusal
 
 
@@ -123,7 +122,7 @@ def test_a_factory_reset_erases_everything_but_the_setup_password(
 
     reset = device.api.post("/api/factory-reset").json()
     assert reset["rebooting"] is True
-    device.api.post("/api/settings/name", {"name": "too-late"}, status=503)
+    device.api.put("/api/settings/name", {"name": "too-late"}, status=503)
     password = reset["setup_network"]["password"]
     assert re.fullmatch(r"([a-km-np-z2-9]{4}-){3}[a-km-np-z2-9]{4}", password)
 

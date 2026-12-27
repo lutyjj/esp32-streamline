@@ -164,7 +164,7 @@ fn execute(device: &Device, action: ButtonAction) {
 }
 
 /// Apply an audio-mutating action through the same validate-apply-commit
-/// flow as `POST /api/settings/audio`. A press that would not change anything
+/// flow as `PUT /api/settings/audio`. A press that would not change anything
 /// — a step already at its limit — writes nothing, so a held button at the
 /// end of a range cannot wear flash.
 fn change_audio(

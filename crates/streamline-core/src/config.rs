@@ -43,11 +43,11 @@ pub const TARGET_HOST_PATTERN: &str = r"^\s*[^:/\s]*\s*$";
 /// A Wi-Fi network name without NUL; its byte limit rides `maxLength` as the
 /// character limit it implies.
 pub const WIFI_SSID_PATTERN: &str = r"^[^\u0000]*$";
-/// A WPA2 password as the contract states it: empty, 8 to 63 ASCII characters
+/// A WPA2 password as the contract states it: 8 to 63 ASCII characters
 /// other than NUL, 64 hexadecimal digits, or any value with a character beyond
 /// ASCII, which the device measures in bytes.
 pub const WIFI_PASSWORD_PATTERN: &str =
-    r"^(?:[\u0001-\u007F]{8,63}|[0-9A-Fa-f]{64}|[^\u0000]*[^\u0000-\u007F][^\u0000]*)?$";
+    r"^(?:[\u0001-\u007F]{8,63}|[0-9A-Fa-f]{64}|[^\u0000]*[^\u0000-\u007F][^\u0000]*)$";
 
 /// Whether a host character is a space: Unicode white space plus the
 /// byte-order mark, which JSON Schema's `\s` also matches. U+0085 is the one
@@ -520,6 +520,7 @@ mod tests {
             &wide,
             &too_wide,
             "nul\0inside",
+            "",
         ] {
             let accepted = is_valid_wifi_password(candidate);
             let matched = password.is_match(candidate);
@@ -529,10 +530,6 @@ mod tests {
                 assert!(matched || !accepted, "{candidate:?}");
             }
         }
-        assert!(
-            password.is_match(""),
-            "an empty password keeps the stored one"
-        );
 
         let ssid = pattern(WIFI_SSID_PATTERN);
         for candidate in ["home", "café 5G", &"s".repeat(MAX_SSID_BYTES), "a\0b"] {

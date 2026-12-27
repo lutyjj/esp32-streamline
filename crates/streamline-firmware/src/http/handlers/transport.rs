@@ -7,18 +7,17 @@ use streamline_core::{
     transport::{self, TransportMode},
 };
 
-use super::super::{Request, requests::form, responses::Answer};
+use super::super::{Request, requests::json, responses::Answer};
 use crate::device::Device;
 
 pub(super) fn set_transport_mode(
     request: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {
-    let form: api::TransportSettingsRequest = form(request)?;
+    let body: api::TransportModeRequest = json(request)?;
     device.update_configuration(|next| {
         let previous = next.transport.clone();
-        next.transport.contract_version = form.contract_version;
-        next.transport.mode = form.mode;
+        next.transport.mode = body.mode;
         next.transport.validate()?;
         Ok(if previous.requires_restart_to(&next.transport) {
             Answer::Restarting

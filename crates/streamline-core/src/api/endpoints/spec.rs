@@ -10,7 +10,7 @@ use utoipa::OpenApi;
 
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "StreamLine device API", version = "2.0.0"),
+    info(title = "StreamLine device API", version = "3.0.0"),
     paths(get_status, get_health, get_metrics, get_logs, get_coredump, download_coredump, erase_coredump, get_settings, get_audio_profiles, list_boards, list_bridges, get_openapi, set_wifi, set_target, set_transport_mode, stage_transport_key, verify_transport_key, activate_transport_key, discard_transport_key, recover_transport, set_board, set_audio, set_analog_passthrough, set_led, set_button, set_audio_profiles, activate_audio_profile, set_name, set_admin_key, set_firmware, set_stream, check_for_update, install_update, roll_back_update, unlock_device, restart_device, factory_reset_device),
     components(schemas(crate::board::Board, crate::profiles::AudioProfileCatalog)),
     modifiers(&Security, &Restarting)
@@ -44,8 +44,13 @@ impl utoipa::Modify for Restarting {
                 .paths
                 .paths
                 .get_mut(endpoint.path)
-                .and_then(|item| item.post.as_mut())
-                .expect("a restarting operation is a declared POST")
+                .and_then(|item| match endpoint.method {
+                    HttpMethod::Get => item.get.as_mut(),
+                    HttpMethod::Post => item.post.as_mut(),
+                    HttpMethod::Put => item.put.as_mut(),
+                    HttpMethod::Delete => item.delete.as_mut(),
+                })
+                .expect("a restarting operation is declared")
                 .extensions
                 .get_or_insert_with(Default::default)
                 .insert("x-restarting".into(), true.into());
@@ -64,11 +69,8 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
         .sum();
     assert_eq!(operation_count, ENDPOINTS.len(), "OpenAPI operation count");
     for endpoint in ENDPOINTS {
-        let verb = match endpoint.method {
-            HttpMethod::Get => "get",
-            HttpMethod::Post => "post",
-        };
-        let operation = &json["paths"][endpoint.path][verb];
+        let verb = endpoint.method.as_str().to_lowercase();
+        let operation = &json["paths"][endpoint.path][&verb];
         assert!(operation.is_object(), "missing {verb} {}", endpoint.path);
         assert_eq!(
             operation.get("security").is_some(),
@@ -89,7 +91,7 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     let schemas = &json["components"]["schemas"];
     assert_eq!(
         schemas["WifiSettingsRequest"]["properties"]["admin_key"]["pattern"],
-        format!("^$|{}", crate::config::ADMIN_KEY_PATTERN)
+        crate::config::ADMIN_KEY_PATTERN
     );
     assert_eq!(
         schemas["AdminKeySettingsRequest"]["properties"]["admin_key"]["pattern"],
@@ -122,13 +124,15 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
         schemas["TargetSettingsRequest"]["properties"]["target_host"]["pattern"],
         crate::config::TARGET_HOST_PATTERN
     );
-    // Every field a refusal can name is a field some write request carries.
-    let request_fields: std::collections::BTreeSet<&str> = schemas
-        .as_object()
-        .expect("schemas")
-        .iter()
-        .filter(|(name, _)| name.ends_with("Request"))
-        .filter_map(|(_, schema)| schema["properties"].as_object())
+    // Every field a refusal can name is a field some request body carries.
+    let request_fields: std::collections::BTreeSet<&str> = paths
+        .values()
+        .flat_map(|item| item.as_object().expect("path item").values())
+        .filter_map(|operation| {
+            operation["requestBody"]["content"]["application/json"]["schema"]["$ref"].as_str()
+        })
+        .filter_map(|reference| reference.rsplit('/').next())
+        .filter_map(|name| schemas[name]["properties"].as_object())
         .flat_map(|properties| properties.keys().map(String::as_str))
         .collect();
     for field in crate::mutation::field::ALL {
@@ -142,10 +146,6 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
         assert_eq!(port["minimum"], crate::config::MIN_PORT, "{request}");
         assert_eq!(port["maximum"], u16::MAX, "{request}");
     }
-    assert_eq!(
-        schemas["BoardSettingsRequest"]["properties"]["descriptor"]["maxLength"],
-        crate::board::MAX_DESCRIPTOR_BYTES
-    );
     // Profile import limits ride the schema so clients validate against the
     // contract. These bind the emitted keywords to the model's constants.
     let profile = &schemas["AudioProfile"]["properties"];

@@ -190,7 +190,7 @@ function Questions({
       setRefusal('');
       onDone();
     } catch (error) {
-      const refused = fieldErrors(error, ['catalog']).catalog;
+      const refused = fieldErrors(error, ['profiles']).profiles;
       setRefusal(refused ?? '');
       if (refused) return;
       onDone();

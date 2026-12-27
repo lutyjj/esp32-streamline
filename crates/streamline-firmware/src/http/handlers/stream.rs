@@ -2,19 +2,19 @@
 
 use streamline_core::{api, mutation::MutationError};
 
-use super::super::{Request, requests::form, responses::Answer};
+use super::super::{Request, requests::json, responses::Answer};
 use crate::device::Device;
 
 pub(super) fn set_stream(
     request: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {
-    let form: api::StreamRequest = form(request)?;
+    let body: api::StreamRequest = json(request)?;
     let Some(stream) = &device.stream else {
         return Err(MutationError::Unavailable(
             "audio capture is not running".to_owned(),
         ));
     };
-    stream.set_streaming_enabled(form.enabled);
+    stream.set_streaming_enabled(body.enabled);
     Ok(Answer::Applied)
 }

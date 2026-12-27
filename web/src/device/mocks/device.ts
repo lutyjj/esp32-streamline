@@ -2,9 +2,8 @@
  * In-memory fake device behind the generated device API. Reads serve one
  * state model, writes persist into it, and the unlock check, transport-key
  * lifecycle, and OTA phases follow the machines the firmware implements.
- * Writes decode their `application/x-www-form-urlencoded` bodies and check
- * them against the contract's generated rules. The generated handlers answer
- * every operation the fake does not keep state for.
+ * Writes check their bodies against the contract's generated rules. The
+ * generated handlers answer every operation the fake does not keep state for.
  */
 
 import { type HttpHandler, HttpResponse, http, type JsonBodyType } from 'msw';
@@ -47,8 +46,6 @@ import { deviceConfig, deviceStatus, discoveredBridges, setupNetwork } from './f
  * entropy in a test key.
  */
 export const MOCK_ADMIN_KEY = 'a'.repeat(48);
-/** The id the catalog names while the device runs as a board file, which no built-in board has. */
-const BOARD_FILE_ID = 'board-file';
 
 /** The newest release the fake knows, and the version a custom image lands on. */
 const MOCK_UPDATED_VERSION = '0.5.0-mock';
@@ -136,9 +133,6 @@ const CODEC_SILENT = {
   remedy: 'Check the board selection, then restart the device.',
 } as const;
 
-/** A request's generated rule: the fields it takes, and the values it accepts. */
-type RequestRule<T> = v.GenericSchema<unknown, T> & { entries: Record<string, unknown> };
-
 export class FakeDevice {
   readonly handlers: HttpHandler[];
   /** What a browse of the device's network finds; tests replace it. */
@@ -179,8 +173,8 @@ export class FakeDevice {
   private otaSteps: Array<() => void> = [];
   /** The stored crash dump's bytes; null while none is stored. */
   private coredump: ArrayBuffer | null = null;
-  /** The device runs as a board file it was given, in place of its built-in board. */
-  private boardFile = false;
+  /** The id of the board file that the device runs as, in place of its built-in board. */
+  private boardFileId: string | null = null;
   /** The setup network's credentials, stable for the device's life. */
   private setupNetwork = setupNetwork();
   /** The live digest nonce and its accepted count, as the firmware tracks. */
@@ -216,14 +210,14 @@ export class FakeDevice {
       getListBoardsMockHandler(() => this.boards()),
       getGetMetricsMockHandler(() => this.metricsText()),
       getGetOpenapiMockHandler(contract as GetOpenapi200),
-      this.write('/api/coredump/erase', null, () => {
+      this.write('delete', '/api/coredump', null, () => {
         this.coredump = null;
         return { ok: true };
       }),
-      this.write('/api/unlock', null, () => ({ ok: true })),
-      this.write('/api/settings/wifi', rules.WifiSettingsRequest, (body) => this.join(body)),
-      this.write('/api/settings/target', rules.TargetSettingsRequest, (body) => {
-        this.config.target_host = body.target_host ?? '';
+      this.write('post', '/api/unlock', null, () => ({ ok: true })),
+      this.write('put', '/api/settings/wifi', rules.WifiSettingsRequest, (body) => this.join(body)),
+      this.write('put', '/api/settings/target', rules.TargetSettingsRequest, (body) => {
+        this.config.target_host = body.target_host;
         this.config.target_port = body.target_port ?? this.config.target_port;
         this.status.target.target_host = this.config.target_host;
         this.status.target.target_port = this.config.target_port;
@@ -231,12 +225,12 @@ export class FakeDevice {
         // staged for commissioning instead of restarting.
         return this.status.mode === 'setup' ? { ok: true } : { ok: true, rebooting: true };
       }),
-      this.write('/api/settings/name', rules.NameSettingsRequest, (body) => {
-        this.config.device_name = body.name ?? '';
+      this.write('put', '/api/settings/name', rules.NameSettingsRequest, (body) => {
+        this.config.device_name = body.name;
         this.status.device_name = this.config.device_name;
         return { ok: true };
       }),
-      this.write('/api/settings/audio', rules.AudioSettingsRequest, (audio) => {
+      this.write('put', '/api/settings/audio', rules.AudioSettingsRequest, (audio) => {
         Object.assign(this.config, audio);
         Object.assign(this.status.audio, audio);
         // Like the firmware: levels set by hand are no profile's.
@@ -244,6 +238,7 @@ export class FakeDevice {
         return this.levelsApplied();
       }),
       this.write(
+        'put',
         '/api/settings/analog-passthrough',
         rules.AnalogPassthroughSettingsRequest,
         ({ enabled }) => {
@@ -254,61 +249,61 @@ export class FakeDevice {
           return { ok: true };
         },
       ),
-      this.write('/api/settings/led', rules.LedSettingsRequest, (body) => {
+      this.write('put', '/api/settings/led', rules.LedSettingsRequest, (body) => {
         const led = this.config.led_roles.find((role) => role.id === body.id);
         if (!led) return reject(400, 'This board has no such LED.', 'id');
         led.role = body.role;
         return { ok: true };
       }),
-      this.write('/api/settings/button', rules.ButtonSettingsRequest, (body) => {
+      this.write('put', '/api/settings/button', rules.ButtonSettingsRequest, (body) => {
         const button = this.config.button_actions.find((entry) => entry.id === body.id);
         if (!button) return reject(400, 'This board has no such button.', 'id');
         button.action = body.action;
         return { ok: true };
       }),
-      this.write('/api/stream', rules.StreamRequest, ({ enabled }) => {
+      this.write('put', '/api/stream', rules.StreamRequest, ({ enabled }) => {
         this.status.stream.enabled = enabled;
         return { ok: true };
       }),
-      this.write('/api/settings/board', rules.BoardSettingsRequest, (body) =>
+      this.write('put', '/api/settings/board', rules.BoardSettingsRequest, (body) =>
         this.selectBoard(body),
       ),
-      this.write('/api/settings/audio-profiles', rules.AudioProfilesSettingsRequest, (body) =>
-        this.replaceProfiles(body.catalog),
+      this.write('put', '/api/audio-profiles', rules.AudioProfileCatalog, (catalog) =>
+        this.replaceProfiles(catalog),
       ),
-      this.write('/api/settings/audio-profile', rules.ActiveAudioProfileRequest, (body) =>
-        this.activateProfile(body.profile_id ?? ''),
+      this.write('put', '/api/audio-profiles/active', rules.ActiveAudioProfileRequest, (body) =>
+        this.activateProfile(body.profile_id ?? null),
       ),
-      this.write('/api/settings/admin-key', rules.AdminKeySettingsRequest, (body) => {
+      this.write('put', '/api/settings/admin-key', rules.AdminKeySettingsRequest, (body) => {
         this.adminKey = body.admin_key;
         return { ok: true };
       }),
-      this.write('/api/settings/firmware', rules.FirmwareSettingsRequest, (body) => {
+      this.write('put', '/api/settings/firmware', rules.FirmwareSettingsRequest, (body) => {
         this.config.auto_update_schedule = body.auto_update_schedule;
         return { ok: true };
       }),
       // Like the firmware, a new mode restarts the device; the same one does not.
-      this.write('/api/settings/transport', rules.TransportSettingsRequest, ({ mode }) => {
+      this.write('put', '/api/transport/mode', rules.TransportModeRequest, ({ mode }) => {
         if (mode === this.transport().mode) return { ok: true };
         this.transport().mode = mode;
         this.status.target.transport = mode;
         return { ok: true, rebooting: true };
       }),
-      this.write('/api/transport/keys/stage', null, () => this.stageKey()),
-      this.write('/api/transport/keys/verify', null, () => {
+      this.write('post', '/api/transport/keys/stage', null, () => this.stageKey()),
+      this.write('post', '/api/transport/keys/verify', null, () => {
         if (!this.transport().pending_key_id) return reject(409, NO_PENDING_KEY);
         this.transport().pending_verified = true;
         return { ok: true };
       }),
-      this.write('/api/transport/keys/activate', null, () => this.activateKey()),
-      this.write('/api/transport/keys/discard', null, () => {
+      this.write('post', '/api/transport/keys/activate', null, () => this.activateKey()),
+      this.write('post', '/api/transport/keys/discard', null, () => {
         if (!this.transport().pending_key_id) return reject(409, NO_PENDING_KEY);
         this.transport().pending_key_id = null;
         this.transport().pending_verified = false;
         return { ok: true };
       }),
       // Like the firmware, recovery keeps only the active key and stages beside it.
-      this.write('/api/transport/recover', null, () => {
+      this.write('post', '/api/transport/recover', null, () => {
         Object.assign(this.transport(), {
           mode: 'cleartext',
           pending_key_id: null,
@@ -316,13 +311,15 @@ export class FakeDevice {
         this.status.target.transport = 'cleartext';
         return this.stageKey();
       }),
-      this.write('/api/ota/update', rules.OtaUpdateRequest, (body) => this.startUpdate(body)),
-      this.write('/api/ota/check', null, () => this.checkForUpdate()),
-      this.write('/api/ota/rollback', null, () => this.rollbackUpdate()),
-      this.write('/api/restart', null, () => ({ ok: true, rebooting: true })),
+      this.write('post', '/api/ota/update', rules.InstallUpdateRequest, (body) =>
+        this.startUpdate(body),
+      ),
+      this.write('post', '/api/ota/check', null, () => this.checkForUpdate()),
+      this.write('post', '/api/ota/rollback', null, () => this.rollbackUpdate()),
+      this.write('post', '/api/restart', null, () => ({ ok: true, rebooting: true })),
       // Reset erases the configuration but keeps the setup password: it is
       // device identity, and the response repeats the label credentials.
-      this.write('/api/factory-reset', null, () => {
+      this.write('post', '/api/factory-reset', null, () => {
         this.reset('first-boot');
         return { rebooting: true, setup_network: this.setupNetwork };
       }),
@@ -336,7 +333,7 @@ export class FakeDevice {
     const boot = this.status ? this.status.system.boot : null;
     // A device in use has panicked once; a reset erases the dump with the rest.
     this.coredump = scenario === 'steady' ? elfImage(MOCK_COREDUMP_BYTES) : null;
-    this.boardFile = false;
+    this.boardFileId = null;
     if (scenario === 'steady') {
       this.status = deviceStatus({ metrics: { playing: true } });
       this.config = deviceConfig();
@@ -486,20 +483,20 @@ export class FakeDevice {
   }
 
   /**
-   * POST: the body decoded into the types its rule names and checked against
-   * it, as the firmware refuses a request that breaks the contract, then
-   * applied. The result may be an error `HttpResponse`.
+   * A write: its body checked against the contract's rule, as the firmware
+   * refuses a request that breaks it, then applied. The result may be an error
+   * `HttpResponse`.
    */
   private write<T>(
+    method: 'post' | 'put' | 'delete',
     path: string,
-    rule: RequestRule<T> | null,
+    rule: v.GenericSchema<unknown, T> | null,
     apply: (body: T) => JsonBodyType | Response,
   ): HttpHandler {
-    return http.post(`*${path}`, async ({ request }) => {
+    return http[method](`*${path}`, async ({ request }) => {
       let body = undefined as T;
       if (rule) {
-        const form = await request.formData().catch(() => new FormData());
-        const checked = v.safeParse(rule, formFields(rule, form));
+        const checked = v.safeParse(rule, await request.json().catch(() => undefined));
         if (!checked.success) {
           const [issue] = checked.issues;
           const field = issue.path?.[0]?.key;
@@ -569,8 +566,8 @@ export class FakeDevice {
   private join(body: v.InferOutput<typeof rules.WifiSettingsRequest>): JsonBodyType | Response {
     const ssid = body.ssid.trim();
     if (!ssid) return reject(400, 'A network name is required.', 'ssid');
-    // Like the firmware: only `open_network` makes a network open, and a blank
-    // password keeps a stored one, which a saved open network does not have.
+    // Like the firmware: only `open_network` makes a network open, and a request
+    // without a password keeps a stored one, which a saved open network lacks.
     const open = body.open_network;
     if (open && body.password) {
       return reject(400, 'An open network has no password.', 'password');
@@ -677,7 +674,7 @@ export class FakeDevice {
     return {
       boards: [this.status.capabilities],
       selected_board: this.status.capabilities,
-      selected_board_id: this.boardFile ? BOARD_FILE_ID : this.status.capabilities.board_id,
+      selected_board_id: this.boardFileId ?? this.status.capabilities.board_id,
     };
   }
 
@@ -687,36 +684,25 @@ export class FakeDevice {
     if (body.board_id && body.board_id !== this.status.capabilities.board_id) {
       return reject(400, `unknown board descriptor '${body.board_id}'`, 'board_id');
     }
-    if (body.descriptor) {
-      try {
-        JSON.parse(body.descriptor);
-      } catch {
-        return reject(400, 'invalid board descriptor: not valid JSON', 'descriptor');
-      }
+    const id = body.descriptor?.id ?? null;
+    if (id === this.status.capabilities.board_id) {
+      return reject(
+        400,
+        `board descriptor id '${id}' is a built-in; choose a different id for a custom board`,
+        'descriptor',
+      );
     }
-    this.boardFile = Boolean(body.descriptor);
+    this.boardFileId = id;
     return { ok: true, rebooting: true };
   }
 
   /**
-   * Like the firmware: a catalog that breaks the contract's rule or names
-   * another board is refused, the file's active profile is ignored, and the
-   * one in use stays while the catalog keeps it.
+   * Like the firmware: a catalog for another board is refused, its active
+   * profile is ignored, and the one in use stays while the catalog keeps it.
    */
-  private replaceProfiles(text: string | undefined): JsonBodyType | Response {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text ?? '');
-    } catch {
-      return reject(400, 'This is not a profile catalog: not valid JSON.', 'catalog');
-    }
-    const checked = v.safeParse(rules.AudioProfileCatalog, parsed);
-    if (!checked.success) {
-      return reject(400, `This is not a profile catalog: ${checked.issues[0].message}.`, 'catalog');
-    }
-    const catalog: AudioProfileCatalog = checked.output;
+  private replaceProfiles(catalog: AudioProfileCatalog): JsonBodyType | Response {
     if (catalog.board_id !== this.status.capabilities.board_id) {
-      return reject(400, 'These profiles are for another board.', 'catalog');
+      return reject(400, 'These profiles are for another board.', 'board_id');
     }
     const active = this.profiles.active_profile_id;
     this.profiles = {
@@ -726,11 +712,11 @@ export class FakeDevice {
     return { ok: true };
   }
 
-  private activateProfile(profileId: string): JsonBodyType | Response {
+  private activateProfile(profileId: string | null): JsonBodyType | Response {
     if (profileId && !this.profiles.profiles.some((profile) => profile.id === profileId)) {
       return reject(400, 'No profile has that id.', 'profile_id');
     }
-    this.profiles.active_profile_id = profileId || null;
+    this.profiles.active_profile_id = profileId;
     const profile = this.profiles.profiles.find((entry) => entry.id === profileId);
     if (profile) Object.assign(this.status.audio, profile.audio);
     return this.levelsApplied();
@@ -748,9 +734,9 @@ export class FakeDevice {
 
   /**
    * Play the install out over the next status polls, ending on the new image.
-   * Like the firmware, an empty request installs the latest release.
+   * Like the firmware, a request without an address installs the latest release.
    */
-  private startUpdate(body: v.InferOutput<typeof rules.OtaUpdateRequest>): JsonBodyType {
+  private startUpdate(body: v.InferOutput<typeof rules.InstallUpdateRequest>): JsonBodyType {
     const ota = this.status.ota;
     const from = this.status.firmware_version;
     const release = ota.latest_version && ota.latest_version !== from ? ota.latest_version : '';
@@ -893,28 +879,6 @@ export class FakeDevice {
       '',
     ].join('\n');
   }
-}
-
-/**
- * A form body's fields as the types `rule` names them: the generated client
- * sends every value as text.
- */
-function formFields(rule: { entries: Record<string, unknown> }, form: FormData) {
-  return Object.fromEntries(
-    [...form.entries()].map(([name, value]) => {
-      let schema = rule.entries[name] as { type?: string; wrapped?: unknown } | undefined;
-      while (schema && 'wrapped' in schema) schema = schema.wrapped as typeof schema;
-      const text = String(value);
-      return [
-        name,
-        schema?.type === 'number'
-          ? Number(text)
-          : schema?.type === 'boolean'
-            ? text === 'true'
-            : text,
-      ];
-    }),
-  );
 }
 
 /** Bytes that open as an ELF file does, which is what a crash dump is. */

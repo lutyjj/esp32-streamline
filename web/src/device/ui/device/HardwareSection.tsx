@@ -18,13 +18,7 @@ import {
   useUnsavedChanges,
 } from 'linen';
 import { useRef, useState } from 'react';
-import {
-  type BoardSettingsRequest,
-  type ButtonAction,
-  getSetBoardUrl,
-  type LedRole,
-  setBoard,
-} from '../../../generated/api';
+import { type ButtonAction, getSetBoardUrl, type LedRole } from '../../../generated/api';
 import { FIELD_WIDTH } from '../../../shared/fieldWidth';
 import { fieldErrors } from '../../../shared/http';
 import { queryClient } from '../../../shared/queries';
@@ -34,14 +28,15 @@ import { WriteFailure } from '../../../shared/WriteFailure';
 import { writeFailure } from '../../../shared/writeFailure';
 import { BUTTON_ACTIONS, type ButtonRow, buttonRows, DESTRUCTIVE_ACTION } from '../../lib/buttons';
 import { LED_ROLES, type LedRow, ledRows } from '../../lib/leds';
-import { withRestart } from '../../state/access';
 import { status } from '../../state/device';
 import {
   assignButton,
   assignLed,
   cleanName,
+  loadBoard,
   nameProblem,
   renameDevice,
+  selectBoard,
 } from '../../state/hardware';
 import { updateLock } from '../../state/ota';
 import { boardsQuery, settingsQuery } from '../../state/queries';
@@ -131,7 +126,7 @@ function NameCard({ saved }: { saved: string }) {
 
 /** A board the owner asked to run as: a built-in one by id, or a board file. */
 interface BoardChoice {
-  request: BoardSettingsRequest;
+  run: () => Promise<unknown>;
   name: string;
 }
 
@@ -172,7 +167,7 @@ function BoardCard() {
             disabled={held !== null}
             onValueChange={(id) => {
               const board = boards.find((entry) => entry.board_id === id);
-              if (board) setAsked({ request: { board_id: id }, name: board.board });
+              if (board) setAsked({ run: () => selectBoard(id), name: board.board });
             }}
           />
         </SettingRow>
@@ -195,8 +190,8 @@ function BoardCard() {
             if (file) {
               void file
                 .text()
-                .then((descriptor) =>
-                  setAsked({ request: { descriptor }, name: `the board in ${file.name}` }),
+                .then((text) =>
+                  setAsked({ run: () => loadBoard(text), name: `the board in ${file.name}` }),
                 );
             }
           }}
@@ -212,9 +207,7 @@ function BoardCard() {
         description="The device restarts to use its pins and codec, and audio stops until it is back."
         confirmLabel="Restart"
         failed="The device kept its board."
-        write={() =>
-          asked ? withRestart('the board', () => setBoard(asked.request)) : Promise.resolve()
-        }
+        write={() => asked?.run() ?? Promise.resolve()}
       />
     </Card>
   );

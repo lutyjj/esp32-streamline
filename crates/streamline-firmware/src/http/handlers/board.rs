@@ -5,7 +5,7 @@ use streamline_core::{api, board, mutation::MutationError};
 
 use super::super::{
     Request,
-    requests::form,
+    requests::json,
     responses::{Answer, json_response},
 };
 use crate::device::Device;
@@ -31,11 +31,11 @@ pub(super) fn set_board(
     request: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {
-    let form: api::BoardSettingsRequest = form(request)?;
+    let body: api::BoardSettingsRequest = json(request)?;
     let update = board::resolve_update(
         &device.board_catalog,
-        form.board_id.as_deref(),
-        form.descriptor.as_deref(),
+        body.board_id.as_deref(),
+        body.descriptor,
     )?;
     device.select_board(&update)?;
     Ok(Answer::Restarting)

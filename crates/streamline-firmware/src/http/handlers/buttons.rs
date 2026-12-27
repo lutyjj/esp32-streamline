@@ -2,7 +2,7 @@
 
 use streamline_core::{api, config::ConfigError, mutation::MutationError};
 
-use super::super::{Request, requests::form, responses::Answer};
+use super::super::{Request, requests::json, responses::Answer};
 use crate::device::Device;
 
 /// A press reads the live configuration, so a new assignment fires without a
@@ -11,12 +11,12 @@ pub(super) fn set_button(
     request: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {
-    let form: api::ButtonSettingsRequest = form(request)?;
-    if !device.board.has_button(&form.id) {
+    let body: api::ButtonSettingsRequest = json(request)?;
+    if !device.board.has_button(&body.id) {
         return Err(ConfigError::UnknownButton.into());
     }
     device.update_configuration(|next| {
-        next.button_actions.insert(form.id, form.action);
+        next.button_actions.insert(body.id, body.action);
         Ok(Answer::Applied)
     })
 }

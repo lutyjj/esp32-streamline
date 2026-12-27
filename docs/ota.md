@@ -8,7 +8,8 @@ Maintenance → Updates controls the schedule and offers manual checks and insta
 ## Update flow
 
 `POST /api/ota/check` checks for a newer release without writing flash.
-`POST /api/ota/update` installs it. Both pause audio for the operation, require
+`POST /api/ota/update` installs it when the JSON body is `{}`, or a custom image
+when the body names its `url`. Both pause audio for the operation, require
 digest authentication, and return `202` after reserving their background worker.
 An active worker returns
 `409`; a worker that cannot start returns `503` and leaves OTA available to retry.
@@ -61,12 +62,12 @@ boots from, so the result holds when the new image has the same version.
 can tell that an install or a rollback booted another image, even one with the
 same version.
 `GET /api/settings` reports
-`auto_update_schedule`; `POST /api/settings/firmware` sets `disabled`, `daily`,
+`auto_update_schedule`; `PUT /api/settings/firmware` sets `disabled`, `daily`,
 or `weekly` without a reboot.
 
 ## Custom image installs (development)
 
-`POST /api/ota/update` with the form field `url` installs the image at that
+`POST /api/ota/update` with a `url` installs the image at that
 address regardless of version. A custom install uses the same signature
 verification as a release install.
 

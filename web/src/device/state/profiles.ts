@@ -12,6 +12,7 @@ import {
   setAudioProfiles,
 } from '../../generated/api';
 import { queryClient, readAgain } from '../../shared/queries';
+import { parseJsonFile } from '../lib/jsonFile';
 import {
   addProfile,
   exportAudioProfileCatalog,
@@ -30,22 +31,18 @@ function loaded() {
   return { catalog, known };
 }
 
-/** Write `catalog`, as JSON, and read it back. Resolves false when the owner declines to unlock. */
-async function store(catalog: string): Promise<boolean> {
-  const done = await withAccess(() => setAudioProfiles({ catalog }));
+/** Write `catalog` and read it back. Resolves false when the owner declines to unlock. */
+async function store(catalog: AudioProfileCatalog): Promise<boolean> {
+  const done = await withAccess(() => setAudioProfiles(catalog));
   if (done === null) return false;
   await readAgain(audioProfilesQuery);
   return true;
 }
 
-function storeCatalog(next: AudioProfileCatalog): Promise<boolean> {
-  return store(JSON.stringify(next));
-}
-
 /** Keep the applied levels, never a draft, under `name`. */
 export async function saveProfile(name: string): Promise<boolean> {
   const { catalog, known } = loaded();
-  return storeCatalog(addProfile(catalog, name, known.audio).catalog);
+  return store(addProfile(catalog, name, known.audio).catalog);
 }
 
 /** Give profile `id` the applied levels, keeping its name. */
@@ -53,35 +50,35 @@ export async function replaceProfile(id: string): Promise<boolean> {
   const { catalog, known } = loaded();
   const profile = catalog.profiles.find((entry) => entry.id === id);
   if (!profile) throw new Error('That profile is gone.');
-  return storeCatalog(updateProfile(catalog, id, profile.name, known.audio));
+  return store(updateProfile(catalog, id, profile.name, known.audio));
 }
 
 export async function renameProfile(id: string, name: string): Promise<boolean> {
   const { catalog } = loaded();
   const profile = catalog.profiles.find((entry) => entry.id === id);
   if (!profile) throw new Error('That profile is gone.');
-  return storeCatalog(updateProfile(catalog, id, name, profile.audio));
+  return store(updateProfile(catalog, id, name, profile.audio));
 }
 
 export async function deleteProfile(id: string): Promise<boolean> {
-  return storeCatalog(removeProfile(loaded().catalog, id));
+  return store(removeProfile(loaded().catalog, id));
 }
 
 /**
  * Replace the catalog with an exported one, as the file holds it. The device
  * refuses a file that does not fit it, with the reason.
  */
-export function importProfiles(text: string): Promise<boolean> {
-  return store(text);
+export async function importProfiles(text: string): Promise<boolean> {
+  return store(parseJsonFile(text) as AudioProfileCatalog);
 }
 
 /**
- * Apply profile `id`, or the custom levels for ''. A device without a
+ * Apply profile `id`, or the custom levels for null. A device without a
  * running codec restarts to apply it, and the restart reads the profiles
  * again; otherwise they are read again at once. Resolves null when the owner
  * declines to unlock.
  */
-export async function switchProfile(id: string): Promise<Ack | null> {
+export async function switchProfile(id: string | null): Promise<Ack | null> {
   const done = await withRestart('the profile change', () =>
     activateAudioProfile({ profile_id: id }),
   );

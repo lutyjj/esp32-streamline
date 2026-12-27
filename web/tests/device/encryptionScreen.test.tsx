@@ -54,7 +54,7 @@ describe('the encryption screen', () => {
     unlockSettings(MOCK_ADMIN_KEY, false);
     // Writes drop; the settings read behind the failure finds them unchanged.
     setTransport(async (request) => {
-      if (request.method === 'POST') throw new TypeError('Failed to fetch');
+      if (request.method !== 'GET') throw new TypeError('Failed to fetch');
       return Response.json(queryClient.getQueryData(settingsQuery.queryKey));
     });
     mount({ mode: 'tls-psk', active_key_id: 'eli1-new' });

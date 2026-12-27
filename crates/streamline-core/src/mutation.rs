@@ -12,6 +12,7 @@ use thiserror::Error;
 use crate::{
     board::BoardUpdateError,
     config::ConfigError,
+    profiles::AudioProfileError,
     transport::{TransportError, VerifyPendingError},
 };
 
@@ -31,7 +32,8 @@ pub mod field {
     pub const NAME: &str = "name";
     pub const BOARD_ID: &str = "board_id";
     pub const DESCRIPTOR: &str = "descriptor";
-    pub const CATALOG: &str = "catalog";
+    pub const SCHEMA_VERSION: &str = "schema_version";
+    pub const PROFILES: &str = "profiles";
     pub const PROFILE_ID: &str = "profile_id";
     pub const URL: &str = "url";
 
@@ -49,7 +51,8 @@ pub mod field {
         NAME,
         BOARD_ID,
         DESCRIPTOR,
-        CATALOG,
+        SCHEMA_VERSION,
+        PROFILES,
         PROFILE_ID,
         URL,
     ];
@@ -152,14 +155,33 @@ impl From<BoardUpdateError> for MutationError {
         let message = error.to_string();
         let field = match error {
             BoardUpdateError::UnknownBoard(_) => field::BOARD_ID,
-            BoardUpdateError::DescriptorTooLarge { .. }
-            | BoardUpdateError::InvalidDescriptor(_)
-            | BoardUpdateError::BuiltInId(_) => field::DESCRIPTOR,
+            BoardUpdateError::InvalidDescriptor(_) | BoardUpdateError::BuiltInId(_) => {
+                field::DESCRIPTOR
+            }
             BoardUpdateError::ConflictingSelection | BoardUpdateError::MissingSelection => {
                 return Self::InvalidInput(message);
             }
         };
         Self::InvalidField { field, message }
+    }
+}
+
+impl From<AudioProfileError> for MutationError {
+    fn from(error: AudioProfileError) -> Self {
+        let field = match error {
+            AudioProfileError::UnsupportedSchema => field::SCHEMA_VERSION,
+            AudioProfileError::WrongBoard => field::BOARD_ID,
+            AudioProfileError::TooManyProfiles
+            | AudioProfileError::DuplicateId
+            | AudioProfileError::InvalidId
+            | AudioProfileError::InvalidName
+            | AudioProfileError::InvalidAudio(_) => field::PROFILES,
+            AudioProfileError::UnknownActiveProfile => field::PROFILE_ID,
+        };
+        Self::InvalidField {
+            field,
+            message: error.to_string(),
+        }
     }
 }
 
@@ -182,6 +204,7 @@ mod tests {
     use super::MutationError;
     use crate::{
         config::ConfigError,
+        profiles::AudioProfileError,
         transport::{TransportError, VerifyPendingError},
     };
 
@@ -240,6 +263,10 @@ mod tests {
         assert_eq!(
             MutationError::from(ConfigError::DeviceNameTooLong).field(),
             Some("name")
+        );
+        assert_eq!(
+            MutationError::from(AudioProfileError::InvalidName).field(),
+            Some("profiles")
         );
         let transport = MutationError::from(ConfigError::InvalidTransport(
             TransportError::InvalidKeyState,

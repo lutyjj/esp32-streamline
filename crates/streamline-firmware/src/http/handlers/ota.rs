@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use streamline_core::{api, mutation::MutationError, update};
 
-use super::super::{Request, requests::form, responses::Answer};
+use super::super::{Request, requests::json, responses::Answer};
 use crate::{
     device::Device,
     ota::{self, Source},
@@ -21,7 +21,7 @@ pub(super) fn check_for_update(
     Ok(Answer::Started)
 }
 
-/// Flash an image to the inactive OTA slot. An empty body pulls the latest
+/// Flash an image to the inactive OTA slot. Without `url` it pulls the latest
 /// GitHub release; `url` installs the image at that address instead
 /// (development installs, see docs/ota.md). The work runs on a background task;
 /// clients poll `/api/status` (the `ota` field) for progress, and the device
@@ -30,9 +30,14 @@ pub(super) fn install_update(
     request: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {
-    let form: api::OtaUpdateRequest = form(request)?;
-    let source = update::custom_image_url(form.url.as_deref())?
-        .map_or(Source::LatestRelease, |url| Source::Custom(url.to_owned()));
+    let body: api::InstallUpdateRequest = json(request)?;
+    let source = match body.url {
+        Some(url) => {
+            update::validate_custom_image_url(&url)?;
+            Source::Custom(url)
+        }
+        None => Source::LatestRelease,
+    };
     ota::spawn_update(
         &device.ota,
         Arc::clone(&device.store),

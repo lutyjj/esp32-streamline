@@ -2,7 +2,7 @@
 
 use thiserror::Error;
 
-use super::{Board, BoardLoadError, MAX_DESCRIPTOR_BYTES, find, parse_descriptor};
+use super::{Board, BoardLoadError, find, validate_descriptor};
 
 #[derive(Debug)]
 pub enum BoardUpdate {
@@ -28,8 +28,6 @@ pub enum BoardUpdateError {
     ConflictingSelection,
     #[error("unknown board descriptor '{0}'")]
     UnknownBoard(String),
-    #[error("board descriptor is too large: {actual} bytes, max {max}")]
-    DescriptorTooLarge { actual: usize, max: usize },
     #[error("invalid board descriptor: {0}")]
     InvalidDescriptor(BoardLoadError),
     #[error("board descriptor id '{0}' is a built-in; choose a different id for a custom board")]
@@ -41,27 +39,17 @@ pub enum BoardUpdateError {
 pub fn resolve_update(
     catalog: &[Board],
     board_id: Option<&str>,
-    descriptor_json: Option<&str>,
+    descriptor: Option<Board>,
 ) -> Result<BoardUpdate, BoardUpdateError> {
-    let board_id = board_id.filter(|id| !id.is_empty());
-    let descriptor_json = descriptor_json
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-
-    match (board_id, descriptor_json) {
+    match (board_id, descriptor) {
         (Some(_), Some(_)) => Err(BoardUpdateError::ConflictingSelection),
         (Some(id), None) => find(catalog, id)
             .cloned()
             .map(BoardUpdate::BuiltIn)
             .ok_or_else(|| BoardUpdateError::UnknownBoard(id.to_owned())),
-        (None, Some(json)) => {
-            if json.len() > MAX_DESCRIPTOR_BYTES {
-                return Err(BoardUpdateError::DescriptorTooLarge {
-                    actual: json.len(),
-                    max: MAX_DESCRIPTOR_BYTES,
-                });
-            }
-            let board = parse_descriptor(json).map_err(BoardUpdateError::InvalidDescriptor)?;
+        (None, Some(descriptor)) => {
+            let board =
+                validate_descriptor(descriptor).map_err(BoardUpdateError::InvalidDescriptor)?;
             // One id names one board. A custom descriptor may not reuse a
             // built-in id, or boot-time selection would be ambiguous.
             if find(catalog, &board.id).is_some() {
@@ -96,18 +84,13 @@ mod tests {
         assert_eq!(update.board().id, "ai-thinker-esp32-audio-kit-v2-2-es8388");
     }
 
-    fn descriptor(board: &board::Board) -> String {
-        serde_json::to_string(board).expect("json")
-    }
-
     #[test]
     fn accepts_custom_descriptors_with_supported_codecs() {
         let catalog = board::builtin_catalog().expect("valid catalog");
         let mut custom = board::resolve(&catalog, None).expect("default").clone();
         custom.id = "custom-akv22".to_owned();
-        let json = descriptor(&custom);
 
-        let update = resolve_update(&catalog, None, Some(&json)).expect("valid board update");
+        let update = resolve_update(&catalog, None, Some(custom)).expect("valid board update");
 
         assert!(matches!(&update, BoardUpdate::Custom(_)));
         assert_eq!(update.board().id, "custom-akv22");
@@ -117,10 +100,9 @@ mod tests {
     fn rejects_custom_descriptors_reusing_a_built_in_id() {
         let catalog = board::builtin_catalog().expect("valid catalog");
         let custom = board::resolve(&catalog, None).expect("default").clone();
-        let json = descriptor(&custom);
 
         let error =
-            resolve_update(&catalog, None, Some(&json)).expect_err("built-in id must be rejected");
+            resolve_update(&catalog, None, Some(custom)).expect_err("built-in id must be rejected");
 
         assert!(error.to_string().contains("built-in"));
     }
@@ -131,9 +113,8 @@ mod tests {
         let mut custom = board::resolve(&catalog, None).expect("default").clone();
         custom.id = "custom-unsupported".to_owned();
         custom.codec.driver = "wm8960".to_owned();
-        let json = descriptor(&custom);
 
-        let error = resolve_update(&catalog, None, Some(&json))
+        let error = resolve_update(&catalog, None, Some(custom))
             .expect_err("unsupported codec must be rejected");
 
         assert!(matches!(

@@ -136,7 +136,7 @@ describe('api transport', () => {
     );
   });
 
-  it('serializes form bodies and returns response data directly', async () => {
+  it('sends JSON bodies and returns response data directly', async () => {
     let seen: Request | undefined;
     setTransport(async (request) => {
       seen = request;
@@ -146,8 +146,8 @@ describe('api transport', () => {
     const ack = await setWifi({ ssid: 'Study Wi-Fi', target_port: 39000 });
 
     expect(ack.rebooting).toBe(true);
-    expect(seen?.headers.get('Content-Type')).toBe('application/x-www-form-urlencoded');
-    await expect(seen?.text()).resolves.toBe('ssid=Study+Wi-Fi&target_port=39000');
+    expect(seen?.headers.get('Content-Type')).toBe('application/json');
+    await expect(seen?.json()).resolves.toEqual({ ssid: 'Study Wi-Fi', target_port: 39000 });
   });
 
   it('a retried challenge with the wrong key closes the unlock window', async () => {

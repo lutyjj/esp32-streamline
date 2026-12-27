@@ -7,15 +7,17 @@ import { deviceFetch, setTransport } from '../../src/device/lib/http';
 import { FakeDevice, MOCK_ADMIN_KEY } from '../../src/device/mocks/device';
 import { getStatus, installUpdate, restartDevice, setName } from '../../src/generated/api';
 
-/** The operations the device contract marks as refused while an update is busy. */
+/** Method and path of the operations the contract marks as refused while an update is busy. */
 function restartingOperations(): string[] {
   // vitest runs with the console package as its working directory.
   const api = JSON.parse(readFileSync(resolve('..', 'docs', 'openapi.json'), 'utf8')) as {
-    paths: Record<string, { post?: Record<string, unknown> }>;
+    paths: Record<string, Record<string, Record<string, unknown>>>;
   };
-  return Object.entries(api.paths)
-    .filter(([, operations]) => operations.post?.['x-restarting'] === true)
-    .map(([path]) => path);
+  return Object.entries(api.paths).flatMap(([path, operations]) =>
+    Object.entries(operations)
+      .filter(([, operation]) => operation['x-restarting'] === true)
+      .map(([method]) => `${method.toUpperCase()} ${path}`),
+  );
 }
 
 describe('mock firmware update', () => {
@@ -38,11 +40,14 @@ describe('mock firmware update', () => {
 
   it('refuses every restarting operation with 409 until the update finishes', async () => {
     const restarting = restartingOperations();
-    expect(restarting).toEqual(expect.arrayContaining(['/api/restart', '/api/factory-reset']));
+    expect(restarting).toEqual(
+      expect.arrayContaining(['POST /api/restart', 'PUT /api/settings/wifi']),
+    );
 
     await installUpdate({ url: 'http://192.0.2.30/streamline-ota.bin' });
-    for (const path of restarting) {
-      await expect(deviceFetch(path, { method: 'POST' }), path).rejects.toMatchObject({
+    for (const operation of restarting) {
+      const [method, path = ''] = operation.split(' ');
+      await expect(deviceFetch(path, { method }), operation).rejects.toMatchObject({
         status: 409,
       });
     }

@@ -47,7 +47,11 @@ write('facts.ts', 'openapi.json', [
   list(
     'RESTARTING_WRITES',
     'Writes marked `x-restarting`: they can restart the device, which refuses them during an update.',
-    device.filter(([, operations]) => operations.post?.['x-restarting']).map(([path]) => path),
+    device
+      .filter(([, operations]) =>
+        Object.values(operations).some((operation) => operation?.['x-restarting']),
+      )
+      .map(([path]) => path),
   ),
   list(
     'AUTHENTICATED_READS',

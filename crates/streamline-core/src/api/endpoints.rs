@@ -9,10 +9,9 @@
 use super::{
     requests::{
         ActiveAudioProfileRequest, AdminKeySettingsRequest, AnalogPassthroughSettingsRequest,
-        AudioProfilesSettingsRequest, AudioSettingsRequest, BoardSettingsRequest,
-        ButtonSettingsRequest, FirmwareSettingsRequest, LedSettingsRequest, NameSettingsRequest,
-        OtaUpdateRequest, StreamRequest, TargetSettingsRequest, TransportSettingsRequest,
-        WifiSettingsRequest,
+        AudioSettingsRequest, BoardSettingsRequest, ButtonSettingsRequest, FirmwareSettingsRequest,
+        InstallUpdateRequest, LedSettingsRequest, NameSettingsRequest, StreamRequest,
+        TargetSettingsRequest, TransportModeRequest, WifiSettingsRequest,
     },
     responses::{
         Ack, BoardCatalogResponse, BridgesResponse, CoredumpResponse, ErrorResponse,
@@ -28,6 +27,20 @@ use crate::profiles::AudioProfileCatalog;
 pub enum HttpMethod {
     Get,
     Post,
+    Put,
+    Delete,
+}
+
+impl HttpMethod {
+    /// The method as a request line spells it.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Get => "GET",
+            Self::Post => "POST",
+            Self::Put => "PUT",
+            Self::Delete => "DELETE",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -41,9 +54,10 @@ pub struct Endpoint {
 #[cfg(feature = "contract")]
 const LOSES_STAGED_SETTINGS: &str = "Before Wi-Fi is set up, the restart loses every setting except the board and the saved profiles.";
 
-/// Declares one operation for the router and for the generated contract. Every
-/// `post` changes the device, so all of them need the admin key and answer the
-/// complete [`crate::mutation::MutationError`] taxonomy.
+/// Declares one operation for the router and for the generated contract. `put`
+/// replaces what the path names, `delete` erases it, and `post` starts an
+/// action. All three change the device, so they need the admin key and answer
+/// the complete [`crate::mutation::MutationError`] taxonomy.
 macro_rules! endpoint {
     ($name:ident, $operation:ident, get, $path:literal, public, $($contract:tt)*) => {
         endpoint!(@declare $name, $operation, Get, get, $path, false, $($contract)*);
@@ -55,9 +69,18 @@ macro_rules! endpoint {
             $($contract)*
         );
     };
-    ($name:ident, $operation:ident, post, $path:literal, mutation($success:literal, $body:ty) $(, $($contract:tt)+)?) => {
+    ($name:ident, $operation:ident, post, $($write:tt)*) => {
+        endpoint!(@write $name, $operation, Post, post, $($write)*);
+    };
+    ($name:ident, $operation:ident, put, $($write:tt)*) => {
+        endpoint!(@write $name, $operation, Put, put, $($write)*);
+    };
+    ($name:ident, $operation:ident, delete, $($write:tt)*) => {
+        endpoint!(@write $name, $operation, Delete, delete, $($write)*);
+    };
+    (@write $name:ident, $operation:ident, $method:ident, $verb:ident, $path:literal, mutation($success:literal, $body:ty) $(, $($contract:tt)+)?) => {
         endpoint!(
-            @declare $name, $operation, Post, post, $path, true,
+            @declare $name, $operation, $method, $verb, $path, true,
             security(("digest_auth" = [])),
             $($($contract)+,)?
             responses(
@@ -185,8 +208,8 @@ endpoint!(
 endpoint!(
     ERASE_COREDUMP,
     erase_coredump,
-    post,
-    "/api/coredump/erase",
+    delete,
+    "/api/coredump",
     mutation(200, Ack),
     summary = "Erase the stored crash dump"
 );
@@ -262,38 +285,29 @@ endpoint!(
 endpoint!(
     SET_WIFI,
     set_wifi,
-    post,
+    put,
     "/api/settings/wifi",
     mutation(200, Ack),
     summary = "Set Wi-Fi settings",
-    request_body(
-        content = WifiSettingsRequest,
-        content_type = "application/x-www-form-urlencoded"
-    )
+    request_body = WifiSettingsRequest
 );
 endpoint!(
     SET_TARGET,
     set_target,
-    post,
+    put,
     "/api/settings/target",
     mutation(200, Ack),
     summary = "Set stream target",
-    request_body(
-        content = TargetSettingsRequest,
-        content_type = "application/x-www-form-urlencoded"
-    )
+    request_body = TargetSettingsRequest
 );
 endpoint!(
     SET_TRANSPORT_MODE,
     set_transport_mode,
-    post,
-    "/api/settings/transport",
+    put,
+    "/api/transport/mode",
     mutation(200, Ack),
     summary = "Set the PCM transport mode",
-    request_body(
-        content = TransportSettingsRequest,
-        content_type = "application/x-www-form-urlencoded"
-    )
+    request_body = TransportModeRequest
 );
 endpoint!(
     STAGE_TRANSPORT_KEY,
@@ -338,135 +352,102 @@ endpoint!(
 endpoint!(
     SET_BOARD,
     set_board,
-    post,
+    put,
     "/api/settings/board",
     mutation(200, Ack),
     summary = "Select a board descriptor",
     description = "Clears the saved profiles. Before Wi-Fi is set up, the restart loses every other setting too.",
-    request_body(
-        content = BoardSettingsRequest,
-        content_type = "application/x-www-form-urlencoded"
-    )
+    request_body = BoardSettingsRequest
 );
 endpoint!(
     SET_AUDIO,
     set_audio,
-    post,
+    put,
     "/api/settings/audio",
     mutation(200, Ack),
     summary = "Set audio levels",
-    request_body(
-        content = AudioSettingsRequest,
-        content_type = "application/x-www-form-urlencoded"
-    )
+    request_body = AudioSettingsRequest
 );
 endpoint!(
     SET_ANALOG_PASSTHROUGH,
     set_analog_passthrough,
-    post,
+    put,
     "/api/settings/analog-passthrough",
     mutation(200, Ack),
     summary = "Set the local analog output",
-    request_body(
-        content = AnalogPassthroughSettingsRequest,
-        content_type = "application/x-www-form-urlencoded"
-    )
+    request_body = AnalogPassthroughSettingsRequest
 );
 endpoint!(
     SET_LED,
     set_led,
-    post,
+    put,
     "/api/settings/led",
     mutation(200, Ack),
     summary = "Assign a role to a board LED",
-    request_body(
-        content = LedSettingsRequest,
-        content_type = "application/x-www-form-urlencoded"
-    )
+    request_body = LedSettingsRequest
 );
 endpoint!(
     SET_BUTTON,
     set_button,
-    post,
+    put,
     "/api/settings/button",
     mutation(200, Ack),
     summary = "Assign an action to a board button",
-    request_body(
-        content = ButtonSettingsRequest,
-        content_type = "application/x-www-form-urlencoded"
-    )
+    request_body = ButtonSettingsRequest
 );
 endpoint!(
     SET_AUDIO_PROFILES,
     set_audio_profiles,
-    post,
-    "/api/settings/audio-profiles",
+    put,
+    "/api/audio-profiles",
     mutation(200, Ack),
     summary = "Replace saved audio profiles",
-    request_body(
-        content = AudioProfilesSettingsRequest,
-        content_type = "application/x-www-form-urlencoded"
-    )
+    request_body = AudioProfileCatalog
 );
 endpoint!(
     ACTIVATE_AUDIO_PROFILE,
     activate_audio_profile,
-    post,
-    "/api/settings/audio-profile",
+    put,
+    "/api/audio-profiles/active",
     mutation(200, Ack),
     summary = "Activate an audio profile",
-    request_body(
-        content = ActiveAudioProfileRequest,
-        content_type = "application/x-www-form-urlencoded"
-    )
+    request_body = ActiveAudioProfileRequest
 );
 endpoint!(
     SET_NAME,
     set_name,
-    post,
+    put,
     "/api/settings/name",
     mutation(200, Ack),
     summary = "Set device name",
-    request_body(
-        content = NameSettingsRequest,
-        content_type = "application/x-www-form-urlencoded"
-    )
+    request_body = NameSettingsRequest
 );
 endpoint!(
     SET_ADMIN_KEY,
     set_admin_key,
-    post,
+    put,
     "/api/settings/admin-key",
     mutation(200, Ack),
     summary = "Replace the admin key",
-    request_body(
-        content = AdminKeySettingsRequest,
-        content_type = "application/x-www-form-urlencoded"
-    )
+    request_body = AdminKeySettingsRequest
 );
 endpoint!(
     SET_FIRMWARE,
     set_firmware,
-    post,
+    put,
     "/api/settings/firmware",
     mutation(200, Ack),
     summary = "Set the automatic update schedule",
-    request_body(
-        content = FirmwareSettingsRequest,
-        content_type = "application/x-www-form-urlencoded"
-    )
+    request_body = FirmwareSettingsRequest
 );
 endpoint!(
     SET_STREAM,
     set_stream,
-    post,
+    put,
     "/api/stream",
     mutation(200, Ack),
     summary = "Pause or resume streaming to the bridge",
-    request_body(
-        content = StreamRequest,
-        content_type = "application/x-www-form-urlencoded"
-    )
+    request_body = StreamRequest
 );
 endpoint!(
     CHECK_FOR_UPDATE,
@@ -484,10 +465,7 @@ endpoint!(
     mutation(202, Ack),
     summary = "Install firmware",
     description = LOSES_STAGED_SETTINGS,
-    request_body(
-        content = OtaUpdateRequest,
-        content_type = "application/x-www-form-urlencoded"
-    )
+    request_body = InstallUpdateRequest
 );
 endpoint!(
     ROLL_BACK_UPDATE,
@@ -620,11 +598,12 @@ mod tests {
         expected.insert(401);
 
         for endpoint in ENDPOINTS {
-            if endpoint.method != HttpMethod::Post {
+            if endpoint.method == HttpMethod::Get {
                 continue;
             }
             assert!(endpoint.auth, "{}", endpoint.path);
-            let declared: BTreeSet<u16> = spec["paths"][endpoint.path]["post"]["responses"]
+            let verb = endpoint.method.as_str().to_lowercase();
+            let declared: BTreeSet<u16> = spec["paths"][endpoint.path][&verb]["responses"]
                 .as_object()
                 .unwrap_or_else(|| panic!("responses for {}", endpoint.path))
                 .keys()
@@ -639,7 +618,7 @@ mod tests {
     fn every_restarting_endpoint_is_a_declared_write() {
         for endpoint in RESTARTING {
             assert!(ENDPOINTS.contains(endpoint), "{}", endpoint.path);
-            assert_eq!(endpoint.method, HttpMethod::Post, "{}", endpoint.path);
+            assert_ne!(endpoint.method, HttpMethod::Get, "{}", endpoint.path);
         }
     }
 

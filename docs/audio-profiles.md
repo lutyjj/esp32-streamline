@@ -45,7 +45,7 @@ types. The model declares profile count, id pattern, id length, and name length
 as schema constraints in `docs/openapi.json`, and the console generates its id
 rule from them when it builds. The device validates every catalog it receives,
 an imported file included, against those limits, the schema version, and the
-board's capabilities, and its refusal names `catalog` with the reason.
+board's capabilities, and its refusal names the field at fault with the reason.
 
 Profiles and applied audio settings share one failure-atomic configuration
 snapshot. The [storage contract](architecture.md#state-ownership) bounds the
@@ -59,9 +59,9 @@ Reads are open. Writes authenticate with the admin key over RFC 7616 digest.
 Replace the saved definitions with a validated catalog:
 
 ```sh
-curl -X POST http://192.0.2.10/api/settings/audio-profiles \
+curl -X PUT http://192.0.2.10/api/audio-profiles \
   --digest -u "admin:$ADMIN_KEY" \
-  --data-urlencode 'catalog={"schema_version":1,"board_id":"ai-thinker-esp32-audio-kit-v2-2-es8388","active_profile_id":null,"profiles":[]}'
+  --json '{"schema_version":1,"board_id":"ai-thinker-esp32-audio-kit-v2-2-es8388","active_profile_id":null,"profiles":[]}'
 ```
 
 This collection write never changes live levels. It preserves the active
@@ -71,14 +71,13 @@ changing it returns the device to custom settings.
 Apply a profile:
 
 ```sh
-curl -X POST http://192.0.2.10/api/settings/audio-profile \
+curl -X PUT http://192.0.2.10/api/audio-profiles/active \
   --digest -u "admin:$ADMIN_KEY" \
-  --data-urlencode 'profile_id=vinyl'
+  --json '{"profile_id":"vinyl"}'
 ```
 
-An empty `profile_id` returns to custom settings without changing levels.
-Posting raw settings to `/api/settings/audio` or running calibration also
-returns to custom settings.
+A `profile_id` of `null` returns to custom settings without changing levels.
+`PUT /api/settings/audio` and calibration also return to custom settings.
 
 The console can create, update, delete, apply, export, and import the same
 catalog. Import replaces saved definitions, requires the same board ID, and
@@ -92,6 +91,6 @@ the wrong gain automatically can clip the capture.
 
 Automatic switching belongs at a source that knows the selector's real state.
 A Home Assistant automation, smart switch, or GPIO-aware selector can call
-`POST /api/settings/audio-profile` when the physical source changes. The
+`PUT /api/audio-profiles/active` when the physical source changes. The
 activation endpoint is the stable seam; trigger strategies stay outside the
 profile model and do not change its storage or console contract.

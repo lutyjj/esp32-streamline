@@ -149,7 +149,9 @@ describe('saving the bridge target', () => {
 
     await expect(saveTarget(draft, saved)).resolves.toBe(true);
 
-    expect(writes).toEqual(['POST /api/settings/target target_host=192.0.2.21&target_port=39000']);
+    expect(writes).toEqual([
+      'PUT /api/settings/target {"target_host":"192.0.2.21","target_port":39000}',
+    ]);
     expect(connection.value).toMatchObject({ phase: 'waiting', operation: 'the bridge change' });
     expect(rememberedBridgeConsole('192.0.2.21:39000')).toBe('http://192.0.2.21:8088/');
   });

@@ -86,7 +86,7 @@ describe('mock audio transport', () => {
 
     reach('steady');
     device.codecRunning = false;
-    await expect(activateAudioProfile({ profile_id: '' })).resolves.toEqual({
+    await expect(activateAudioProfile({ profile_id: null })).resolves.toEqual({
       ok: true,
       rebooting: true,
     });
@@ -96,9 +96,7 @@ describe('mock audio transport', () => {
     reach('steady');
     const catalog = await getAudioProfiles();
     const audio = { input_line: 2, input_gain: 12, adc_attenuation_db: 6 };
-    await setAudioProfiles({
-      catalog: JSON.stringify({ ...catalog, profiles: [{ id: 'loud', name: 'Loud', audio }] }),
-    });
+    await setAudioProfiles({ ...catalog, profiles: [{ id: 'loud', name: 'Loud', audio }] });
     await activateAudioProfile({ profile_id: 'loud' });
     expect((await getAudioProfiles()).active_profile_id).toBe('loud');
 

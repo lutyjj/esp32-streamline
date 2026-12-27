@@ -139,9 +139,7 @@ describe('the key lifecycle', () => {
     }
     expect(used.size).toBe(3);
 
-    const now = transport();
-    if (!now) throw new Error('no settings');
-    await returnToCleartext(now);
+    await returnToCleartext();
     expect(connection.value).toMatchObject({
       phase: 'waiting',
       operation: 'the switch to cleartext',

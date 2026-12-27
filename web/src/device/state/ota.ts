@@ -17,7 +17,7 @@ import {
   setFirmware,
 } from '../../generated/api';
 import { RESTARTING_WRITES } from '../../generated/facts';
-import { OtaUpdateRequest as installRule } from '../../generated/rules';
+import { InstallUpdateRequest as installRule } from '../../generated/rules';
 import { readAgain } from '../../shared/queries';
 import { withAccess, withRestart } from './access';
 import { type SettledRestart, status } from './device';

@@ -197,7 +197,7 @@ above:
 esptool.py -p /dev/ttyUSB0 read_flash 0x12000 0xE000 crash.bin
 ```
 
-`POST /api/coredump/erase` clears the stored dump; an empty partition also
+`DELETE /api/coredump` clears the stored dump; an empty partition also
 succeeds. Factory reset clears it too. The device keeps one dump: a later panic
 overwrites an earlier one.
 

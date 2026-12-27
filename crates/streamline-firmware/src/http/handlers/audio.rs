@@ -2,15 +2,12 @@
 
 use anyhow::Result;
 use streamline_core::{
-    api,
-    config::AudioSettings,
-    mutation::{MutationError, field},
-    profiles::AudioProfileCatalog,
+    api, config::AudioSettings, mutation::MutationError, profiles::AudioProfileCatalog,
 };
 
 use super::super::{
     Request,
-    requests::form,
+    requests::json,
     responses::{Answer, json_response},
 };
 use crate::device::Device;
@@ -24,11 +21,11 @@ pub(super) fn set_audio(
     request: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {
-    let form: api::AudioSettingsRequest = form(request)?;
+    let body: api::AudioSettingsRequest = json(request)?;
     device.apply_custom_audio(AudioSettings {
-        input_line: form.input_line,
-        input_gain: form.input_gain,
-        adc_attenuation_db: form.adc_attenuation_db,
+        input_line: body.input_line,
+        input_gain: body.input_gain,
+        adc_attenuation_db: body.adc_attenuation_db,
     })?;
     Ok(audio_answer(device))
 }
@@ -38,17 +35,9 @@ pub(super) fn set_audio_profiles(
     request: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {
-    let refused = |message| MutationError::InvalidField {
-        field: field::CATALOG,
-        message,
-    };
-    let form: api::AudioProfilesSettingsRequest = form(request)?;
-    let mut catalog: AudioProfileCatalog = serde_json::from_str(&form.catalog)
-        .map_err(|error| refused(format!("This is not a profile catalog: {error}.")))?;
+    let mut catalog: AudioProfileCatalog = json(request)?;
     catalog.active_profile_id = None;
-    catalog
-        .validate(&device.board)
-        .map_err(|error| refused(error.to_string()))?;
+    catalog.validate(&device.board)?;
     let previous_active = device.lock_audio_profiles().active_profile_id.clone();
     catalog.active_profile_id =
         previous_active.filter(|id| catalog.profiles.iter().any(|profile| &profile.id == id));
@@ -63,16 +52,9 @@ pub(super) fn activate_audio_profile(
     request: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {
-    let form: api::ActiveAudioProfileRequest = form(request)?;
+    let body: api::ActiveAudioProfileRequest = json(request)?;
     let mut catalog = device.lock_audio_profiles().clone();
-    let audio =
-        catalog
-            .activate(Some(&form.profile_id))
-            .map_err(|error| MutationError::InvalidField {
-                field: field::PROFILE_ID,
-                message: error.to_string(),
-            })?;
-    if let Some(audio) = audio {
+    if let Some(audio) = catalog.activate(body.profile_id.as_deref())? {
         device.apply_audio(audio, catalog)?;
         return Ok(audio_answer(device));
     }

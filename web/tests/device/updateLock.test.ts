@@ -10,9 +10,11 @@ afterEach(() => {
 
 /** Every write the contract declares, with its `x-restarting` mark. */
 function writes(): [string, boolean][] {
-  const paths = contract.paths as Record<string, { post?: { 'x-restarting'?: boolean } }>;
+  const paths = contract.paths as Record<string, Record<string, { 'x-restarting'?: boolean }>>;
   return Object.entries(paths).flatMap(([path, operations]) =>
-    operations.post ? [[path, operations.post['x-restarting'] === true] as [string, boolean]] : [],
+    Object.entries(operations)
+      .filter(([method]) => method !== 'get')
+      .map(([, operation]): [string, boolean] => [path, operation['x-restarting'] === true]),
   );
 }
 

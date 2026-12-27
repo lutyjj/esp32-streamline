@@ -73,21 +73,16 @@ fn parse_semver(version: &str) -> Option<(u32, u32, u32)> {
     Some((major, minor, patch))
 }
 
-/// The address of the custom image that an update request asks for, or `None`
-/// for the newest release. Browsers submit empty inputs, so blank means absent.
-pub fn custom_image_url(url: Option<&str>) -> Result<Option<&str>, MutationError> {
-    let Some(url) = url.map(str::trim).filter(|url| !url.is_empty()) else {
-        return Ok(None);
-    };
-    validate_custom_image_url(url).map_err(|message| MutationError::InvalidField {
+/// Check the address of a custom image without normalizing it or dropping its
+/// signed query.
+pub fn validate_custom_image_url(url: &str) -> Result<(), MutationError> {
+    check_url_shape(url).map_err(|message| MutationError::InvalidField {
         field: crate::mutation::field::URL,
         message,
-    })?;
-    Ok(Some(url))
+    })
 }
 
-/// Validate the URL shape without normalizing or dropping its signed query.
-fn validate_custom_image_url(url: &str) -> Result<(), String> {
+fn check_url_shape(url: &str) -> Result<(), String> {
     let authority_and_path = url
         .strip_prefix("http://")
         .or_else(|| url.strip_prefix("https://"))
@@ -115,7 +110,7 @@ fn validate_custom_image_url(url: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{AUTO_UPDATE_INITIAL_DELAY, AutoUpdateTimer, custom_image_url, is_newer};
+    use super::{AUTO_UPDATE_INITIAL_DELAY, AutoUpdateTimer, is_newer, validate_custom_image_url};
     use crate::config::AutoUpdateSchedule;
     use std::time::Duration;
 
@@ -134,20 +129,16 @@ mod tests {
     }
 
     #[test]
-    fn an_absent_or_blank_url_selects_the_newest_release() {
-        assert_eq!(custom_image_url(None), Ok(None));
-        assert_eq!(custom_image_url(Some("  ")), Ok(None));
-    }
-
-    #[test]
-    fn a_custom_url_keeps_its_signed_query() {
+    fn a_custom_url_may_carry_a_signed_query() {
         let url = "https://bench.local/a.bin?token=signed&part=1";
-        assert_eq!(custom_image_url(Some(&format!(" {url} "))), Ok(Some(url)));
+        assert_eq!(validate_custom_image_url(url), Ok(()));
     }
 
     #[test]
     fn custom_urls_reject_other_schemes_and_ambiguous_or_disclosive_components() {
         for url in [
+            "",
+            "  ",
             "ftp://bench.local/a.bin",
             "file:///a.bin",
             "bench.local/a.bin",
@@ -156,7 +147,7 @@ mod tests {
             "https://bench.local/a.bin#private-fragment",
             "https://bench.local/a bin",
         ] {
-            let error = custom_image_url(Some(url)).expect_err("unsafe URL shape is rejected");
+            let error = validate_custom_image_url(url).expect_err("unsafe URL shape is rejected");
             assert_eq!(error.field(), Some("url"));
             assert!(!error.message().contains("secret"));
             assert!(!error.message().contains("private-fragment"));

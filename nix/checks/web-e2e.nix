@@ -12,6 +12,7 @@
 pnpmWorkspace {
   pname = "streamline-web-e2e";
   files = [
+    ../../crates/streamline-core/boards
     ../../docs/bridge-openapi.json
     ../../docs/openapi.json
     ../../web/bridge.html

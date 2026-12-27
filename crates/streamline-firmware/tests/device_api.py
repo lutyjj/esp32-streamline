@@ -22,15 +22,23 @@ class DeviceApi:
         """Read `path`, which must answer with `status`."""
         return self._expect(status, self.request("GET", path))
 
-    def post(self, path: str, fields: dict[str, str] | None = None, status: int = 200) -> requests.Response:
-        """Send a form to `path`, which must answer with `status`."""
-        return self._expect(status, self.request("POST", path, fields))
+    def post(self, path: str, body: object = None, status: int = 200) -> requests.Response:
+        """Start the action at `path`, which must answer with `status`."""
+        return self._expect(status, self.request("POST", path, body))
 
-    def request(self, method: str, path: str, fields: dict[str, str] | None = None) -> requests.Response:
+    def put(self, path: str, body: object, status: int = 200) -> requests.Response:
+        """Replace what `path` names with `body`. It must answer with `status`."""
+        return self._expect(status, self.request("PUT", path, body))
+
+    def delete(self, path: str, status: int = 200) -> requests.Response:
+        """Erase what `path` names. It must answer with `status`."""
+        return self._expect(status, self.request("DELETE", path))
+
+    def request(self, method: str, path: str, body: object = None) -> requests.Response:
         return requests.request(
             method,
             self.base_url + path,
-            data=fields,
+            json=body,
             auth=HTTPDigestAuth(_USERNAME, self.admin_key) if self.admin_key else None,
             timeout=_REQUEST_TIMEOUT,
             # The setup console's own address is for clients of the setup network.

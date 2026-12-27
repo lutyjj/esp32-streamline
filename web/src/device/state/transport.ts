@@ -89,8 +89,6 @@ export async function activateKey(): Promise<Ack | null> {
 }
 
 /** Restart into cleartext; the bridge must already accept it. */
-export function returnToCleartext(status: TransportStatus): Promise<Ack | null> {
-  return withRestart('the switch to cleartext', () =>
-    setTransportMode({ contract_version: status.contract_version, mode: 'cleartext' }),
-  );
+export function returnToCleartext(): Promise<Ack | null> {
+  return withRestart('the switch to cleartext', () => setTransportMode({ mode: 'cleartext' }));
 }

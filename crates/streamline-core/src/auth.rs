@@ -183,7 +183,7 @@ mod tests {
     fn an_empty_secret_authorizes_commissioning_writes() {
         let mut auth = DigestAuthenticator::default();
         assert_eq!(
-            auth.authorize("", "POST", "/api/settings/wifi", None, 0),
+            auth.authorize("", "PUT", "/api/settings/wifi", None, 0),
             Verdict::Authorized
         );
     }

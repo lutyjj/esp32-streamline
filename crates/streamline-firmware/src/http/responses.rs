@@ -92,7 +92,7 @@ where
 {
     match spawned {
         Ok(()) => json_response(request, 202, &api::Ack::started()),
-        Err(error) => mutation_error(request, error),
+        Err(error) => mutation_error(request, &error),
     }
 }
 
@@ -132,7 +132,7 @@ where
 /// or internal fault `500`, instead of collapsing every failure into `400`.
 pub(super) fn mutation_error<C>(
     request: embedded_svc::http::server::Request<C>,
-    error: MutationError,
+    error: &MutationError,
 ) -> Result<()>
 where
     C: embedded_svc::http::server::Connection,

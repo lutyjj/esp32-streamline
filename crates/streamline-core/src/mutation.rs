@@ -164,7 +164,7 @@ impl From<BoardUpdateError> for MutationError {
             | BoardUpdateError::InvalidDescriptor(_)
             | BoardUpdateError::BuiltInId(_) => field::DESCRIPTOR,
             BoardUpdateError::ConflictingSelection | BoardUpdateError::MissingSelection => {
-                return Self::InvalidInput(message)
+                return Self::InvalidInput(message);
             }
         };
         Self::InvalidField { field, message }

@@ -46,7 +46,7 @@ pub(super) fn persist_configuration(
         state
             .lock_store()
             .save(next, state.board.as_ref())
-            .map_err(persistence)
+            .map_err(|error| persistence(&error))
     })?;
     *state.lock_config() = committed;
     Ok(())
@@ -76,7 +76,7 @@ pub(super) fn save_audio_profiles(
     state
         .lock_store()
         .save_audio_profiles(&catalog, state.board.as_ref())
-        .map_err(persistence)?;
+        .map_err(|error| persistence(&error))?;
     *state.lock_audio_profiles() = catalog;
     Ok(())
 }
@@ -100,14 +100,14 @@ pub(super) fn write_configuration_and_profiles(
             state
                 .lock_store()
                 .save_configuration_and_profiles(&config, &catalog, board)
-                .map_err(persistence)?;
+                .map_err(|error| persistence(&error))?;
         }
         ConfigWrite::Stage => {
             config.validate_staged(board).map_err(MutationError::from)?;
             state
                 .lock_store()
                 .save_audio_profiles(&catalog, board)
-                .map_err(persistence)?;
+                .map_err(|error| persistence(&error))?;
         }
     }
     *state.lock_config() = config;
@@ -115,7 +115,7 @@ pub(super) fn write_configuration_and_profiles(
     Ok(())
 }
 
-fn persistence(error: anyhow::Error) -> MutationError {
+fn persistence(error: &anyhow::Error) -> MutationError {
     if matches!(
         error.downcast_ref::<streamline_core::state::StateError<anyhow::Error>>(),
         Some(streamline_core::state::StateError::OversizedState)

@@ -1,14 +1,14 @@
 //! Codec control ownership after initialization.
 
-use super::{es8388::Es8388, Driver, RegisterBus};
+use super::{Driver, RegisterBus, es8388::Es8388};
 use crate::{
     analog_passthrough::{
-        route_for_audio_change, AnalogPassthroughControl, AnalogPassthroughRoute,
+        AnalogPassthroughControl, AnalogPassthroughRoute, route_for_audio_change,
     },
     config::AudioSettings,
     mutation::MutationError,
 };
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 
 impl Driver {
     fn configure(self, bus: &mut impl RegisterBus, audio: AudioSettings) -> Result<()> {

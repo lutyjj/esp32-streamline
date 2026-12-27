@@ -1,9 +1,9 @@
 //! ESP-IDF I2C binding for the portable codec controller.
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use esp_idf_svc::hal::{
     delay::FreeRtos,
-    i2c::{I2cConfig, I2cDriver, I2C0},
+    i2c::{I2C0, I2cConfig, I2cDriver},
     units::Hertz,
 };
 use streamline_core::{

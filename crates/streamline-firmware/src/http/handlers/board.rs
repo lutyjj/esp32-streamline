@@ -6,9 +6,9 @@ use streamline_core::{
 };
 
 use super::super::{
+    ContractServer,
     requests::form,
     responses::{json_response, mutation_error, reboot_response},
-    ContractServer,
 };
 
 pub(super) fn register_read(server: &mut ContractServer<'_>) -> Result<()> {
@@ -66,7 +66,7 @@ pub(super) fn register_write(server: &mut ContractServer<'_>) -> Result<()> {
         })();
         match result {
             Ok(()) => reboot_response(request, &state.restart),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         }
     })
 }

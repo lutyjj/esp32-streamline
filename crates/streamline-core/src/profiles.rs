@@ -175,7 +175,9 @@ impl std::fmt::Display for AudioProfileError {
                 formatter,
                 "A profile name is 1 to {MAX_AUDIO_PROFILE_NAME_CHARS} characters, without spaces at either end."
             ),
-            Self::InvalidAudio(error) => write!(formatter, "A profile does not fit this board. {error}"),
+            Self::InvalidAudio(error) => {
+                write!(formatter, "A profile does not fit this board. {error}")
+            }
             Self::UnknownActiveProfile => formatter.write_str("No profile has that id."),
         }
     }
@@ -184,8 +186,8 @@ impl std::fmt::Display for AudioProfileError {
 #[cfg(test)]
 mod tests {
     use super::{
-        AudioProfile, AudioProfileCatalog, AudioProfileError, AUDIO_PROFILE_ID_PATTERN,
-        MAX_AUDIO_PROFILES, MAX_AUDIO_PROFILE_ID_CHARS,
+        AUDIO_PROFILE_ID_PATTERN, AudioProfile, AudioProfileCatalog, AudioProfileError,
+        MAX_AUDIO_PROFILE_ID_CHARS, MAX_AUDIO_PROFILES,
     };
     use crate::{board, config::AudioSettings};
 

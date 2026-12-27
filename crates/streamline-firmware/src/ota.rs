@@ -19,7 +19,7 @@ use esp_idf_svc::{
 };
 use streamline_core::{
     mutation::MutationError,
-    stream::{pause_transport, StreamStatus},
+    stream::{StreamStatus, pause_transport},
     update::{
         self,
         outcome::{InstallRecord, InstallResult},
@@ -68,7 +68,7 @@ pub fn signing_key_sha256() -> &'static str {
     DIGEST.get_or_init(|| {
         let mut digests: sys::esp_image_sig_public_key_digests_t = unsafe { core::mem::zeroed() };
         let result = unsafe {
-            sys::esp_secure_boot_get_signature_blocks_for_running_app(true, &mut digests)
+            sys::esp_secure_boot_get_signature_blocks_for_running_app(true, &raw mut digests)
         };
         if result == sys::ESP_OK && digests.num_digests > 0 {
             streamline_core::hex::encode(&digests.key_digests[0])
@@ -88,7 +88,7 @@ fn valid_rollback_slot() -> Option<*const sys::esp_partition_t> {
         return None;
     }
     let mut state = sys::esp_ota_img_states_t_ESP_OTA_IMG_UNDEFINED;
-    let read = unsafe { sys::esp_ota_get_state_partition(other, &mut state) };
+    let read = unsafe { sys::esp_ota_get_state_partition(other, &raw mut state) };
     (read == sys::ESP_OK && state == sys::esp_ota_img_states_t_ESP_OTA_IMG_VALID).then_some(other)
 }
 
@@ -104,7 +104,7 @@ pub fn rollback_target() -> Option<String> {
     let slot = valid_rollback_slot()?;
     let mut desc: sys::esp_app_desc_t = unsafe { core::mem::zeroed() };
     // SAFETY: `slot` is a live partition pointer; the call fills `desc`.
-    if unsafe { sys::esp_ota_get_partition_description(slot, &mut desc) } == sys::ESP_OK {
+    if unsafe { sys::esp_ota_get_partition_description(slot, &raw mut desc) } == sys::ESP_OK {
         // SAFETY: ESP-IDF stores the version as a NUL-terminated array.
         let version = unsafe { std::ffi::CStr::from_ptr(desc.version.as_ptr()) };
         Some(version.to_string_lossy().into_owned())
@@ -180,7 +180,7 @@ enum Action {
 /// handler returns immediately; callers poll [`OtaProgress::snapshot`] for the
 /// result (`up-to-date` or `update-available`).
 pub fn spawn_check(
-    progress: Arc<OtaProgress>,
+    progress: &Arc<OtaProgress>,
     stream: Option<Arc<StreamStatus>>,
 ) -> Result<(), MutationError> {
     spawn(progress, Action::Check, None, stream)
@@ -193,7 +193,7 @@ pub fn spawn_check(
 /// pauses `stream` while it runs and resumes it
 /// on failure.
 pub fn spawn_update(
-    progress: Arc<OtaProgress>,
+    progress: &Arc<OtaProgress>,
     store: Arc<Mutex<ConfigStore>>,
     source: Source,
     stream: Option<Arc<StreamStatus>>,
@@ -202,15 +202,15 @@ pub fn spawn_update(
 }
 
 fn spawn(
-    progress: Arc<OtaProgress>,
+    progress: &Arc<OtaProgress>,
     action: Action,
     store: Option<Arc<Mutex<ConfigStore>>>,
     stream: Option<Arc<StreamStatus>>,
 ) -> Result<(), MutationError> {
     progress.start(|| {
-        let worker_progress = Arc::clone(&progress);
+        let worker_progress = Arc::clone(progress);
         let pending = task::prepare(
-            ThreadSpawnConfiguration {
+            &ThreadSpawnConfiguration {
                 name: Some(c"ota-update"),
                 stack_size: STACK_BYTES,
                 ..Default::default()
@@ -218,7 +218,7 @@ fn spawn(
             move || {
                 run(
                     &worker_progress,
-                    action,
+                    &action,
                     store.as_deref(),
                     stream.as_deref(),
                 );
@@ -243,7 +243,7 @@ fn spawn(
 
 fn run(
     progress: &OtaProgress,
-    action: Action,
+    action: &Action,
     store: Option<&Mutex<ConfigStore>>,
     stream: Option<&StreamStatus>,
 ) {
@@ -255,20 +255,20 @@ fn run(
         Ok(pause) => pause,
         Err(error) => {
             note_outcome(store, error);
-            return progress.fail(error.to_owned());
+            return progress.fail(error);
         }
     };
     let outcome = run_paused(progress, action, store);
     drop(pause);
     match outcome {
         Ok(phase) => progress.set_phase(phase),
-        Err(error) => progress.fail(error),
+        Err(error) => progress.fail(&error),
     }
 }
 
 fn run_paused(
     progress: &OtaProgress,
-    action: Action,
+    action: &Action,
     store: Option<&Mutex<ConfigStore>>,
 ) -> Result<Phase, String> {
     let custom = match &action {

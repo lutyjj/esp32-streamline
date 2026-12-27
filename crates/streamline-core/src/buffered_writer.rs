@@ -25,7 +25,7 @@ impl<W: Write, const N: usize> BufferedWriter<W, N> {
             match self.inner.write(&self.buffer[self.start..self.end]) {
                 Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
                 Ok(written) => self.start += written,
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                 Err(error) => return Err(error),
             }
         }
@@ -82,8 +82,6 @@ mod tests {
 
     #[test]
     fn interrupted_and_short_writes_preserve_the_body() {
-        let mut output = Vec::new();
-        let mut calls = 0;
         struct InterruptedOnce<'a>(&'a mut usize, &'a mut Vec<u8>);
         impl Write for InterruptedOnce<'_> {
             fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -97,6 +95,8 @@ mod tests {
                 Ok(())
             }
         }
+        let mut output = Vec::new();
+        let mut calls = 0;
         let mut writer = BufferedWriter::<_, 8>::new(InterruptedOnce(&mut calls, &mut output));
         writer.write_all(b"abcd").unwrap();
         writer.flush().unwrap();

@@ -68,9 +68,9 @@ pub fn start(
         move || {
             CaptureEngine::new(Capture::BUFFERED_FRAMES).run(
                 capture,
-                capture_queue,
-                capture_status,
-                clock,
+                capture_queue.as_deref(),
+                &capture_status,
+                &clock,
             )
         },
     )?;
@@ -86,7 +86,13 @@ pub fn start(
             NETWORK_PRIORITY,
             NETWORK_STACK_BYTES,
             move || {
-                stream::run_network(TcpClient::new(target), queue, network_status, clock, clock)
+                stream::run_network(
+                    TcpClient::new(target),
+                    &queue,
+                    &network_status,
+                    &clock,
+                    &clock,
+                )
             },
         )?;
         network_task.commit();
@@ -106,7 +112,7 @@ fn spawn_pinned(
     task: impl FnOnce() + Send + 'static,
 ) -> Result<PendingTask> {
     task::prepare(
-        ThreadSpawnConfiguration {
+        &ThreadSpawnConfiguration {
             name: Some(name),
             stack_size,
             priority,

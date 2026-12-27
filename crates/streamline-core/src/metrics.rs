@@ -22,6 +22,7 @@ impl<W: Write> PrometheusWriter<W> {
         Self { output }
     }
 
+    #[expect(clippy::too_many_lines, reason = "one metric after another")]
     fn snapshot(&mut self, snapshot: &TelemetrySnapshot) -> fmt::Result {
         self.info(
             "streamline_firmware_info",
@@ -362,6 +363,7 @@ mod tests {
         NvsTelemetry, OtaTelemetry, StreamTelemetry, SystemTelemetry, TargetTelemetry,
         TelemetrySnapshot, WifiTelemetry,
     };
+    use crate::update::outcome::InstallResult;
 
     fn render_prometheus(snapshot: &TelemetrySnapshot) -> String {
         let mut output = String::new();
@@ -370,6 +372,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::too_many_lines, reason = "one metric after another")]
     fn renders_prometheus_metrics_from_snapshot() {
         let text = render_prometheus(&snapshot());
 
@@ -618,7 +621,7 @@ streamline_ota_busy 0\n"
                 rollback_version: String::new(),
                 signed_updates: true,
                 signing_key_sha256: "a".repeat(64),
-                last_result: Default::default(),
+                last_result: InstallResult::default(),
                 running_slot: "ota_0".to_owned(),
             },
             status_indicator_visible: true,

@@ -37,10 +37,10 @@ impl RecentBrowse {
         now: impl Fn() -> Instant,
         browse: impl FnOnce() -> Result<Vec<Answer>, E>,
     ) -> Result<Vec<DiscoveredBridge>, E> {
-        if let Some((ended, found)) = &self.last {
-            if now().saturating_duration_since(*ended) < REUSE_WINDOW {
-                return Ok(found.clone());
-            }
+        if let Some((ended, found)) = &self.last
+            && now().saturating_duration_since(*ended) < REUSE_WINDOW
+        {
+            return Ok(found.clone());
         }
         let found = bridges(browse()?);
         self.last = Some((now(), found.clone()));
@@ -77,8 +77,10 @@ pub struct DiscoveredBridge {
 /// The bridges among one browse's answers, one per instance name, ordered by
 /// name and then address.
 pub fn bridges(answers: impl IntoIterator<Item = Answer>) -> Vec<DiscoveredBridge> {
-    let mut found: Vec<(DiscoveredBridge, Ipv4Addr)> =
-        answers.into_iter().filter_map(parse).collect();
+    let mut found: Vec<(DiscoveredBridge, Ipv4Addr)> = answers
+        .into_iter()
+        .filter_map(|answer| parse(&answer))
+        .collect();
     found.sort_by(|(a, a_host), (b, b_host)| {
         (&a.name, a_host, a.port).cmp(&(&b.name, b_host, b.port))
     });
@@ -86,12 +88,12 @@ pub fn bridges(answers: impl IntoIterator<Item = Answer>) -> Vec<DiscoveredBridg
     found.into_iter().map(|(bridge, _)| bridge).collect()
 }
 
-fn parse(answer: Answer) -> Option<(DiscoveredBridge, Ipv4Addr)> {
+fn parse(answer: &Answer) -> Option<(DiscoveredBridge, Ipv4Addr)> {
     if answer.ttl == 0 || answer.port == 0 {
         return None;
     }
     // RFC 6763 section 6.7: ignore a TXT format version this device does not know.
-    if txt(&answer, "txtvers")? != TXT_VERSION.as_bytes() {
+    if txt(answer, "txtvers")? != TXT_VERSION.as_bytes() {
         return None;
     }
     let name = String::from_utf8(answer.instance.clone()?).ok()?;
@@ -102,10 +104,10 @@ fn parse(answer: Answer) -> Option<(DiscoveredBridge, Ipv4Addr)> {
     let [host] = answer.addresses[..] else {
         return None;
     };
-    if !dialable(&host) {
+    if !dialable(host) {
         return None;
     }
-    let http_port = txt(&answer, "http_port")
+    let http_port = txt(answer, "http_port")
         .and_then(|value| std::str::from_utf8(value).ok()?.parse::<u16>().ok())
         .filter(|port| *port != 0);
     let bridge = DiscoveredBridge {
@@ -126,7 +128,7 @@ fn txt<'a>(answer: &'a Answer, key: &str) -> Option<&'a [u8]> {
         .and_then(|(_, value)| value.as_deref())
 }
 
-fn dialable(address: &Ipv4Addr) -> bool {
+fn dialable(address: Ipv4Addr) -> bool {
     !(address.is_unspecified()
         || address.is_loopback()
         || address.is_multicast()
@@ -222,18 +224,20 @@ mod tests {
             ..answer("", [192, 0, 2, 20])
         };
 
-        assert!(bridges([
-            goodbye,
-            no_port,
-            no_address,
-            no_name,
-            invalid_name,
-            answer("Line\nbreak", [192, 0, 2, 20]),
-            answer("Loopback", [127, 0, 0, 1]),
-            answer("Unspecified", [0, 0, 0, 0]),
-            answer("Multicast", [224, 0, 0, 251]),
-        ])
-        .is_empty());
+        assert!(
+            bridges([
+                goodbye,
+                no_port,
+                no_address,
+                no_name,
+                invalid_name,
+                answer("Line\nbreak", [192, 0, 2, 20]),
+                answer("Loopback", [127, 0, 0, 1]),
+                answer("Unspecified", [0, 0, 0, 0]),
+                answer("Multicast", [224, 0, 0, 251]),
+            ])
+            .is_empty()
+        );
     }
 
     #[test]

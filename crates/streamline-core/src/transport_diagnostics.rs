@@ -38,7 +38,14 @@ pub mod tls_codes {
 /// back before comparing against the `MBEDTLS_ERR_*` codes. `socket_error` is
 /// the errno esp-tls recorded, or zero.
 pub fn classify_tls_failure(last_error: i32, captured_stack: i32, socket_error: i32) -> TlsFailure {
-    use tls_codes::*;
+    use tls_codes::{
+        ECONNREFUSED, ECONNRESET, ESP_ERR_ESP_TLS_CONNECTION_TIMEOUT,
+        ESP_ERR_ESP_TLS_FAILED_CONNECT_TO_HOST, ESP_ERR_ESP_TLS_SERVER_HANDSHAKE_TIMEOUT,
+        ESP_ERR_ESP_TLS_TCP_CLOSED_FIN, MBEDTLS_ERR_NET_CONN_RESET, MBEDTLS_ERR_NET_RECV_FAILED,
+        MBEDTLS_ERR_SSL_CONN_EOF, MBEDTLS_ERR_SSL_FATAL_ALERT_MESSAGE,
+        MBEDTLS_ERR_SSL_HANDSHAKE_FAILURE, MBEDTLS_ERR_SSL_INVALID_RECORD, MBEDTLS_ERR_SSL_TIMEOUT,
+        MBEDTLS_ERR_SSL_UNEXPECTED_MESSAGE,
+    };
     let detail = -captured_stack;
     match last_error {
         // Only a peer that refuses the connect shows that nothing listens.

@@ -56,7 +56,7 @@ fn rms(sum_sq: u64, frames: u64) -> u16 {
 
 #[cfg(test)]
 mod tests {
-    use super::{LevelStats, CLIP_THRESHOLD_ABS};
+    use super::{CLIP_THRESHOLD_ABS, LevelStats};
 
     fn frame(left: i16, right: i16) -> [u8; 4] {
         let mut bytes = [0; 4];
@@ -67,9 +67,7 @@ mod tests {
 
     #[test]
     fn measures_peak_rms_and_clipping_per_channel() {
-        let pcm: Vec<u8> = [frame(100, -200), frame(-50, 32_767), frame(0, 32_000)]
-            .concat()
-            .to_vec();
+        let pcm: Vec<u8> = [frame(100, -200), frame(-50, 32_767), frame(0, 32_000)].concat();
         let stats = LevelStats::analyze(&pcm);
 
         assert_eq!(stats.peak_left, 100);

@@ -4,8 +4,8 @@ use anyhow::Result;
 use streamline_core::api;
 
 use super::super::{
-    responses::{body_writer, json_response, not_found, unavailable},
     ContractServer,
+    responses::{body_writer, json_response, not_found, unavailable},
 };
 use crate::coredump::{self, CoredumpState};
 

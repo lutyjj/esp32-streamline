@@ -9,10 +9,10 @@ use streamline_core::{
 };
 
 use super::super::{
+    ApiState, ContractServer,
     requests::form,
     responses::{json_response, mutation_error, reboot_response, unavailable},
     writes::update_configuration,
-    ApiState, ContractServer,
 };
 use crate::random::EspRandom;
 
@@ -39,7 +39,7 @@ fn register_settings(server: &mut ContractServer<'_>) -> Result<()> {
         match result {
             Ok(true) => reboot_response(request, &state.restart),
             Ok(false) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         }
     })
 }
@@ -51,7 +51,7 @@ fn register_stage(server: &mut ContractServer<'_>) -> Result<()> {
             Ok(key_response(&next.transport.keys.stage(&mut EspRandom)?))
         }) {
             Ok(response) => json_response(request, 200, &response),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         },
     )
 }
@@ -71,7 +71,7 @@ fn register_verify(server: &mut ContractServer<'_>) -> Result<()> {
             Ok(())
         }) {
             Ok(()) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         }
     })
 }
@@ -85,7 +85,7 @@ fn register_activate(server: &mut ContractServer<'_>) -> Result<()> {
             Ok(())
         }) {
             Ok(()) => reboot_response(request, &state.restart),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         },
     )
 }
@@ -97,7 +97,7 @@ fn register_discard(server: &mut ContractServer<'_>) -> Result<()> {
             Ok(next.transport.keys.discard_pending()?)
         }) {
             Ok(()) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         },
     )
 }
@@ -110,7 +110,7 @@ fn register_recovery(server: &mut ContractServer<'_>) -> Result<()> {
             Ok(key_response(&next.transport.keys.recover(&mut EspRandom)?))
         }) {
             Ok(response) => json_response(request, 200, &response),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         },
     )
 }

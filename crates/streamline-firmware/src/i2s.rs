@@ -4,11 +4,11 @@ use anyhow::Result;
 use esp_idf_svc::hal::{
     delay::TickType,
     i2s::{
+        I2S0, I2sDriver, I2sRx,
         config::{
             ClockSource, Config, DataBitWidth, SlotMode, StdClkConfig, StdConfig, StdGpioConfig,
             StdSlotConfig,
         },
-        I2sDriver, I2sRx, I2S0,
     },
 };
 use streamline_core::{

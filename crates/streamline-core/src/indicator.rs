@@ -59,7 +59,7 @@ pub const fn select(
 
 #[cfg(test)]
 mod tests {
-    use super::{select, IndicatorState};
+    use super::{IndicatorState, select};
 
     #[test]
     fn fault_has_priority_over_normal_states() {

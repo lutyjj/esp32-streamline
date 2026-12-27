@@ -16,8 +16,8 @@ mod status;
 
 pub use capture::CaptureEngine;
 pub use effects::{Clock, Delay, PacketSink, PcmSource, ReadFailed, SendFailed};
-pub use network::{run as run_network, MAX_BATCH_BYTES};
-pub use pause::{pause_transport, TransportPause};
+pub use network::{MAX_BATCH_BYTES, run as run_network};
+pub use pause::{TransportPause, pause_transport};
 pub use queue::{PacketQueue, QUEUE_DEPTH};
 pub use status::{StreamSnapshot, StreamStatus};
 #[cfg(any(test, feature = "test-source"))]

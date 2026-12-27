@@ -4,9 +4,9 @@ use anyhow::Result;
 use streamline_core::{api, mutation::MutationError};
 
 use super::super::{
+    ContractServer,
     requests::form,
     responses::{json_response, mutation_error},
-    ContractServer,
 };
 
 pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
@@ -23,7 +23,7 @@ pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
         })();
         match result {
             Ok(()) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         }
     })
 }

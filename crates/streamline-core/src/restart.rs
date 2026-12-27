@@ -1,8 +1,8 @@
 //! One-way request for a restart, which the device's main loop carries out.
 
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
     Mutex,
+    atomic::{AtomicBool, Ordering},
 };
 
 #[derive(Default)]

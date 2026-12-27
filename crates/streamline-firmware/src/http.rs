@@ -196,10 +196,10 @@ impl<'a> ContractServer<'a> {
                 if endpoint.method == HttpMethod::Post && state.restart.is_pending() {
                     return responses::unavailable(request, "device is restarting");
                 }
-                if api::RESTARTING.contains(&endpoint) {
-                    if let Err(error) = state.ota.require_idle() {
-                        return responses::mutation_error(request, error);
-                    }
+                if api::RESTARTING.contains(&endpoint)
+                    && let Err(error) = state.ota.require_idle()
+                {
+                    return responses::mutation_error(request, &error);
                 }
                 handler(request, state)
             })?;

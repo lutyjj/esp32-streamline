@@ -57,6 +57,7 @@ use streamline_core::{
     identity,
     mode::Mode,
     recovery,
+    restart::Restart,
     setup_network::SetupNetwork,
     stream,
     transport::KeyVerifier,
@@ -168,10 +169,10 @@ fn boot(listener: &mut Option<http::Listener>) -> Result<Device> {
     if mode == Mode::Setup {
         logs::discard_previous();
     }
-    if mode == Mode::Provisioned {
-        if let Err(error) = time::start() {
-            log::warn!("SNTP initialization failed: {error:#}");
-        }
+    if mode == Mode::Provisioned
+        && let Err(error) = time::start()
+    {
+        log::warn!("SNTP initialization failed: {error:#}");
     }
 
     let mdns = if mode == Mode::Provisioned {
@@ -193,7 +194,7 @@ fn boot(listener: &mut Option<http::Listener>) -> Result<Device> {
     let last_install = ota::last_install_result(&store);
     let state = Arc::new(ApiState {
         control: Mutex::new(()),
-        restart: Default::default(),
+        restart: Restart::default(),
         mode,
         hostname: local_hostname,
         config: Arc::new(Mutex::new(config)),
@@ -213,13 +214,14 @@ fn boot(listener: &mut Option<http::Listener>) -> Result<Device> {
     });
     #[cfg(not(feature = "qemu"))]
     let captive_portal_address = match mode {
-        Mode::Setup | Mode::Recovery => match wifi::access_point_address() {
-            Some(address) => Some(address),
-            None => {
+        Mode::Setup | Mode::Recovery => {
+            if let Some(address) = wifi::access_point_address() {
+                Some(address)
+            } else {
                 log::warn!("setup AP address unavailable; captive portal disabled");
                 None
             }
-        },
+        }
         Mode::Provisioned => None,
     };
     #[cfg(feature = "qemu")]
@@ -525,7 +527,7 @@ fn start_audio(
                 codec,
                 analog_passthrough,
                 format!("I2S capture setup failed: {error:#}"),
-            )
+            );
         }
     };
     let stream = match runtime::start(capture, codec.input(), target) {
@@ -535,7 +537,7 @@ fn start_audio(
                 codec,
                 analog_passthrough,
                 format!("capture task setup failed: {error:#}"),
-            )
+            );
         }
     };
     AudioOutcome {
@@ -562,10 +564,10 @@ fn start_codec(
             output_line: capability.output_line,
         });
     let mut analog_passthrough = AnalogPassthroughState::default();
-    if config.analog_passthrough_enabled {
-        if let Err(error) = analog_passthrough.reconcile(true, route, &mut codec) {
-            log::warn!("local analog output unavailable: {error}");
-        }
+    if config.analog_passthrough_enabled
+        && let Err(error) = analog_passthrough.reconcile(true, route, &mut codec)
+    {
+        log::warn!("local analog output unavailable: {error}");
     }
     Ok((codec, analog_passthrough))
 }
@@ -654,7 +656,7 @@ fn start_setup(
     match persisted.as_ref() {
         Some(config) => wifi::start_recovery_ap(wifi, setup_network, protection, config)?,
         None => wifi::start_setup_ap(wifi, setup_network, protection)?,
-    };
+    }
     log::info!(
         "setup network ready: SSID \"{}\"; join it and open http://192.168.71.1/",
         setup_network.ssid

@@ -13,7 +13,7 @@ use esp_idf_svc::{
 };
 use streamline_core::{
     bridge_discovery::{
-        Answer, DiscoveredBridge, RecentBrowse, BROWSE_MILLIS, MAX_ANSWERS, PROTO, SERVICE,
+        Answer, BROWSE_MILLIS, DiscoveredBridge, MAX_ANSWERS, PROTO, RecentBrowse, SERVICE,
     },
     identity::mdns_instance_name,
 };
@@ -81,7 +81,7 @@ fn browse_bridges() -> Result<Vec<Answer>> {
             proto.as_ptr(),
             BROWSE_MILLIS,
             MAX_ANSWERS,
-            &mut results,
+            &raw mut results,
         )
     })
     .context("browse for bridges over mDNS")?;

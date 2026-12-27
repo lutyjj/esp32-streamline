@@ -13,7 +13,12 @@ use serde_json::Value;
 use crate::health::{BootFacts, HealthReport};
 
 use super::requests::AutoUpdateScheduleRequest;
-use super::responses::*;
+use super::responses::{
+    AnalogPassthroughStatus, AudioStatus, ButtonActionStatus, CapabilitiesStatus,
+    DiagnosticsStatus, HeapStatus, IndicatorStatus, LedRoleStatus, MetricsStatus, NvsStatus,
+    OtaStatus, SettingsResponse, StatusResponse, StreamControlStatus, SystemStatus, TargetStatus,
+    TransportStatus, WifiStatus,
+};
 
 const FIRMWARE_VERSION: &str = "0.4.0";
 const SSID: &str = "home";
@@ -23,6 +28,7 @@ const BRIDGE_HOST: &str = "192.0.2.20";
 const BRIDGE_PORT: u16 = 39000;
 
 /// A healthy, provisioned, streaming device, as `GET /api/status` reports it.
+#[expect(clippy::too_many_lines, reason = "one example document")]
 pub fn status() -> Value {
     let catalog = crate::board::builtin_catalog().expect("valid built-in catalog");
     let board = crate::board::resolve(&catalog, None).expect("default board");

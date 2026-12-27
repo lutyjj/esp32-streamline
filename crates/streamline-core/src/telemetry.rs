@@ -1,6 +1,10 @@
 //! Runtime telemetry shared by status and metrics renderers.
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts, one field each"
+)]
 pub struct TelemetrySnapshot {
     pub firmware_version: &'static str,
     pub firmware_variant: FirmwareVariant,

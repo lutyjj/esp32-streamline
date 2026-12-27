@@ -7,7 +7,7 @@ default-members = ["crates/streamline-core"]
 
 [workspace.package]
 version = "0.22.0" # x-release-please-version
-edition = "2021"
+edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-or-later"
 publish = false
@@ -19,6 +19,23 @@ log = { version = "0.4", features = ["release_max_level_info"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_urlencoded = "0.7"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# For libraries that others use. The firmware is the core's only consumer.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+# Sample math and the packet format convert between widths throughout.
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+cast_possible_wrap = "allow"
+cast_sign_loss = "allow"
+# Asks for a SIMD crate to count the lines of an 8 KB log.
+naive_bytecount = "allow"
+# The chip's own names, such as I2C0 and I2S0, differ in one letter.
+similar_names = "allow"
 
 [profile.release]
 # The image must fit its OTA slot (partitions.csv). Fat LTO over one codegen

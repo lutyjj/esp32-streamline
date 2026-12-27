@@ -55,6 +55,7 @@ let
     root = ../.;
     fileset = fs.unions [
       ../Cargo.toml
+      ../clippy.toml
       ../Cargo.lock
       (fs.difference ../crates (crate + "/tests"))
       # The contract, which the program serves.

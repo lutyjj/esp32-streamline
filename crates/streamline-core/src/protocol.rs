@@ -56,7 +56,7 @@ impl PacketHeader {
 
 #[cfg(test)]
 mod tests {
-    use super::{PacketHeader, HEADER_LEN};
+    use super::{HEADER_LEN, PacketHeader};
 
     #[test]
     fn encodes_the_bridge_protocol_in_little_endian() {

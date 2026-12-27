@@ -9,10 +9,10 @@ use streamline_core::{
 };
 
 use super::super::{
+    ApiState, ContractServer,
     requests::form,
     responses::{json_response, mutation_error, restart_to_apply},
     writes::{save_audio_profiles, write_configuration_and_profiles},
-    ApiState, ContractServer,
 };
 
 pub(super) fn register_read(server: &mut ContractServer<'_>) -> Result<()> {
@@ -43,7 +43,7 @@ pub(super) fn register_writes(server: &mut ContractServer<'_>) -> Result<()> {
         match result {
             Ok(true) => json_response(request, 200, &api::Ack::ok()),
             Ok(false) => restart_to_apply(request, state),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         }
     })?;
 
@@ -73,7 +73,7 @@ pub(super) fn register_writes(server: &mut ContractServer<'_>) -> Result<()> {
             })();
         match result {
             Ok(()) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         }
     })?;
 
@@ -98,7 +98,7 @@ pub(super) fn register_writes(server: &mut ContractServer<'_>) -> Result<()> {
         match result {
             Ok(true) => json_response(request, 200, &api::Ack::ok()),
             Ok(false) => restart_to_apply(request, state),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         }
     })
 }

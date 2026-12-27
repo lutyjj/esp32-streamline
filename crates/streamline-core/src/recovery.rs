@@ -3,8 +3,9 @@
 use crate::{
     board::Board,
     config::{AudioSettings, AutoUpdateSchedule, ConfigError, RuntimeConfig},
-    transport::DEFAULT_PORT,
+    transport::{DEFAULT_PORT, TransportSettings},
 };
+use std::collections::BTreeMap;
 
 /// The setup AP starts either with no durable configuration or with the last
 /// validated configuration after station association failed.
@@ -14,7 +15,7 @@ pub fn setup_baseline(board: &Board, persisted: Option<RuntimeConfig>) -> Runtim
         password: String::new(),
         target_host: String::new(),
         target_port: DEFAULT_PORT,
-        transport: Default::default(),
+        transport: TransportSettings::default(),
         admin_key: String::new(),
         device_name: String::new(),
         auto_update_schedule: AutoUpdateSchedule::Daily,
@@ -24,8 +25,8 @@ pub fn setup_baseline(board: &Board, persisted: Option<RuntimeConfig>) -> Runtim
             adc_attenuation_db: 0,
         },
         analog_passthrough_enabled: false,
-        led_roles: Default::default(),
-        button_actions: Default::default(),
+        led_roles: BTreeMap::new(),
+        button_actions: BTreeMap::new(),
     })
 }
 
@@ -65,7 +66,7 @@ pub fn replace_wifi(
 ) -> Result<RuntimeConfig, ConfigError> {
     match password {
         WifiPassword::Keep if current.password.is_empty() => {
-            return Err(ConfigError::MissingWifiPassword)
+            return Err(ConfigError::MissingWifiPassword);
         }
         WifiPassword::Keep => {}
         WifiPassword::Replace(password) => current.password = password,
@@ -107,7 +108,7 @@ mod tests {
             password: "old-password".to_owned(),
             target_host: "bridge.local".to_owned(),
             target_port: 39_000,
-            transport: Default::default(),
+            transport: TransportSettings::default(),
             admin_key: crate::config::TEST_ADMIN_KEY.to_owned(),
             device_name: "Studio".to_owned(),
             auto_update_schedule: AutoUpdateSchedule::Weekly,

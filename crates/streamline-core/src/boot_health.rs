@@ -74,11 +74,7 @@ mod tests {
                 || if failure == 0 { Err(()) } else { Ok(()) },
                 |_| {
                     step += 1;
-                    if step == failure {
-                        Err(())
-                    } else {
-                        Ok(())
-                    }
+                    if step == failure { Err(()) } else { Ok(()) }
                 },
                 || {
                     confirmed.set(true);

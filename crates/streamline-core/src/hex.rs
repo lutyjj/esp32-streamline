@@ -32,8 +32,10 @@ mod tests {
         assert_eq!(encoded.len(), 512);
         assert!(encoded.starts_with("000102"));
         assert!(encoded.ends_with("fdfeff"));
-        assert!(encoded
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()));
+        assert!(
+            encoded
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+        );
     }
 }

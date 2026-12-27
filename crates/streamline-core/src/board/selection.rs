@@ -5,7 +5,7 @@
 //! logic kept pure here so the host tests cover it; the NVS adapter only
 //! reads the stored values and logs the outcome.
 
-use super::{find, parse_descriptor, resolve, Board, BoardLoadError, DEFAULT_BOARD_ID};
+use super::{Board, BoardLoadError, DEFAULT_BOARD_ID, find, parse_descriptor, resolve};
 
 /// The board a device boots with, given what NVS holds.
 #[derive(Debug)]

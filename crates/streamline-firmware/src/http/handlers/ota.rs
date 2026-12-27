@@ -6,9 +6,9 @@ use anyhow::Result;
 use streamline_core::{api, mutation::MutationError, update};
 
 use super::super::{
+    ContractServer,
     requests::form,
     responses::{mutation_error, ota_accepted, reboot_response},
-    ContractServer,
 };
 use crate::ota as ota_adapter;
 
@@ -19,7 +19,7 @@ pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
     server.handler(api::OTA_CHECK, move |request, state| {
         ota_accepted(
             request,
-            ota_adapter::spawn_check(Arc::clone(&state.ota), state.stream.clone()),
+            ota_adapter::spawn_check(&state.ota, state.stream.clone()),
         )
     })?;
 
@@ -31,17 +31,17 @@ pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
     server.handler(api::OTA_UPDATE, move |mut request, state| {
         let form: api::OtaUpdateRequest = match form(&mut request) {
             Ok(form) => form,
-            Err(error) => return mutation_error(request, error),
+            Err(error) => return mutation_error(request, &error),
         };
         let source = match update::custom_image_url(form.url.as_deref()) {
             Ok(None) => ota_adapter::Source::LatestRelease,
             Ok(Some(url)) => ota_adapter::Source::Custom(url.to_owned()),
-            Err(error) => return mutation_error(request, error),
+            Err(error) => return mutation_error(request, &error),
         };
         ota_accepted(
             request,
             ota_adapter::spawn_update(
-                Arc::clone(&state.ota),
+                &state.ota,
                 Arc::clone(&state.store),
                 source,
                 state.stream.clone(),
@@ -57,7 +57,7 @@ pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
         match ota_adapter::select_rollback_slot() {
             Ok(()) => reboot_response(request, &state.restart),
             // No stored previous image is a state conflict, not a bad request.
-            Err(error) => mutation_error(request, MutationError::Conflict(format!("{error:#}"))),
+            Err(error) => mutation_error(request, &MutationError::Conflict(format!("{error:#}"))),
         }
     })
 }

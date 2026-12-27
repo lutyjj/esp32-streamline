@@ -6,7 +6,7 @@ use crate::{
     config::AudioSettings,
     mutation::MutationError,
 };
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
@@ -121,10 +121,12 @@ fn rollback_failure_requires_a_streaming_pause_and_closes_local_output() {
     let error = codec
         .change_audio(AFTER, || panic!("failed hardware cannot commit"))
         .unwrap_err();
-    assert!(error
-        .rollback_error
-        .unwrap()
-        .contains("streaming is paused"));
+    assert!(
+        error
+            .rollback_error
+            .unwrap()
+            .contains("streaming is paused")
+    );
     assert!(!codec.passthrough_active());
     assert_eq!(bus.0.borrow().registers[&0x04], 0);
 }

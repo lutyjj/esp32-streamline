@@ -366,9 +366,10 @@ mod tests {
     #[test]
     fn a_stale_challenge_says_so_and_a_fresh_one_does_not() {
         let mut auth = DigestAuthenticator::default();
-        assert!(auth
-            .challenge(&mut Scripted(1), 0, true)
-            .ends_with("stale=true"));
+        assert!(
+            auth.challenge(&mut Scripted(1), 0, true)
+                .ends_with("stale=true")
+        );
         assert!(!auth.challenge(&mut Scripted(1), 0, false).contains("stale"));
     }
 

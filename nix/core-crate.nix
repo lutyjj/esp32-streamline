@@ -15,6 +15,7 @@ let
       root = ../.;
       fileset = fs.unions [
         ../Cargo.toml
+        ../clippy.toml
         ../Cargo.lock
         ../.config
         ../crates/streamline-core

@@ -13,7 +13,6 @@ use crate::{
     play::{PlayDetector, STOP_AFTER_PACKETS},
     protocol::{BYTES_PER_FRAME, FRAMES_PER_PACKET, PAYLOAD_BYTES, SAMPLE_RATE_HZ},
 };
-use std::sync::Arc;
 
 const READ_TIMEOUT_MS: u32 = 20;
 const READ_ERROR_BACKOFF_MS: u32 = 10;
@@ -55,12 +54,12 @@ impl CaptureEngine {
     pub fn run(
         mut self,
         mut source: impl PcmSource,
-        queue: Option<Arc<PacketQueue<AudioPacket>>>,
-        status: Arc<StreamStatus>,
-        clock: impl Delay + Clock,
+        queue: Option<&PacketQueue<AudioPacket>>,
+        status: &StreamStatus,
+        clock: &(impl Delay + Clock),
     ) -> ! {
         loop {
-            self.step(&mut source, queue.as_deref(), &status, &clock);
+            self.step(&mut source, queue, status, clock);
         }
     }
 

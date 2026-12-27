@@ -6,7 +6,19 @@
 //! modules and are imported here for that generation pass.
 
 #[cfg(feature = "contract")]
-use super::{requests::*, responses::*};
+use super::{
+    requests::{
+        ActiveAudioProfileRequest, AdminKeySettingsRequest, AnalogPassthroughSettingsRequest,
+        AudioProfilesSettingsRequest, AudioSettingsRequest, BoardSettingsRequest,
+        ButtonSettingsRequest, FirmwareSettingsRequest, LedSettingsRequest, NameSettingsRequest,
+        OtaUpdateRequest, StreamRequest, TargetSettingsRequest, TransportSettingsRequest,
+        WifiSettingsRequest,
+    },
+    responses::{
+        Ack, BoardCatalogResponse, BridgesResponse, CoredumpResponse, ErrorResponse,
+        FactoryResetResponse, LogsResponse, SettingsResponse, StatusResponse, TransportKeyResponse,
+    },
+};
 #[cfg(feature = "contract")]
 use crate::health::HealthReport;
 #[cfg(feature = "contract")]
@@ -284,8 +296,16 @@ endpoint!(
     summary = "Browse the network for bridges",
     description = "Browses DNS-SD for `_streamline._tcp` for up to three seconds, keeping the first eight answers; a request within two seconds of the last browse's end gets that browse's bridges. A result suggests a stream target; the device saves nothing. Unavailable on the setup network or when mDNS did not start.",
     responses(
-        (status = 200, description = "Success", body = BridgesResponse),
-        (status = 503, description = "Service unavailable", body = ErrorResponse)
+        (
+            status = 200,
+            description = "Success",
+            body = BridgesResponse
+        ),
+        (
+            status = 503,
+            description = "Service unavailable",
+            body = ErrorResponse
+        )
     )
 );
 endpoint!(
@@ -700,7 +720,19 @@ pub const RESTARTING: &[Endpoint] = &[
 
 #[cfg(feature = "contract")]
 mod spec {
-    use super::*;
+    use super::{
+        __path_activate_transport_key, __path_discard_transport_key, __path_factory_reset,
+        __path_get_audio_profiles, __path_get_boards, __path_get_bridges, __path_get_coredump,
+        __path_get_coredump_image, __path_get_health, __path_get_logs, __path_get_metrics,
+        __path_get_openapi, __path_get_settings, __path_get_status, __path_ota_check,
+        __path_ota_rollback, __path_ota_update, __path_post_coredump_erase,
+        __path_recover_transport, __path_restart, __path_set_admin_key,
+        __path_set_analog_passthrough, __path_set_audio, __path_set_audio_profile,
+        __path_set_audio_profiles, __path_set_board, __path_set_button, __path_set_firmware,
+        __path_set_led, __path_set_name, __path_set_stream, __path_set_target,
+        __path_set_transport_mode, __path_set_wifi, __path_stage_transport_key, __path_unlock,
+        __path_verify_transport_key, ENDPOINTS, HttpMethod, RESTARTING,
+    };
     use utoipa::OpenApi;
 
     #[derive(OpenApi)]
@@ -748,6 +780,7 @@ mod spec {
         }
     }
 
+    #[expect(clippy::too_many_lines, reason = "one entry after another")]
     pub fn openapi() -> utoipa::openapi::OpenApi {
         let document = ApiDoc::openapi();
         let json = serde_json::to_value(&document).expect("serializable OpenAPI");
@@ -953,9 +986,11 @@ mod tests {
     fn endpoint_method_and_path_pairs_are_unique() {
         for (index, endpoint) in ENDPOINTS.iter().enumerate() {
             assert!(endpoint.path.starts_with("/api/"));
-            assert!(!ENDPOINTS[index + 1..]
-                .iter()
-                .any(|other| other.method == endpoint.method && other.path == endpoint.path));
+            assert!(
+                !ENDPOINTS[index + 1..]
+                    .iter()
+                    .any(|other| other.method == endpoint.method && other.path == endpoint.path)
+            );
         }
     }
 }

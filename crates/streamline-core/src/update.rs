@@ -9,7 +9,7 @@ pub mod progress;
 use crate::{config::AutoUpdateSchedule, mutation::MutationError};
 
 /// Let boot, Wi-Fi, SNTP, and the console settle before background maintenance.
-pub const AUTO_UPDATE_INITIAL_DELAY: Duration = Duration::from_secs(10 * 60);
+pub const AUTO_UPDATE_INITIAL_DELAY: Duration = Duration::from_mins(10);
 /// Monotonic schedule for automatic release installs.
 ///
 /// The clock stays outside this unit so host tests use plain durations and the
@@ -32,10 +32,9 @@ impl AutoUpdateTimer {
         let Some(interval) = schedule.interval() else {
             return false;
         };
-        let scheduled = self
-            .last_attempt
-            .map(|last| last.saturating_add(interval))
-            .unwrap_or(AUTO_UPDATE_INITIAL_DELAY);
+        let scheduled = self.last_attempt.map_or(AUTO_UPDATE_INITIAL_DELAY, |last| {
+            last.saturating_add(interval)
+        });
         let due_at = self.retry_at.unwrap_or(scheduled);
         if !audio_idle || now < due_at {
             return false;
@@ -46,7 +45,7 @@ impl AutoUpdateTimer {
     }
 
     pub fn start_failed(&mut self, now: Duration) {
-        self.retry_at = Some(now.saturating_add(Duration::from_secs(60)));
+        self.retry_at = Some(now.saturating_add(Duration::from_mins(1)));
     }
 }
 
@@ -116,7 +115,7 @@ fn validate_custom_image_url(url: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{custom_image_url, is_newer, AutoUpdateTimer, AUTO_UPDATE_INITIAL_DELAY};
+    use super::{AUTO_UPDATE_INITIAL_DELAY, AutoUpdateTimer, custom_image_url, is_newer};
     use crate::config::AutoUpdateSchedule;
     use std::time::Duration;
 
@@ -180,7 +179,7 @@ mod tests {
             true
         ));
         assert!(timer.take_due(
-            AUTO_UPDATE_INITIAL_DELAY + Duration::from_secs(24 * 60 * 60),
+            AUTO_UPDATE_INITIAL_DELAY + Duration::from_hours(24),
             AutoUpdateSchedule::Daily,
             true
         ));

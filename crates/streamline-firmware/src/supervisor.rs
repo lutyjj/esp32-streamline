@@ -85,7 +85,7 @@ impl Supervisor {
         }
         log::info!("automatic firmware update check started");
         if let Err(error) = ota::spawn_update(
-            Arc::clone(&state.ota),
+            &state.ota,
             Arc::clone(&state.store),
             ota::Source::LatestRelease,
             state.stream.clone(),

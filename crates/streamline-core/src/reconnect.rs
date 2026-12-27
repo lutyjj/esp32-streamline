@@ -9,7 +9,7 @@ use std::time::Duration;
 /// giving a home router that powered up with the device time to finish booting.
 pub const RECONNECT_INITIAL_DELAY: Duration = Duration::from_secs(30);
 /// Spacing between station retries.
-pub const RECONNECT_INTERVAL: Duration = Duration::from_secs(60);
+pub const RECONNECT_INTERVAL: Duration = Duration::from_mins(1);
 /// How long a provisioned device retries a lost station link in place. After
 /// that it restarts, because the mode is fixed at boot, and boot opens the
 /// setup network beside the retries while the network stays absent. ESPHome
@@ -32,10 +32,9 @@ impl ReconnectTimer {
     /// spaced by [`RECONNECT_INTERVAL`]. Returns `true` at most once per window,
     /// so the main loop makes exactly one attempt per due tick.
     pub fn take_due(&mut self, now: Duration) -> bool {
-        let due_at = self
-            .last_attempt
-            .map(|last| last.saturating_add(RECONNECT_INTERVAL))
-            .unwrap_or(RECONNECT_INITIAL_DELAY);
+        let due_at = self.last_attempt.map_or(RECONNECT_INITIAL_DELAY, |last| {
+            last.saturating_add(RECONNECT_INTERVAL)
+        });
         if now < due_at {
             return false;
         }

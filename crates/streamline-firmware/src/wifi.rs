@@ -8,13 +8,15 @@ use core::{
 };
 use std::net::Ipv4Addr;
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use embedded_svc::wifi::{AccessPointConfiguration, AuthMethod, Configuration};
 use esp_idf_svc::{
     eventloop::{EspSubscription, EspSystemEventLoop, System},
     hal::{delay::FreeRtos, modem::Modem},
     sys::{
-        esp_netif_dhcp_option_id_t_ESP_NETIF_DOMAIN_NAME_SERVER,
+        ESP_ERR_ESP_NETIF_DHCP_ALREADY_STARTED, ESP_ERR_ESP_NETIF_DHCP_ALREADY_STOPPED,
+        ESP_IPADDR_TYPE_V4, ESP_OK, EspError, WIFI_PRIVACY_ENHANCEMENTS_ENABLED,
+        WIFI_RMAC_AUTO_RESET_INTERVAL, esp_netif_dhcp_option_id_t_ESP_NETIF_DOMAIN_NAME_SERVER,
         esp_netif_dhcp_option_mode_t_ESP_NETIF_OP_SET, esp_netif_dhcps_option,
         esp_netif_dhcps_start, esp_netif_dhcps_stop, esp_netif_dns_info_t,
         esp_netif_dns_type_t_ESP_NETIF_DNS_MAIN, esp_netif_get_handle_from_ifkey,
@@ -23,10 +25,7 @@ use esp_idf_svc::{
         wifi_ap_record_t, wifi_auth_mode_t_WIFI_AUTH_OPEN, wifi_auth_mode_t_WIFI_AUTH_WPA2_PSK,
         wifi_config_t, wifi_init_config_t, wifi_interface_t_WIFI_IF_STA, wifi_mode_t,
         wifi_mode_t_WIFI_MODE_APSTA, wifi_mode_t_WIFI_MODE_STA, wifi_ps_type_t_WIFI_PS_NONE,
-        wifi_scan_method_t_WIFI_ALL_CHANNEL_SCAN, wifi_sta_config_t, EspError,
-        ESP_ERR_ESP_NETIF_DHCP_ALREADY_STARTED, ESP_ERR_ESP_NETIF_DHCP_ALREADY_STOPPED,
-        ESP_IPADDR_TYPE_V4, ESP_OK, WIFI_PRIVACY_ENHANCEMENTS_ENABLED,
-        WIFI_RMAC_AUTO_RESET_INTERVAL,
+        wifi_scan_method_t_WIFI_ALL_CHANNEL_SCAN, wifi_sta_config_t,
     },
     wifi::{BlockingWifi, EspWifi, WifiEvent},
 };
@@ -77,10 +76,10 @@ pub fn join_failure() -> Option<JoinFailure> {
 /// The driver keeps its configuration in RAM: every boot applies the saved
 /// state, so the driver's own flash copy would only duplicate credentials
 /// that factory reset must erase.
-pub fn create<'d>(
-    modem: Modem<'d>,
+pub fn create(
+    modem: Modem<'_>,
     system_event_loop: EspSystemEventLoop,
-) -> Result<WifiController<'d>> {
+) -> Result<WifiController<'_>> {
     Ok(BlockingWifi::wrap(
         EspWifi::new(modem, system_event_loop.clone(), None)?,
         system_event_loop,
@@ -237,7 +236,7 @@ pub fn connect_station(wifi: &mut WifiController<'_>, config: &RuntimeConfig) ->
             Err(error) => {
                 return Err(error.context(format!(
                     "Wi-Fi connect failed after {CONNECT_ATTEMPTS} attempts"
-                )))
+                )));
             }
         }
     }
@@ -368,20 +367,20 @@ fn advertise_setup_dns() -> Result<()> {
                 netif,
                 esp_netif_dhcp_option_mode_t_ESP_NETIF_OP_SET,
                 esp_netif_dhcp_option_id_t_ESP_NETIF_DOMAIN_NAME_SERVER,
-                (&mut offer_dns as *mut u8).cast(),
+                (&raw mut offer_dns).cast(),
                 core::mem::size_of_val(&offer_dns) as u32,
             )
         })
         .context("enable setup DHCP DNS option")?;
 
         let mut ip_info: esp_netif_ip_info_t = unsafe { core::mem::zeroed() };
-        esp_error(unsafe { esp_netif_get_ip_info(netif, &mut ip_info) })
+        esp_error(unsafe { esp_netif_get_ip_info(netif, &raw mut ip_info) })
             .context("read setup AP address")?;
         let mut dns: esp_netif_dns_info_t = unsafe { core::mem::zeroed() };
         dns.ip.u_addr.ip4 = ip_info.ip;
         dns.ip.type_ = ESP_IPADDR_TYPE_V4 as u8;
         esp_error(unsafe {
-            esp_netif_set_dns_info(netif, esp_netif_dns_type_t_ESP_NETIF_DNS_MAIN, &mut dns)
+            esp_netif_set_dns_info(netif, esp_netif_dns_type_t_ESP_NETIF_DNS_MAIN, &raw mut dns)
         })
         .context("set setup DHCP DNS server")
     })();
@@ -409,7 +408,7 @@ fn esp_error(code: i32) -> Result<()> {
 /// Current station RSSI in dBm, or `None` when not associated.
 pub fn rssi() -> Option<i32> {
     let mut record: wifi_ap_record_t = unsafe { core::mem::zeroed() };
-    let code = unsafe { esp_wifi_sta_get_ap_info(&mut record) };
+    let code = unsafe { esp_wifi_sta_get_ap_info(&raw mut record) };
     (code == ESP_OK).then_some(i32::from(record.rssi))
 }
 
@@ -437,7 +436,7 @@ fn interface_ipv4(key: &CStr) -> Option<Ipv4Addr> {
         return None;
     }
     let mut info: esp_netif_ip_info_t = unsafe { core::mem::zeroed() };
-    if unsafe { esp_netif_get_ip_info(netif, &mut info) } != ESP_OK || info.ip.addr == 0 {
+    if unsafe { esp_netif_get_ip_info(netif, &raw mut info) } != ESP_OK || info.ip.addr == 0 {
         return None;
     }
     // esp_ip4_addr stores the address in network order: the first octet is the

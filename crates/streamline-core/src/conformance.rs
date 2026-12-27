@@ -13,8 +13,8 @@ use serde::Serialize;
 use crate::{
     hex,
     protocol::{
-        PacketHeader, BITS_PER_SAMPLE, BYTES_PER_FRAME, CHANNELS, FRAMES_PER_PACKET, HEADER_LEN,
-        MAGIC, PAYLOAD_BYTES, SAMPLE_RATE_HZ, VERSION,
+        BITS_PER_SAMPLE, BYTES_PER_FRAME, CHANNELS, FRAMES_PER_PACKET, HEADER_LEN, MAGIC,
+        PAYLOAD_BYTES, PacketHeader, SAMPLE_RATE_HZ, VERSION,
     },
 };
 
@@ -124,20 +124,20 @@ fn invalid_frames() -> Vec<InvalidFrame> {
         corrupt("bad_magic", "magic", |frame| frame[0] = b'X'),
         corrupt("bad_version", "version", |frame| frame[4] = VERSION + 1),
         corrupt("bad_header_len", "header_len", |frame| {
-            frame[5] = HEADER_LEN as u8 - 1
+            frame[5] = HEADER_LEN as u8 - 1;
         }),
         corrupt("short_packet", "header_len", |frame| {
-            frame.truncate(HEADER_LEN - 1)
+            frame.truncate(HEADER_LEN - 1);
         }),
         corrupt("wrong_sample_rate", "format", |frame| {
-            frame[12..16].copy_from_slice(&44_100u32.to_le_bytes())
+            frame[12..16].copy_from_slice(&44_100u32.to_le_bytes());
         }),
         corrupt("wrong_channels", "format", |frame| frame[6] = CHANNELS + 1),
         corrupt("wrong_bits", "format", |frame| {
-            frame[7] = BITS_PER_SAMPLE + 8
+            frame[7] = BITS_PER_SAMPLE + 8;
         }),
         corrupt("wrong_frame_count", "frame", |frame| {
-            frame[16..20].copy_from_slice(&(FRAMES_PER_PACKET * 2).to_le_bytes())
+            frame[16..20].copy_from_slice(&(FRAMES_PER_PACKET * 2).to_le_bytes());
         }),
         short_frame("short_single_frame", 1),
         short_frame("short_three_frames", 3),
@@ -145,7 +145,7 @@ fn invalid_frames() -> Vec<InvalidFrame> {
         bad_payload_size("payload_unaligned", PAYLOAD_BYTES - 1),
         bad_payload_size("payload_oversize", PAYLOAD_BYTES + BYTES_PER_FRAME),
         corrupt("payload_length_mismatch", "payload", |frame| {
-            frame.truncate(HEADER_LEN + PAYLOAD_BYTES - 1)
+            frame.truncate(HEADER_LEN + PAYLOAD_BYTES - 1);
         }),
     ]
 }

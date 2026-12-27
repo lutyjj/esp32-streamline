@@ -18,7 +18,7 @@
 //! buffer and survive into the next boot.
 
 use core::{
-    ffi::{c_char, c_int, CStr},
+    ffi::{CStr, c_char, c_int},
     fmt::Write,
     ptr::addr_of_mut,
 };
@@ -26,9 +26,8 @@ use std::sync::{Mutex, Once, OnceLock};
 
 use esp_idf_svc::log::{EspIdfLogFilter, EspIdfLogger};
 use esp_idf_svc::sys::{
-    esp_get_free_heap_size, esp_log_set_vprintf, esp_random, esp_rom_printf,
+    ESP_OK, esp_get_free_heap_size, esp_log_set_vprintf, esp_random, esp_rom_printf,
     heap_caps_get_largest_free_block, heap_caps_register_failed_alloc_callback, printf, va_list,
-    ESP_OK,
 };
 use log::{Log, Metadata, Record};
 use streamline_core::logs::{LogBuffer, MAX_LINE_BYTES};
@@ -51,12 +50,12 @@ const RENDER_BYTES: usize = MAX_LINE_BYTES + 16;
 /// Survives a software reset: the linker places `.rtc_noinit` outside both the
 /// startup zeroing and the heap. Contents from a previous boot are validated,
 /// never trusted — see [`LogBuffer::is_intact`].
-#[link_section = ".rtc_noinit"]
+#[unsafe(link_section = ".rtc_noinit")]
 static mut CURRENT: LogBuffer<CURRENT_BYTES> = LogBuffer::new();
 
 /// The previous boot's lines, copied out of `CURRENT` before this boot reuses it.
 /// The SDK clears RTC BSS during startup, so this is absent until a boot fills it.
-#[link_section = ".rtc.bss"]
+#[unsafe(link_section = ".rtc.bss")]
 static mut PREVIOUS: LogBuffer<PREVIOUS_BYTES> = LogBuffer::new();
 
 struct Buffers {
@@ -94,7 +93,9 @@ fn capture_record(record: &Record<'_>) {
     let timestamp = unsafe { esp_idf_svc::sys::esp_log_timestamp() };
     let length = streamline_core::logs::render_record(record, timestamp, &mut line);
     if let Some(buffers) = BUFFERS.get() {
-        let mut guard = buffers.lock().unwrap_or_else(|error| error.into_inner());
+        let mut guard = buffers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         guard.current.append_line(&line[..length]);
     }
 }
@@ -147,7 +148,9 @@ pub fn install() {
 /// factory reset.
 pub fn discard_previous() {
     if let Some(buffers) = BUFFERS.get() {
-        let mut guard = buffers.lock().unwrap_or_else(|error| error.into_inner());
+        let mut guard = buffers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         guard.previous.discard();
     }
 }
@@ -169,7 +172,9 @@ pub fn with_buffers<T>(
     let buffers = BUFFERS.get()?;
     // A poisoned lock still guards readable bytes, and losing the device log
     // because an unrelated task panicked would defeat the point.
-    let guard = buffers.lock().unwrap_or_else(|error| error.into_inner());
+    let guard = buffers
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let previous = guard.previous.is_intact().then_some(&*guard.previous);
     Some(action(&*guard.current, previous))
 }
@@ -189,7 +194,9 @@ unsafe extern "C" fn capture_line(format: *const c_char, arguments: va_list) -> 
     // less than its size, the rest being the terminator it always writes.
     let length = (written as usize).min(line.len() - 1);
     if let Some(buffers) = BUFFERS.get() {
-        let mut guard = buffers.lock().unwrap_or_else(|error| error.into_inner());
+        let mut guard = buffers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         guard.current.append(&line[..length]);
     }
     // Outside the lock: a UART write is slow enough to stall every other task
@@ -219,15 +226,15 @@ unsafe extern "C" fn note_allocation_failure(size: usize, caps: u32, caller: *co
         "E heap: {caller} could not allocate {size} bytes (caps 0x{caps:x}); \
          {free} bytes free, largest block {largest}"
     );
-    if let Some(buffers) = BUFFERS.get() {
-        if let Ok(mut guard) = buffers.try_lock() {
-            guard.current.append_line(line.as_bytes());
-        }
+    if let Some(buffers) = BUFFERS.get()
+        && let Ok(mut guard) = buffers.try_lock()
+    {
+        guard.current.append_line(line.as_bytes());
     }
     unsafe { esp_rom_printf(c"%s\n".as_ptr(), line.as_c_str().as_ptr()) };
 }
 
-extern "C" {
+unsafe extern "C" {
     fn vsnprintf(
         buffer: *mut c_char,
         size: usize,
@@ -257,7 +264,7 @@ impl StackLine {
 
     /// The line as a C string. One byte is always reserved for the terminator.
     fn as_c_str(&self) -> &CStr {
-        CStr::from_bytes_with_nul(&self.bytes[..self.length + 1]).unwrap_or(c"")
+        CStr::from_bytes_with_nul(&self.bytes[..=self.length]).unwrap_or(c"")
     }
 }
 

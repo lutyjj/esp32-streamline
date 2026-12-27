@@ -1,6 +1,6 @@
 //! Fixed-capacity audio packets passed between the real-time tasks.
 
-use crate::protocol::{PacketHeader, HEADER_LEN, PAYLOAD_BYTES};
+use crate::protocol::{HEADER_LEN, PAYLOAD_BYTES, PacketHeader};
 
 pub const MAX_PACKET_BYTES: usize = HEADER_LEN + PAYLOAD_BYTES;
 

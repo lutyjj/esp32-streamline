@@ -9,14 +9,14 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use esp_idf_svc::sys;
 use streamline_core::{
     config::RuntimeConfig,
     stream::{PacketSink, SendFailed},
     transport::{
-        write_all_with, KeyVerifier, PcmConnector, PcmStream, ReconnectingSender, TransportKey,
-        TransportMode, WriteAllError,
+        KeyVerifier, PcmConnector, PcmStream, ReconnectingSender, TransportKey, TransportMode,
+        WriteAllError, write_all_with,
     },
     transport_diagnostics::TlsFailure,
 };
@@ -166,7 +166,7 @@ impl PcmConnector for AdapterConnector {
         match &self.target.security {
             TransportSecurity::Cleartext => {
                 let stream = TcpStream::connect_timeout(&socket, CLEARTEXT_TIMEOUT)
-                    .with_context(|| format!("TCP connect to {} failed", socket))
+                    .with_context(|| format!("TCP connect to {socket} failed"))
                     .map_err(TcpSendError::io)?;
                 stream.set_nodelay(true).map_err(TcpSendError::io)?;
                 set_media_priority(stream.as_raw_fd()).map_err(TcpSendError::io)?;
@@ -249,7 +249,7 @@ impl TlsConnection {
         });
         let config = sys::esp_tls_cfg_t {
             timeout_ms: TLS_TIMEOUT_MS,
-            psk_hint_key: &*psk,
+            psk_hint_key: &raw const *psk,
             ciphersuites_list: TLS_CIPHERSUITES.as_ptr(),
             tls_version: sys::esp_tls_proto_ver_t_ESP_TLS_VER_TLS_1_3,
             addr_family: sys::esp_tls_addr_family_ESP_TLS_AF_INET,
@@ -264,7 +264,7 @@ impl TlsConnection {
                 hostname.as_ptr(),
                 hostname.as_bytes().len() as i32,
                 i32::from(target.port()),
-                &config,
+                &raw const config,
                 handle,
             )
         };
@@ -344,14 +344,14 @@ fn classify_failure(handle: *mut sys::esp_tls_t) -> TlsFailure {
     let mut captured_stack: i32 = 0;
     let mut certificate_flags: i32 = 0;
     let mut socket_error: i32 = 0;
-    if unsafe { sys::esp_tls_get_error_handle(handle, &mut error_handle) } == 0
+    if unsafe { sys::esp_tls_get_error_handle(handle, &raw mut error_handle) } == 0
         && !error_handle.is_null()
     {
         last_error = unsafe {
             sys::esp_tls_get_and_clear_last_error(
                 error_handle,
-                &mut captured_stack,
-                &mut certificate_flags,
+                &raw mut captured_stack,
+                &raw mut certificate_flags,
             )
         };
         // The errno sits outside the record the call above returns.
@@ -359,7 +359,7 @@ fn classify_failure(handle: *mut sys::esp_tls_t) -> TlsFailure {
             sys::esp_tls_get_and_clear_error_type(
                 error_handle,
                 sys::esp_tls_error_type_t_ESP_TLS_ERR_TYPE_SYSTEM,
-                &mut socket_error,
+                &raw mut socket_error,
             )
         };
     }
@@ -376,7 +376,7 @@ fn classify_failure(handle: *mut sys::esp_tls_t) -> TlsFailure {
 /// configuration for this, so set the option on the socket it owns.
 fn configure_tls_socket(handle: *mut sys::esp_tls_t) -> Result<()> {
     let mut socket: core::ffi::c_int = -1;
-    if unsafe { sys::esp_tls_get_conn_sockfd(handle, &mut socket) } != sys::ESP_OK {
+    if unsafe { sys::esp_tls_get_conn_sockfd(handle, &raw mut socket) } != sys::ESP_OK {
         return Err(anyhow!("TLS connection exposes no socket"));
     }
     let enabled: core::ffi::c_int = 1;
@@ -385,7 +385,7 @@ fn configure_tls_socket(handle: *mut sys::esp_tls_t) -> Result<()> {
             socket,
             sys::IPPROTO_TCP as core::ffi::c_int,
             sys::TCP_NODELAY as core::ffi::c_int,
-            (&enabled as *const core::ffi::c_int).cast(),
+            (&raw const enabled).cast(),
             core::mem::size_of_val(&enabled) as sys::socklen_t,
         )
     };
@@ -403,7 +403,7 @@ fn set_media_priority(socket: core::ffi::c_int) -> Result<()> {
             socket,
             sys::IPPROTO_IP as core::ffi::c_int,
             sys::IP_TOS as core::ffi::c_int,
-            (&priority as *const core::ffi::c_int).cast(),
+            (&raw const priority).cast(),
             core::mem::size_of_val(&priority) as sys::socklen_t,
         )
     };

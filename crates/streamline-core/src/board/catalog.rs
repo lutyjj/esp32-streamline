@@ -1,6 +1,6 @@
 //! Built-in board descriptor catalog.
 
-use super::{parse_descriptor, validate_catalog, Board, BoardLoadError};
+use super::{Board, BoardLoadError, parse_descriptor, validate_catalog};
 
 pub const DEFAULT_BOARD_ID: &str = "ai-thinker-esp32-audio-kit-v2-2-es8388";
 

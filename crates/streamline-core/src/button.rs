@@ -163,8 +163,8 @@ impl PressDetector {
 #[cfg(test)]
 mod tests {
     use super::{
-        next_input_line, stepped_attenuation, stepped_gain, ButtonAction, PressDetector,
-        ATTENUATION_STEP_DB, DEBOUNCE_POLLS,
+        ATTENUATION_STEP_DB, ButtonAction, DEBOUNCE_POLLS, PressDetector, next_input_line,
+        stepped_attenuation, stepped_gain,
     };
     use crate::board;
 
@@ -293,12 +293,12 @@ mod tests {
         let mut detector = PressDetector::default();
         let mut presses = 0;
         for _ in 0..3 {
-            for _ in 0..DEBOUNCE_POLLS + 1 {
+            for _ in 0..=DEBOUNCE_POLLS {
                 if poll(&mut detector, false) {
                     presses += 1;
                 }
             }
-            for _ in 0..DEBOUNCE_POLLS + 1 {
+            for _ in 0..=DEBOUNCE_POLLS {
                 if poll(&mut detector, true) {
                     presses += 1;
                 }

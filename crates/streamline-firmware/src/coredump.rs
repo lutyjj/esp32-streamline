@@ -6,10 +6,10 @@
 //! rewrites the partition table.
 
 use esp_idf_svc::sys::{
-    esp_core_dump_image_check, esp_core_dump_image_erase, esp_core_dump_image_get,
+    ESP_OK, esp_core_dump_image_check, esp_core_dump_image_erase, esp_core_dump_image_get,
     esp_partition_find_first, esp_partition_read,
     esp_partition_subtype_t_ESP_PARTITION_SUBTYPE_DATA_COREDUMP, esp_partition_t,
-    esp_partition_type_t_ESP_PARTITION_TYPE_DATA, ESP_OK,
+    esp_partition_type_t_ESP_PARTITION_TYPE_DATA,
 };
 
 /// What the coredump partition holds right now.
@@ -44,7 +44,7 @@ fn stored_image() -> Option<(usize, usize)> {
     }
     let mut address = 0_usize;
     let mut size = 0_usize;
-    (unsafe { esp_core_dump_image_get(&mut address, &mut size) } == ESP_OK)
+    (unsafe { esp_core_dump_image_get(&raw mut address, &raw mut size) } == ESP_OK)
         .then_some((address, size))
 }
 

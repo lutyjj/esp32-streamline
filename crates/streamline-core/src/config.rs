@@ -98,8 +98,8 @@ impl AutoUpdateSchedule {
     pub const fn interval(self) -> Option<Duration> {
         match self {
             Self::Disabled => None,
-            Self::Daily => Some(Duration::from_secs(24 * 60 * 60)),
-            Self::Weekly => Some(Duration::from_secs(7 * 24 * 60 * 60)),
+            Self::Daily => Some(Duration::from_hours(24)),
+            Self::Weekly => Some(Duration::from_hours(168)),
         }
     }
 }
@@ -128,6 +128,7 @@ impl AudioSettings {
         Ok(self)
     }
 
+    #[must_use]
     pub fn compatible_with(self, board: &Board) -> Self {
         Self {
             input_line: if board.accepts_line(self.input_line) {
@@ -148,7 +149,7 @@ pub struct NetworkSettings<'a> {
     pub target_port: u16,
 }
 
-impl<'a> NetworkSettings<'a> {
+impl NetworkSettings<'_> {
     pub fn validate(self) -> Result<Self, ConfigError> {
         if self.ssid.is_empty() {
             return Err(ConfigError::MissingSsid);
@@ -353,6 +354,7 @@ impl RuntimeConfig {
         Ok(())
     }
 
+    #[must_use]
     pub fn with_board_compatible_with(mut self, board: &Board) -> Self {
         self.audio = self.audio.compatible_with(board);
         if board.analog_passthrough.is_none() {
@@ -401,6 +403,7 @@ mod tests {
     };
     use crate::button::ButtonAction;
     use crate::led::LedRole;
+    use crate::transport::TransportSettings;
 
     #[test]
     fn accepts_the_deployed_network_shape() {
@@ -525,7 +528,7 @@ mod tests {
             password: "test-password".to_owned(),
             target_host: "bridge.local".to_owned(),
             target_port: 39_000,
-            transport: Default::default(),
+            transport: TransportSettings::default(),
             admin_key: super::TEST_ADMIN_KEY.to_owned(),
             device_name: String::new(),
             auto_update_schedule: AutoUpdateSchedule::Daily,
@@ -546,8 +549,8 @@ mod tests {
     #[test]
     fn contract_patterns_never_refuse_what_the_device_accepts() {
         use super::{
-            is_valid_wifi_password, MAX_SSID_BYTES, TARGET_HOST_PATTERN, WIFI_PASSWORD_PATTERN,
-            WIFI_SSID_PATTERN,
+            MAX_SSID_BYTES, TARGET_HOST_PATTERN, WIFI_PASSWORD_PATTERN, WIFI_SSID_PATTERN,
+            is_valid_wifi_password,
         };
 
         let pattern = |source| regex::Regex::new(source).expect("valid pattern");

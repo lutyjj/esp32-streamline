@@ -6,10 +6,10 @@ use streamline_core::{
 };
 
 use super::super::{
+    ApiState, ContractServer,
     requests::form,
     responses::{json_response, mutation_error, reboot_response, restart_to_apply},
     writes::{persist_configuration, update_configuration, validate_configuration},
-    ApiState, ContractServer,
 };
 
 pub(super) fn register_read(server: &mut ContractServer<'_>) -> Result<()> {
@@ -56,7 +56,7 @@ pub(super) fn register_network_writes(server: &mut ContractServer<'_>) -> Result
         })();
         match result {
             Ok(()) => reboot_response(request, &state.restart),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         }
     })?;
 
@@ -74,7 +74,7 @@ pub(super) fn register_network_writes(server: &mut ContractServer<'_>) -> Result
         })();
         match result {
             Ok(()) => restart_to_apply(request, state),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         }
     })
 }
@@ -86,7 +86,7 @@ pub(super) fn register_identity_writes(server: &mut ContractServer<'_>) -> Resul
         let result = (|| -> Result<(), MutationError> {
             let form: api::NameSettingsRequest = form(&mut request)?;
             let named = update_configuration(state, |next| {
-                next.device_name = form.name.trim().to_owned();
+                form.name.trim().clone_into(&mut next.device_name);
                 Ok(next.device_name.clone())
             })?;
             refresh_mdns_name(state, &named);
@@ -94,7 +94,7 @@ pub(super) fn register_identity_writes(server: &mut ContractServer<'_>) -> Resul
         })();
         match result {
             Ok(()) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         }
     })?;
 
@@ -113,7 +113,7 @@ pub(super) fn register_identity_writes(server: &mut ContractServer<'_>) -> Resul
         })();
         match result {
             Ok(()) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         }
     })
 }
@@ -134,7 +134,7 @@ pub(super) fn register_firmware_write(server: &mut ContractServer<'_>) -> Result
         })();
         match result {
             Ok(()) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         }
     })
 }
@@ -160,8 +160,16 @@ where
             transport: api::TransportStatus {
                 contract_version: config.transport.contract_version,
                 mode: config.transport.mode,
-                active_key_id: config.transport.keys.active().map(|key| key.id()),
-                pending_key_id: config.transport.keys.pending().map(|key| key.id()),
+                active_key_id: config
+                    .transport
+                    .keys
+                    .active()
+                    .map(streamline_core::transport::TransportKey::id),
+                pending_key_id: config
+                    .transport
+                    .keys
+                    .pending()
+                    .map(streamline_core::transport::TransportKey::id),
                 pending_verified: config.transport.keys.pending_verified(),
             },
             input_line: config.audio.input_line,

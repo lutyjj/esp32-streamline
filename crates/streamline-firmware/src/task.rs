@@ -5,7 +5,7 @@ use esp_idf_svc::hal::task::thread::ThreadSpawnConfiguration;
 use streamline_core::task_start::PendingTask;
 
 pub fn prepare(
-    config: ThreadSpawnConfiguration,
+    config: &ThreadSpawnConfiguration,
     task: impl FnOnce() + Send + 'static,
 ) -> Result<PendingTask> {
     let previous = ThreadSpawnConfiguration::get();

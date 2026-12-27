@@ -5,9 +5,9 @@
 //! cost and an idle device pays nothing.
 
 use esp_idf_svc::sys::{
-    esp_timer_get_time, heap_caps_get_free_size, heap_caps_get_largest_free_block,
-    heap_caps_get_minimum_free_size, heap_caps_get_total_size, nvs_get_stats, nvs_stats_t,
-    uxTaskGetNumberOfTasks, ESP_OK, MALLOC_CAP_8BIT, MALLOC_CAP_INTERNAL,
+    ESP_OK, MALLOC_CAP_8BIT, MALLOC_CAP_INTERNAL, esp_timer_get_time, heap_caps_get_free_size,
+    heap_caps_get_largest_free_block, heap_caps_get_minimum_free_size, heap_caps_get_total_size,
+    nvs_get_stats, nvs_stats_t, uxTaskGetNumberOfTasks,
 };
 use streamline_core::telemetry::{HeapTelemetry, NvsTelemetry, SystemTelemetry};
 
@@ -48,7 +48,7 @@ fn heap() -> HeapTelemetry {
 fn nvs() -> NvsTelemetry {
     let mut stats = nvs_stats_t::default();
     // A null partition name selects the default `nvs` partition.
-    let result = unsafe { nvs_get_stats(core::ptr::null(), &mut stats) };
+    let result = unsafe { nvs_get_stats(core::ptr::null(), &raw mut stats) };
     if result != ESP_OK {
         log::warn!("could not read NVS statistics: esp_err {result}");
         return NvsTelemetry::default();

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use super::{find, parse_descriptor, Board, BoardLoadError, MAX_DESCRIPTOR_BYTES};
+use super::{Board, BoardLoadError, MAX_DESCRIPTOR_BYTES, find, parse_descriptor};
 
 #[derive(Debug)]
 pub enum BoardUpdate {
@@ -71,7 +71,7 @@ pub fn resolve_update(
 ) -> Result<BoardUpdate, BoardUpdateError> {
     let board_id = board_id.filter(|id| !id.is_empty());
     let descriptor_json = descriptor_json
-        .map(|value| value.trim())
+        .map(str::trim)
         .filter(|value| !value.is_empty());
 
     match (board_id, descriptor_json) {
@@ -101,7 +101,7 @@ pub fn resolve_update(
 
 #[cfg(test)]
 mod tests {
-    use super::{resolve_update, BoardUpdate, BoardUpdateError};
+    use super::{BoardUpdate, BoardUpdateError, resolve_update};
     use crate::{
         board::{self, BoardLoadError},
         codec::CodecError,

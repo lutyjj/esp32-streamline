@@ -13,8 +13,8 @@ use streamline_core::{
 };
 
 use super::super::{
-    responses::{body_writer, json_response},
     ApiState, ContractServer,
+    responses::{body_writer, json_response},
 };
 use crate::wifi;
 
@@ -76,6 +76,7 @@ impl<W: std::io::Write> core::fmt::Write for FmtToIo<'_, W> {
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "one field after another")]
 fn telemetry_snapshot(state: &ApiState) -> TelemetrySnapshot {
     let (last_fallback, last_ota) = match state.store.lock() {
         Ok(store) => (store.last_fallback(), store.last_ota()),

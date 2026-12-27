@@ -7,7 +7,7 @@ use super::{
     status::StreamStatus,
 };
 use crate::packet::{AudioPacket, MAX_PACKET_BYTES};
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 
 const CONTROL_POLL_MS: u32 = 100;
 const SEND_STALL_MS: u64 = 100;
@@ -17,16 +17,16 @@ pub const MAX_BATCH_BYTES: usize = BATCH_PACKETS * MAX_PACKET_BYTES;
 
 pub fn run(
     mut sink: impl PacketSink,
-    queue: Arc<PacketQueue<AudioPacket>>,
-    status: Arc<StreamStatus>,
-    delay: impl Delay,
-    clock: impl Clock,
+    queue: &PacketQueue<AudioPacket>,
+    status: &StreamStatus,
+    delay: &impl Delay,
+    clock: &impl Clock,
 ) -> ! {
     let mut batch = Vec::with_capacity(MAX_BATCH_BYTES);
     let mut retry = Retry::new();
     loop {
         step(
-            &mut sink, &queue, &status, &mut retry, &delay, &clock, &mut batch,
+            &mut sink, queue, status, &mut retry, delay, clock, &mut batch,
         );
     }
 }
@@ -161,7 +161,7 @@ fn report_failure(retry: &mut Retry, now: u64, cause: String) {
 mod tests {
     use super::*;
     use crate::{
-        logs::{render_record, MAX_LINE_BYTES},
+        logs::{MAX_LINE_BYTES, render_record},
         protocol::PAYLOAD_BYTES,
         stream::SendFailed,
         test_log::logged_lines,
@@ -432,7 +432,7 @@ mod tests {
                 &status,
                 retry,
                 &time,
-            )
+            );
         };
         let ((), setup) = logged_lines(|| send(&mut sink, &mut retry));
         assert_eq!(status.snapshot().send_stalls, 0);

@@ -191,6 +191,7 @@ pub struct StatusResponse<'a> {
 }
 
 impl<'a> StatusResponse<'a> {
+    #[expect(clippy::too_many_lines, reason = "one field after another")]
     pub fn from_snapshot(
         snapshot: &'a TelemetrySnapshot,
         board: &'a Board,
@@ -717,8 +718,11 @@ mod tests {
         .expect("serializable board catalog");
 
         assert!(json.contains(r#""selected_board_id":"ai-thinker-esp32-audio-kit-v2-2-es8388""#));
-        assert!(json
-            .contains(r#""selected_board":{"board_id":"ai-thinker-esp32-audio-kit-v2-2-es8388""#));
+        assert!(
+            json.contains(
+                r#""selected_board":{"board_id":"ai-thinker-esp32-audio-kit-v2-2-es8388""#
+            )
+        );
         assert!(json.contains(r#""boards":[{"board_id":"ai-thinker-esp32-audio-kit-v2-2-es8388""#));
     }
 

@@ -2,14 +2,17 @@
 
 use anyhow::Result;
 use streamline_core::{
-    analog_passthrough::AnalogPassthroughRoute, api, mode::ConfigWrite, mutation::MutationError,
+    analog_passthrough::{AnalogPassthroughRoute, AnalogPassthroughState},
+    api,
+    mode::ConfigWrite,
+    mutation::MutationError,
 };
 
 use super::super::{
+    ContractServer,
     requests::form,
     responses::{json_response, mutation_error},
     writes::update_configuration,
-    ContractServer,
 };
 
 pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
@@ -43,7 +46,7 @@ pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
                         "audio codec is unavailable".to_owned(),
                     ));
                 }
-                *passthrough = Default::default();
+                *passthrough = AnalogPassthroughState::default();
                 return Ok(());
             };
             let route = capability.map(|capability| AnalogPassthroughRoute {
@@ -60,7 +63,7 @@ pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
         })();
         match result {
             Ok(()) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         }
     })
 }

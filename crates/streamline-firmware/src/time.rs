@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use esp_idf_svc::sys;
 
 const NTP_SERVER: &core::ffi::CStr = c"pool.ntp.org";
@@ -24,7 +24,7 @@ pub fn start() -> Result<()> {
     };
     config.servers[0] = NTP_SERVER.as_ptr();
 
-    let result = unsafe { sys::esp_netif_sntp_init(&config) };
+    let result = unsafe { sys::esp_netif_sntp_init(&raw const config) };
     if result == sys::ESP_OK {
         log::info!("SNTP started with pool.ntp.org");
         Ok(())

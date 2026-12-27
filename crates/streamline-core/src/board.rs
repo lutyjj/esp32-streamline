@@ -14,9 +14,9 @@ pub mod catalog;
 pub mod selection;
 pub mod update;
 
-pub use catalog::{builtin_catalog, find, resolve, DEFAULT_BOARD_ID};
-pub use selection::{select, BoardSelection};
-pub use update::{resolve_update, BoardUpdate, BoardUpdateError};
+pub use catalog::{DEFAULT_BOARD_ID, builtin_catalog, find, resolve};
+pub use selection::{BoardSelection, select};
+pub use update::{BoardUpdate, BoardUpdateError, resolve_update};
 
 /// Largest custom descriptor accepted by the API and persistent store.
 pub const MAX_DESCRIPTOR_BYTES: usize = 3_072;
@@ -525,6 +525,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::too_many_lines, reason = "one invalid board after another")]
     fn validates_descriptor_shape() {
         let duplicate_lines = Board {
             id: "test-board".to_owned(),
@@ -728,7 +729,7 @@ mod tests {
         );
 
         let too_many_buttons = Board {
-            buttons: (0..MAX_BUTTONS as u8 + 1)
+            buttons: (0..=MAX_BUTTONS as u8)
                 .map(|i| button(&format!("key{i}"), 18))
                 .collect(),
             ..duplicate_lines

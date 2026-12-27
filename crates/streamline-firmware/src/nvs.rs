@@ -2,11 +2,11 @@
 
 use std::ffi::CString;
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use esp_idf_svc::nvs::{EspDefaultNvs, EspDefaultNvsPartition, EspNvs};
 use esp_idf_svc::{
     handle::RawHandle,
-    sys::{esp, nvs_commit, nvs_purge_all, nvs_set_blob, ESP_ERR_NVS_TYPE_MISMATCH},
+    sys::{ESP_ERR_NVS_TYPE_MISMATCH, esp, nvs_commit, nvs_purge_all, nvs_set_blob},
 };
 use streamline_core::{
     board::{self, Board, BoardSelection},
@@ -121,8 +121,8 @@ impl ConfigStore {
             .map_err(|error| anyhow!("could not load generated state: {error:?}"))
     }
 
-    fn write_state(&self, state: PersistentState) -> Result<()> {
-        self.state_store().save(&state).map_err(anyhow::Error::new)
+    fn write_state(&self, state: &PersistentState) -> Result<()> {
+        self.state_store().save(state).map_err(anyhow::Error::new)
     }
 
     /// The committed generation, or empty state on a device that has none.
@@ -147,7 +147,7 @@ impl ConfigStore {
         if state.board_id.is_none() {
             state.board_id = Some(board.id.clone());
         }
-        self.write_state(state)
+        self.write_state(&state)
     }
 
     /// Select a board, reset its board-bound profiles, and persist any valid
@@ -177,7 +177,7 @@ impl ConfigStore {
         } else {
             None
         };
-        self.write_state(PersistentState {
+        self.write_state(&PersistentState {
             config: config.cloned(),
             board_id: Some(board.id.clone()),
             board_descriptor,
@@ -220,7 +220,7 @@ impl ConfigStore {
         if state.board_id.is_none() {
             state.board_id = Some(board.id.clone());
         }
-        self.write_state(state)
+        self.write_state(&state)
     }
 
     pub fn load_audio_profiles(&self, board: &Board) -> Result<AudioProfileCatalog> {
@@ -243,7 +243,7 @@ impl ConfigStore {
             .map_err(|error| anyhow!("invalid audio profile catalog: {error:?}"))?;
         let mut state = self.current_state()?;
         state.profiles = Some(catalog.clone());
-        self.write_state(state)
+        self.write_state(&state)
     }
 
     /// Erase the configuration and diagnostics,

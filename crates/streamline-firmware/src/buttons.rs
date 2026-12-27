@@ -109,11 +109,11 @@ fn button_pull(gpio: u8, active_low: bool) -> Pull {
 }
 
 fn execute(state: &ApiState, action: ButtonAction) {
-    if matches!(action, ButtonAction::Restart | ButtonAction::FactoryReset) {
-        if let Err(error) = state.ota.require_idle() {
-            log::warn!("{} ignored: {error}", action.as_str());
-            return;
-        }
+    if matches!(action, ButtonAction::Restart | ButtonAction::FactoryReset)
+        && let Err(error) = state.ota.require_idle()
+    {
+        log::warn!("{} ignored: {error}", action.as_str());
+        return;
     }
     match action {
         ButtonAction::None => {}
@@ -149,7 +149,7 @@ fn execute(state: &ApiState, action: ButtonAction) {
                     false,
                 ),
                 ..audio
-            })
+            });
         }
         ButtonAction::Restart => {
             log::info!("restarting on button press");

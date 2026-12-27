@@ -4,8 +4,8 @@ use anyhow::Result;
 use streamline_core::api;
 
 use super::super::{
-    responses::{json_response, unavailable},
     ContractServer,
+    responses::{json_response, unavailable},
 };
 use crate::logs;
 

@@ -4,8 +4,8 @@ use anyhow::Result;
 use streamline_core::{api, mode::Mode};
 
 use super::super::{
-    responses::{json_response, unavailable},
     ContractServer,
+    responses::{json_response, unavailable},
 };
 
 pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {

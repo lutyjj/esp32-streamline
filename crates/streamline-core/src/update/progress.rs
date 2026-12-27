@@ -4,8 +4,8 @@ use super::outcome::InstallResult;
 use crate::mutation::MutationError;
 use serde::Serialize;
 use std::sync::{
-    atomic::{AtomicU32, AtomicU8, Ordering},
     Mutex,
+    atomic::{AtomicU8, AtomicU32, Ordering},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -115,7 +115,7 @@ impl OtaProgress {
             ));
         }
         if let Err(error) = start() {
-            self.fail(error.to_string());
+            self.fail(&error.to_string());
             return Err(error);
         }
         Ok(())
@@ -181,17 +181,23 @@ impl OtaProgress {
     }
 
     pub fn set_latest(&self, version: &str) {
-        self.detail
-            .lock()
-            .expect("ota detail lock poisoned")
-            .latest_version = version.to_owned();
+        version.clone_into(
+            &mut self
+                .detail
+                .lock()
+                .expect("ota detail lock poisoned")
+                .latest_version,
+        );
     }
 
     pub fn set_message(&self, message: &str) {
-        self.detail
-            .lock()
-            .expect("ota detail lock poisoned")
-            .message = message.to_owned();
+        message.clone_into(
+            &mut self
+                .detail
+                .lock()
+                .expect("ota detail lock poisoned")
+                .message,
+        );
     }
 
     /// Report how an install in this boot ended; one that succeeds restarts
@@ -203,9 +209,9 @@ impl OtaProgress {
             .last_result = result;
     }
 
-    pub fn fail(&self, message: String) {
+    pub fn fail(&self, message: &str) {
         log::warn!("OTA update failed: {message}");
-        self.set_message(&message);
+        self.set_message(message);
         self.set_phase(Phase::Failed);
     }
 }

@@ -193,9 +193,11 @@ mod tests {
                 .map(VecDeque::capacity)
         };
         let allocated = capacities();
-        assert!(allocated
-            .iter()
-            .all(|&capacity| capacity == super::CHUNK_DEPTH));
+        assert!(
+            allocated
+                .iter()
+                .all(|&capacity| capacity == super::CHUNK_DEPTH)
+        );
         for value in 0..200_u32 {
             queue.push_drop_oldest(value);
         }
@@ -224,9 +226,11 @@ mod tests {
                 let capacities = storage.chunks.each_ref().map(VecDeque::capacity);
                 assert_eq!(capacities.iter().sum::<usize>(), 48);
                 // HTTPS can leave enough total heap but no large contiguous block.
-                assert!(capacities
-                    .iter()
-                    .all(|capacity| capacity * std::mem::size_of::<AudioPacket>() <= 16 * 1024));
+                assert!(
+                    capacities
+                        .iter()
+                        .all(|capacity| capacity * std::mem::size_of::<AudioPacket>() <= 16 * 1024)
+                );
             }
             queue.suspend();
             queue.resume().unwrap();

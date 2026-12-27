@@ -309,7 +309,7 @@ fn scaled(rms: u32, db: i32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::{
-        PlayDetector, START_AFTER_PACKETS, STEADY_AVERAGES, STEADY_AVERAGE_PACKETS,
+        PlayDetector, START_AFTER_PACKETS, STEADY_AVERAGE_PACKETS, STEADY_AVERAGES,
         STOP_AFTER_PACKETS, WARMUP_PACKETS,
     };
     use crate::levels::LevelStats;
@@ -616,7 +616,7 @@ mod tests {
         let mut detector = settled(&IDLE_CD_PLAYER_RMS);
         assert!(feed(&mut detector, 5_000, START_AFTER_PACKETS));
         detector.relearn();
-        for _ in 0..WARMUP_PACKETS + START_AFTER_PACKETS + 1 {
+        for _ in 0..=WARMUP_PACKETS + START_AFTER_PACKETS {
             assert!(detector.update(rms(1_000)));
         }
     }

@@ -4,10 +4,10 @@ use anyhow::Result;
 use streamline_core::{api, mutation::MutationError};
 
 use super::super::{
+    ApiState, ContractServer, OPENAPI_GZ,
     responses::{
         json_response, mutation_error, reboot_response, reboot_response_with, respond_gzip,
     },
-    ApiState, ContractServer, OPENAPI_GZ,
 };
 use crate::coredump::{self, CoredumpState};
 
@@ -51,7 +51,7 @@ pub(super) fn register_actions(server: &mut ContractServer<'_>) -> Result<()> {
                     },
                 },
             ),
-            Err(error) => mutation_error(request, error),
+            Err(error) => mutation_error(request, &error),
         },
     )
 }

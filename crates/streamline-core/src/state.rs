@@ -214,9 +214,10 @@ mod tests {
     use crate::{
         board,
         config::{AudioSettings, AutoUpdateSchedule},
-        profiles::{AudioProfile, AUDIO_PROFILE_SCHEMA_VERSION},
+        profiles::{AUDIO_PROFILE_SCHEMA_VERSION, AudioProfile},
         random::RandomBytes,
         transport::TransportMode,
+        transport::TransportSettings,
     };
 
     struct Sequence(u8);
@@ -303,7 +304,7 @@ mod tests {
                 password: format!("{name}-password"),
                 target_host: "bridge.local".to_owned(),
                 target_port: 39_000,
-                transport: Default::default(),
+                transport: TransportSettings::default(),
                 admin_key: crate::config::TEST_ADMIN_KEY.to_owned(),
                 device_name: name.to_owned(),
                 auto_update_schedule: AutoUpdateSchedule::Daily,

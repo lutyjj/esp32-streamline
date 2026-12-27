@@ -17,6 +17,9 @@ required-features = ["contract"]
 contract = ["dep:utoipa"]
 test-source = []
 
+[lints]
+workspace = true
+
 [dependencies]
 anyhow.workspace = true
 backon = { version = "1.6", default-features = false }
@@ -26,7 +29,6 @@ icu_normalizer = { version = "2", default-features = false, features = ["compile
 log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-serde_urlencoded.workspace = true
 sha2 = { version = "0.11", default-features = false }
 utoipa = { version = "6", optional = true }
 
@@ -34,3 +36,5 @@ utoipa = { version = "6", optional = true }
 # Proves the generated id pattern the console imports matches the device's own id
 # validation.
 regex = "1"
+# Reads forms as the device does.
+serde_urlencoded.workspace = true

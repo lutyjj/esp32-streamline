@@ -4,8 +4,8 @@ use std::{
     io::ErrorKind,
     net::{Ipv4Addr, SocketAddrV4, UdpSocket},
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     },
     thread::{self, JoinHandle},
     time::Duration,
@@ -38,7 +38,7 @@ impl DnsResponder {
         let worker = thread::Builder::new()
             .name("portal-dns".to_owned())
             .stack_size(TASK_STACK_BYTES)
-            .spawn(move || serve(socket, address, &worker_stop))
+            .spawn(move || serve(&socket, address, &worker_stop))
             .context("spawn setup DNS responder")?;
 
         Ok(Self {
@@ -51,15 +51,15 @@ impl DnsResponder {
 impl Drop for DnsResponder {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
-        if let Some(worker) = self.worker.take() {
-            if worker.join().is_err() {
-                log::warn!("setup DNS responder panicked during shutdown");
-            }
+        if let Some(worker) = self.worker.take()
+            && worker.join().is_err()
+        {
+            log::warn!("setup DNS responder panicked during shutdown");
         }
     }
 }
 
-fn serve(socket: UdpSocket, address: Ipv4Addr, stop: &AtomicBool) {
+fn serve(socket: &UdpSocket, address: Ipv4Addr, stop: &AtomicBool) {
     let mut request = [0_u8; PACKET_BYTES];
     let mut response = [0_u8; PACKET_BYTES];
     while !stop.load(Ordering::Acquire) {
@@ -75,7 +75,7 @@ fn serve(socket: UdpSocket, address: Ipv4Addr, stop: &AtomicBool) {
                     // A line per query would push the setup lines out of the device log.
                     Ok(_) => log::trace!("answered setup DNS query from {peer} with {address}"),
                     Err(error) => {
-                        log::warn!("could not answer setup DNS query from {peer}: {error}")
+                        log::warn!("could not answer setup DNS query from {peer}: {error}");
                     }
                 }
             }

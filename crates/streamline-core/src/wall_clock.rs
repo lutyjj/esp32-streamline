@@ -2,7 +2,8 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const CERTIFICATE_TIME_FLOOR: Duration = Duration::from_secs(1_735_689_600);
+/// 1 January 2025, before every build. A clock behind it is not set yet.
+const CERTIFICATE_TIME_FLOOR: Duration = Duration::from_hours(20_089 * 24);
 
 pub fn usable(now: SystemTime) -> bool {
     now.duration_since(UNIX_EPOCH)
@@ -28,7 +29,7 @@ mod tests {
     fn plausible_clock_does_not_require_another_sync() {
         assert!(usable(UNIX_EPOCH + CERTIFICATE_TIME_FLOOR));
         assert!(usable(
-            UNIX_EPOCH + CERTIFICATE_TIME_FLOOR + Duration::from_secs(86_400)
+            UNIX_EPOCH + CERTIFICATE_TIME_FLOOR + Duration::from_hours(24)
         ));
     }
 }

@@ -52,6 +52,15 @@ class RecordingStoreTests(unittest.TestCase):
             self.assertEqual(saved[0]["frames"], DEFAULT_FORMAT.frames_per_packet)
             self.assertIn("manifest was missing", str(saved[0]["error"]))
 
+    def test_startup_leaves_out_a_file_that_is_not_a_wav(self) -> None:
+        header = wav_header(DEFAULT_FORMAT.payload_bytes)
+        damaged_size = header[:17] + b"\x10" + header[18:] + payload(123)
+        for content in (b"", b"RIFF", b"not a WAV file", damaged_size):
+            with self.subTest(content), tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / "20260711T120000Z-rare-album-abcdef.wav").write_bytes(content)
+
+                self.assertEqual(RecordingStore(Path(tmp), now=FixedTime()).list_saved(), [])
+
     def test_repeated_directory_scans_see_new_recordings(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

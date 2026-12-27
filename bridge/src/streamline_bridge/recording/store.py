@@ -273,7 +273,7 @@ class RecordingStore:
                         wav_name,
                     )
                 )
-            except OSError, RecordingError, ValueError, wave.Error:
+            except EOFError, OSError, RecordingError, RuntimeError, ValueError, wave.Error:
                 continue
 
     def _open(self, name: str, flags: int, mode: int = 0o600) -> int:

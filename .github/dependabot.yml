@@ -22,6 +22,13 @@ updates:
       interval: monthly
     allow:
       - dependency-type: all
+    ignore:
+      # esp-idf-sys 0.39.0 does not build with libc 0.2.192, which rustix 1.1.7 needs.
+      # The next esp-idf-sys ends this: https://github.com/esp-rs/esp-idf/issues/673
+      - dependency-name: libc
+        versions: [">=0.2.192"]
+      - dependency-name: rustix
+        versions: [">=1.1.7"]
     groups:
       cargo:
         applies-to: version-updates

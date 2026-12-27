@@ -14,6 +14,7 @@ runCommand "streamline-tools-types"
         ++ [
           python.mypy
           python.pytest
+          python.scipy-stubs
         ]
       ))
     ];

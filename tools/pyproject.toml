@@ -9,7 +9,7 @@ version = "0.1.0"
 description = "ESP32 StreamLine developer tools"
 requires-python = ">=3.14"
 license = { text = "GPL-3.0-or-later" }
-dependencies = ["numpy>=2.5.2,<3"]
+dependencies = ["numpy>=2.5.2,<3", "scipy>=1.18,<2"]
 
 [project.scripts]
 streamline-analyze = "streamline_tools.analysis.report:main"

@@ -1,49 +1,28 @@
 """Turn audio files into 48 kHz stereo float frames."""
 
-import pathlib
 import subprocess
-import tempfile
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 
 from .signal import CHANNELS, SAMPLE_RATE, FloatArray
 
+if TYPE_CHECKING:
+    from pathlib import Path
 
-def decode_with_ffmpeg(path: pathlib.Path) -> FloatArray:
-    with tempfile.NamedTemporaryFile(suffix=".f32le") as tmp:
-        cmd = [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-y",
-            "-i",
-            str(path),
-            "-map",
-            "0:a:0",
-            "-ac",
-            str(CHANNELS),
-            "-ar",
-            str(SAMPLE_RATE),
-            "-f",
-            "f32le",
-            tmp.name,
-        ]
-        subprocess.run(cmd, check=True)
-        data = np.fromfile(tmp.name, dtype=np.float32)
-    if data.size % CHANNELS:
-        data = data[: data.size - (data.size % CHANNELS)]
-    return cast("FloatArray", data.reshape((-1, CHANNELS)))
+LAYOUT = ("-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS))
+RAW_SUFFIXES = {".raw", ".pcm", ".s16le"}
 
 
-def read_raw_s16le(path: pathlib.Path) -> FloatArray:
-    data = np.fromfile(path, dtype="<i2")
-    if data.size % CHANNELS:
-        data = data[: data.size - (data.size % CHANNELS)]
-    return data.reshape((-1, CHANNELS)).astype(np.float32) / 32768.0
+def decode(path: Path, *, raw: bool = False) -> FloatArray:
+    """Decode a file with FFmpeg. A raw one holds s16le frames of the same rate and channels.
 
-
-def load_capture(path: pathlib.Path, raw: bool) -> FloatArray:
-    if raw or path.suffix.lower() in {".raw", ".pcm", ".s16le"}:
-        return read_raw_s16le(path)
-    return decode_with_ffmpeg(path)
+    FFmpeg reports a partial frame at the end of a raw file and leaves it out.
+    """
+    source = ("-f", "s16le", *LAYOUT) if raw or path.suffix.lower() in RAW_SUFFIXES else ()
+    # Without the protocol, FFmpeg takes the text before a colon in the name for one.
+    command = ["ffmpeg", "-v", "error", *source, "-i", f"file:{path}", "-map", "0:a:0", *LAYOUT, "-f", "f32le", "-"]
+    decoded = subprocess.run(command, check=False, stdout=subprocess.PIPE)
+    if decoded.returncode:
+        raise SystemExit(f"cannot decode {path}")
+    return cast("FloatArray", np.frombuffer(decoded.stdout, np.float32).reshape(-1, CHANNELS))

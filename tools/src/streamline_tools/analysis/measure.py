@@ -2,13 +2,14 @@
 
 import math
 from dataclasses import dataclass
-from typing import cast
 
 import numpy as np
+from scipy.signal import welch
 
 from .signal import SAMPLE_RATE, FloatArray, center
 
 CLIP_THRESHOLD = 0.999
+FFT_FRAMES = 8192
 FREQ_BANDS: tuple[tuple[float, float], ...] = (
     (20, 60),
     (60, 120),
@@ -57,18 +58,11 @@ def peak_db(signal: FloatArray) -> float:
     return 20.0 * math.log10(peak)
 
 
-def mono_bands(audio: FloatArray, nfft: int = 8192) -> tuple[FloatArray, FloatArray]:
+def spectrum(audio: FloatArray) -> tuple[FloatArray, FloatArray]:
     mono = np.mean(center(audio), axis=1)
-    hop = nfft // 2
-    if mono.size < nfft:
+    if mono.size < FFT_FRAMES:
         raise SystemExit("audio is too short for frequency analysis")
-    window = np.hanning(nfft).astype(np.float32)
-    spectra: list[FloatArray] = []
-    for start in range(0, mono.size - nfft + 1, hop):
-        block = mono[start : start + nfft] * window
-        spectra.append(cast("FloatArray", np.abs(np.fft.rfft(block)) ** 2))
-    psd = np.mean(np.vstack(spectra), axis=0)
-    freqs = np.fft.rfftfreq(nfft, 1.0 / SAMPLE_RATE)
+    freqs, psd = welch(mono, SAMPLE_RATE, nperseg=FFT_FRAMES)
     return freqs, psd
 
 
@@ -100,8 +94,8 @@ def mid_side(audio: FloatArray) -> MidSideBalance:
 
 def frequency_delta(reference: FloatArray, capture: FloatArray) -> list[BandDelta]:
     """Per-band capture-minus-reference level, each side normalized to its mid band."""
-    ref_f, ref_psd = mono_bands(reference)
-    cap_f, cap_psd = mono_bands(capture)
+    ref_f, ref_psd = spectrum(reference)
+    cap_f, cap_psd = spectrum(capture)
     ref_mid = band_level(ref_f, ref_psd, *FREQ_REFERENCE_BAND)
     cap_mid = band_level(cap_f, cap_psd, *FREQ_REFERENCE_BAND)
     deltas = []

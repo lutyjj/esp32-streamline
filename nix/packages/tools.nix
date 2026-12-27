@@ -22,7 +22,10 @@ python3Packages.buildPythonApplication {
   };
 
   build-system = [ python3Packages.hatchling ];
-  dependencies = [ python3Packages.numpy ];
+  dependencies = with python3Packages; [
+    numpy
+    scipy
+  ];
   makeWrapperArgs = [
     "--prefix"
     "PATH"

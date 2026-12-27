@@ -59,14 +59,7 @@ def score_transform(reference: FloatArray, candidate: FloatArray) -> tuple[float
         corrected[:, channel] = cand[:, channel] * gains[channel]
     err = ref - corrected
     nrmse = math.sqrt(float(np.mean(err * err)) / max(float(np.mean(ref * ref)), 1e-12))
-    corr = float(
-        np.dot(ref.ravel(), corrected.ravel())
-        / max(
-            math.sqrt(float(np.dot(ref.ravel(), ref.ravel())) * float(np.dot(corrected.ravel(), corrected.ravel()))),
-            1e-12,
-        )
-    )
-    return nrmse, corr, gains
+    return nrmse, stereo_corr(ref, corrected), gains
 
 
 def score_transforms(reference: FloatArray, capture: FloatArray) -> list[TransformScore]:

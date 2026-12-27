@@ -2,6 +2,7 @@
   lib,
   runCommand,
   python3,
+  ffmpeg-headless,
   tools,
 }:
 
@@ -18,6 +19,7 @@ in
 runCommand "streamline-tools-tests"
   {
     nativeBuildInputs = [
+      ffmpeg-headless
       (python3.withPackages (python: [
         (python.toPythonModule tools)
         python.pytest

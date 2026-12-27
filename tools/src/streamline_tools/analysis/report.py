@@ -6,7 +6,7 @@ import pathlib
 import numpy as np
 
 from .align import align, scan_lags
-from .decode import decode_with_ffmpeg, load_capture
+from .decode import decode
 from .measure import BandDelta, ChannelStats, MidSideBalance, basic_stats, frequency_delta, mid_side
 from .signal import SAMPLE_RATE
 from .transform import TransformScore, best_transform, fitted_matrix, score_transforms, transforms
@@ -55,8 +55,8 @@ def main() -> int:
     reference_path = pathlib.Path(args.reference)
     capture_path = pathlib.Path(args.capture)
 
-    reference = decode_with_ffmpeg(reference_path)
-    capture = load_capture(capture_path, args.capture_raw)
+    reference = decode(reference_path)
+    capture = decode(capture_path, raw=args.capture_raw)
     lag = None
     if args.lag_seconds is not None:
         lag = int(args.lag_seconds * SAMPLE_RATE)

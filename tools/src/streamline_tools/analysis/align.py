@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import cast
 
 import numpy as np
+from scipy.signal import correlate
 
 from .signal import CHANNELS, SAMPLE_RATE, FloatArray, center
 from .transform import stereo_corr, transforms
@@ -42,13 +43,6 @@ def find_lag(reference: FloatArray, capture: FloatArray) -> int:
     return lag_blocks * BLOCK
 
 
-def fft_valid_correlation(search: FloatArray, pattern: FloatArray) -> FloatArray:
-    n = search.size + pattern.size - 1
-    nfft = 1 << (n - 1).bit_length()
-    conv = np.fft.irfft(np.fft.rfft(search, nfft) * np.fft.rfft(pattern[::-1], nfft), nfft)
-    return cast("FloatArray", conv[pattern.size - 1 : search.size])
-
-
 def fine_tune_lag(reference: FloatArray, capture: FloatArray, coarse_lag: int) -> int:
     ref_len = min(int(FINE_ALIGN_SECONDS * SAMPLE_RATE), reference.shape[0])
     radius = int(FINE_SEARCH_SECONDS * SAMPLE_RATE)
@@ -72,7 +66,7 @@ def fine_tune_lag(reference: FloatArray, capture: FloatArray, coarse_lag: int) -
     best_offset = cap_center
     for candidate in transforms(search).values():
         cand = center(candidate)
-        score = fft_valid_correlation(cand[:, 0], ref[:, 0]) + fft_valid_correlation(cand[:, 1], ref[:, 1])
+        score: FloatArray = correlate(cand, ref, mode="valid")[:, 0]
         offset = int(np.argmax(score)) + search_start
         value = float(np.max(score))
         if value > best_score:

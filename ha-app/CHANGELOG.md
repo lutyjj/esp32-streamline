@@ -1,6 +1,68 @@
 # Changelog
 
 Notable changes per release, grouped by type.
+## [0.23.0](https://github.com/lutyjj/esp32-streamline/compare/v0.22.0...v0.23.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **bridge:** "error" in a refusal of the bridge is the reason itself, "field" stands beside it, and the code is gone. A recording of an unknown source answers 404 instead of 400.
+* **api:** /api/status answers board instead of capabilities, with id and name. /api/boards answers only the built-in boards. /api/settings answers the levels under audio. A board file needs leds, buttons, active_low, default_role and default_action.
+* **firmware:** device writes take JSON. Settings and /api/stream take PUT, the profiles are written at /api/audio-profiles and activated at /api/audio-profiles/active, the transport mode is at /api/transport/mode, and DELETE /api/coredump erases the crash dump. POST /api/ota/update needs a body, and {} installs the latest release.
+* **bridge:** the bridge answers GET /api/status and GET /api/health instead of /status and /health.
+* **ha-app:** call the Home Assistant app an app
+* **bridge:** leave slow HTTP clients to the kernel
+* **firmware:** POST /api/ota/update takes only url, and a release has no SHA256SUMS. A device on 0.22.0 or older looks for the old file names, so it needs one custom install or a serial flash to get to this version.
+* **bridge:** the bridge has no command line flags. Set STREAMLINE_* variables instead, and mount one volume at /data. The app option recordings_enabled is gone, http_request_timeout_seconds is a whole number, and the bridge API no longer has transport.configurable and the enabled field of the recording capabilities.
+* **bridge:** drop the duplicate client drop counters
+* drop the kept previous transport key
+
+### Features
+
+* **bridge:** publish the image for ARM and build it with the flake ([ba440e9](https://github.com/lutyjj/esp32-streamline/commit/ba440e99f85378e064f35398d09916b0f3b71e83))
+* **web:** update linen to 0.11.0 ([b7abad5](https://github.com/lutyjj/esp32-streamline/commit/b7abad5569aa0ac7a8948b25ab9be684147b3993))
+
+
+### Bug Fixes
+
+* **bridge:** count the uptime of a source on the monotonic clock ([c8a90a3](https://github.com/lutyjj/esp32-streamline/commit/c8a90a3489d660b5a90d3a7f403cb686fef7a82e))
+* **bridge:** name the field of every refusal ([ac1aca1](https://github.com/lutyjj/esp32-streamline/commit/ac1aca1120339583a03dabd13e7a6f3e45231eb9))
+* **bridge:** release WAV clients that leave early ([86efeba](https://github.com/lutyjj/esp32-streamline/commit/86efebab1da024e31859fbfb9478d970997c17e4))
+* **bridge:** save the running recordings on SIGTERM outside a container ([49c4ee2](https://github.com/lutyjj/esp32-streamline/commit/49c4ee203656f536aabf14fa34f9870f4dfa3ede))
+* **bridge:** start with a damaged WAV file in the recordings ([5428a23](https://github.com/lutyjj/esp32-streamline/commit/5428a2317ef5c1c7c3ee91a0f244094a7f40ba73))
+* **bridge:** stop the playout of a source that expires during a refused request ([9a70faf](https://github.com/lutyjj/esp32-streamline/commit/9a70faf22a8cdf5261419847ff1b88d502e29089))
+* **console:** keep the focus through keys, tokens and handoff ([a6804ce](https://github.com/lutyjj/esp32-streamline/commit/a6804cebee62e81bee74b59f8e9c9d7c6decf650)), refs [#622](https://github.com/lutyjj/esp32-streamline/issues/622)
+* **firmware:** answer a new connection when all four are taken ([94769a1](https://github.com/lutyjj/esp32-streamline/commit/94769a1b706a9ae0847628852cc88ddfe0a3e60b))
+* **firmware:** drop the active profile a setup restart loses ([a5c1457](https://github.com/lutyjj/esp32-streamline/commit/a5c1457f352d86e6c439d0c550bcae619a84f8bb)), refs [#565](https://github.com/lutyjj/esp32-streamline/issues/565)
+* **firmware:** fit every TLS failure in one log line ([c7409a8](https://github.com/lutyjj/esp32-streamline/commit/c7409a8bed4581990e10b0ecd059c9f5e16a670c)), refs [#590](https://github.com/lutyjj/esp32-streamline/issues/590)
+* **firmware:** keep capture running while the network is busy ([bf5a874](https://github.com/lutyjj/esp32-streamline/commit/bf5a8746f8223f98200d3fb6fe6dc6febdf9f84e)), refs [#600](https://github.com/lutyjj/esp32-streamline/issues/600)
+* **firmware:** keep one size limit for the stored state ([97ab3d7](https://github.com/lutyjj/esp32-streamline/commit/97ab3d7d79283927a707433024e46433b440fe2f))
+* **firmware:** keep play detection from muting music ([8e14649](https://github.com/lutyjj/esp32-streamline/commit/8e14649252896a672a55a94dd60be9165eee3010)), refs [#637](https://github.com/lutyjj/esp32-streamline/issues/637)
+* **firmware:** name the rollback image by its version ([8cfc13b](https://github.com/lutyjj/esp32-streamline/commit/8cfc13b709b52dc39a4df4b84959e0657f0be391)), refs [#601](https://github.com/lutyjj/esp32-streamline/issues/601)
+
+
+### Performance Improvements
+
+* **bridge:** measure levels when status is read ([2d8ca6b](https://github.com/lutyjj/esp32-streamline/commit/2d8ca6bb4dd42cf102ca754f5a87d3d9184819f2))
+* compose the device name in the console ([ba6a7b1](https://github.com/lutyjj/esp32-streamline/commit/ba6a7b1a3968d5a5b9b22a257383f25ee9a86d7c))
+* **firmware:** compile again only when the embedded page changed ([ef78184](https://github.com/lutyjj/esp32-streamline/commit/ef78184462f61d1f1093b90145af4a320218fd85))
+* **firmware:** stop posting HTTP server events ([49af3b9](https://github.com/lutyjj/esp32-streamline/commit/49af3b93a31f9dc3e6f37c3952a57a1a67643b9b))
+* **firmware:** take the address that DHCP offers at once ([a75d8d8](https://github.com/lutyjj/esp32-streamline/commit/a75d8d80e5fb8dfc6a1b72477860847ca865d555))
+
+
+### Code Refactoring
+
+* **api:** describe the board with one model ([a66e1d4](https://github.com/lutyjj/esp32-streamline/commit/a66e1d401c340196d69635982ab7475d9e11614e))
+* **bridge:** answer a refused request as the device does ([48875e7](https://github.com/lutyjj/esp32-streamline/commit/48875e7dc4e0d966cfb0eff08a45fdb3c89e9e2b))
+* **bridge:** answer status and health under /api ([d151320](https://github.com/lutyjj/esp32-streamline/commit/d1513204b6867bd22bc8d0a8b159cb8e478f3815))
+* **bridge:** drop the duplicate client drop counters ([aed4eb8](https://github.com/lutyjj/esp32-streamline/commit/aed4eb819b80b0dcad373de9b9683707d47f100a))
+* **bridge:** leave slow HTTP clients to the kernel ([2f86f25](https://github.com/lutyjj/esp32-streamline/commit/2f86f2517baffc284d7e42ebffc38cadbfd0c43c))
+* **bridge:** read every setting through one model ([35d05c0](https://github.com/lutyjj/esp32-streamline/commit/35d05c05470e3b23dcab727eac5e8e89652cabeb))
+* drop the kept previous transport key ([5131594](https://github.com/lutyjj/esp32-streamline/commit/5131594169cd5328300b3f0192dd3e77e0c2121a)), refs [#606](https://github.com/lutyjj/esp32-streamline/issues/606)
+* **firmware:** take JSON bodies and use PUT and DELETE ([f8e8d32](https://github.com/lutyjj/esp32-streamline/commit/f8e8d325b018bb4676b224193148fcc2bbf01606))
+* **firmware:** update without the checksum list ([b34764a](https://github.com/lutyjj/esp32-streamline/commit/b34764a30a5ff3a129a6309e60fd2ac6c37ad1e3))
+* **ha-app:** call the Home Assistant app an app ([3cb32be](https://github.com/lutyjj/esp32-streamline/commit/3cb32be7127dd2b290f8a8812b057761b8a89c31))
+
 ## [0.22.0](https://github.com/lutyjj/esp32-streamline/compare/v0.21.0...v0.22.0) (2026-12-10)
 
 

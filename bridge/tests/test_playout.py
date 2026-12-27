@@ -10,10 +10,11 @@ from streamline_bridge.protocol import DEFAULT_FORMAT
 class FakeClock:
     def __init__(self) -> None:
         self.current = 100.0
+        self.wall_offset = 0.0
         self.sleeps: list[float] = []
 
     def time(self) -> float:
-        return self.current
+        return self.current + self.wall_offset
 
     def monotonic(self) -> float:
         return self.current
@@ -67,6 +68,14 @@ class PlayoutBufferTests(unittest.TestCase):
         self.assertEqual(buffer.next_chunk(), payload(5000))
         self.assertEqual(buffer.next_chunk(), bytes(DEFAULT_FORMAT.payload_bytes))
         self.assertEqual(buffer.snapshot().missing_packets, 2)
+
+    def test_uptime_keeps_counting_when_the_wall_clock_steps_back(self) -> None:
+        buffer = self.make_buffer()
+
+        self.clock.current += 5.0
+        self.clock.wall_offset = -3600.0
+
+        self.assertEqual(buffer.snapshot().uptime_seconds, 5.0)
 
     def test_explicit_silence_keeps_playout_ready_without_loss_or_underruns(self) -> None:
         buffer = self.make_buffer()

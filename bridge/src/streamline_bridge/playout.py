@@ -88,6 +88,7 @@ class PlayoutBuffer:
         self._outage_conceal_packets = 0
         self._quality = QualityWindow()
         self._arrival_seq: int | None = None
+        self._started = self._clock.monotonic()
         self.stats = ReceiverStats(
             started_at=self._clock.time(),
             rate=pcm_format.rate,
@@ -232,11 +233,10 @@ class PlayoutBuffer:
 
     def snapshot(self) -> PlayoutSnapshot:
         with self._lock:
+            now = self._clock.monotonic()
             self.stats.playout_buffer_packets = self._adaptive.target
             return PlayoutSnapshot(
-                **dict(self.stats),
-                quality=self._quality.snapshot(self._clock.monotonic()),
-                uptime_seconds=self._clock.time() - self.stats.started_at,
+                **dict(self.stats), quality=self._quality.snapshot(now), uptime_seconds=now - self._started
             )
 
     def _clear_for_rebuffer(self) -> None:

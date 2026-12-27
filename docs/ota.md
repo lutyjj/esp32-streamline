@@ -28,9 +28,11 @@ for idle audio and respecting the disabled schedule.
    send batch, socket, and TLS memory;
    meters stay live. A timeout leaves firmware slots intact and resumes audio.
    A device without a sender proceeds immediately.
-2. HTTPS requires a usable wall clock. A clock at or after January 1, 2025 skips
-   the SNTP wait; certificate validity dates remain enforced by mbedTLS. An unset
-   clock waits up to 45 seconds for synchronization. Plain HTTP skips this step.
+2. HTTPS needs the time, because mbedTLS checks the dates of the certificates.
+   The device keeps its clock at the time of `time.cloudflare.com`. An attempt
+   before the first answer since the boot asks again and waits, for up to
+   45 seconds. The setup and recovery modes keep no time, so HTTPS fails at once
+   there. Plain HTTP skips this step.
 3. The worker starts the download of
    `releases/latest/download/streamline-ota.bin` and reads the version in the
    image header, before anything is written to flash. An attempt that fails here

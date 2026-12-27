@@ -27,7 +27,7 @@ use streamline_core::{
     },
 };
 
-use crate::{download::Download, nvs::ConfigStore, task, time};
+use crate::{download::Download, nvs::ConfigStore, task, wall_clock};
 
 /// The image of the newest release. GitHub redirects the address to it. An
 /// emulated device asks the server of the firmware tests.
@@ -274,7 +274,8 @@ fn run_paused(
     // plain HTTP.
     if custom.unwrap_or(LATEST_IMAGE).starts_with("https://") {
         progress.set_message("synchronizing clock");
-        time::wait_for_sync().map_err(|error| format!("time synchronization failed: {error:#}"))?;
+        wall_clock::wait_until_synchronized()
+            .map_err(|error| format!("time synchronization failed: {error:#}"))?;
     }
     if let Some(url) = custom {
         return install_and_reboot("custom image", || Image::open(url), progress, store);

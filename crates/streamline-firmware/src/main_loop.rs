@@ -9,6 +9,7 @@ use std::{
 use esp_idf_svc::{
     eventloop::{EspSubscription, System},
     hal::reset,
+    sntp::EspSntp,
 };
 
 use crate::{buttons::Buttons, device::Device, status_light::StatusLight, supervisor::Supervisor};
@@ -19,6 +20,7 @@ pub struct MainLoop {
     pub status_light: StatusLight,
     pub supervisor: Supervisor,
     pub _station_events: Option<EspSubscription<'static, System>>,
+    pub _sntp: Option<EspSntp<'static>>,
 }
 
 impl MainLoop {

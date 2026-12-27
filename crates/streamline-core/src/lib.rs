@@ -53,4 +53,3 @@ mod test_log;
 pub mod transport;
 pub mod transport_diagnostics;
 pub mod update;
-pub mod wall_clock;

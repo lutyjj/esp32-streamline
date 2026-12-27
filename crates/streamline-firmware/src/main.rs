@@ -31,7 +31,7 @@ mod supervisor;
 mod system;
 mod task;
 mod tcp;
-mod time;
+mod wall_clock;
 mod wifi;
 
 use std::{
@@ -153,10 +153,15 @@ fn start_device(
     if mode == Mode::Setup {
         logs::discard_previous();
     }
-    let mdns = if mode == Mode::Provisioned {
-        start_network_services(&mdns_hostname, &started.config.device_name)
+    // The setup network needs neither the name of the device nor the time.
+    let (mdns, sntp) = if mode == Mode::Provisioned {
+        let mdns = Mdns::start(&mdns_hostname, &started.config.device_name)
+            .inspect_err(|error| log::warn!("mDNS start failed: {error:#}"));
+        let sntp =
+            wall_clock::start().inspect_err(|error| log::warn!("SNTP start failed: {error}"));
+        (mdns.ok().map(Mutex::new), sntp.ok())
     } else {
-        None
+        (None, None)
     };
     let status_light = StatusLight::new(&board).unwrap_or_else(|error| {
         log::warn!("status light unavailable: {error:#}");
@@ -196,18 +201,8 @@ fn start_device(
         status_light,
         supervisor: Supervisor::new(started.link),
         _station_events: started.station_events,
+        _sntp: sntp,
     })
-}
-
-/// What only a device on its home network needs: the time, and its name there.
-fn start_network_services(hostname: &str, device_name: &str) -> Option<Mutex<Mdns>> {
-    if let Err(error) = time::start() {
-        log::warn!("SNTP initialization failed: {error:#}");
-    }
-    Mdns::start(hostname, device_name)
-        .inspect_err(|error| log::warn!("mDNS start failed: {error:#}"))
-        .ok()
-        .map(Mutex::new)
 }
 
 fn start_captive_portal(address: Ipv4Addr) {

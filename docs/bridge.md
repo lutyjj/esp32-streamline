@@ -117,8 +117,9 @@ open JSON contract once per second and renders the values as a live meter.
 The bridge owns [its OpenAPI artifact](bridge-openapi.json). Console checks use
 that artifact to generate a typed client; do not edit generated client files.
 Its `BridgeStatus`, `RecordingCapabilities`, and `RecordingList` examples are
-the canonical payloads console test fixtures derive from. A refusal names the
-request field it concerns in `error.field` when there is one.
+the canonical payloads console test fixtures derive from. A refused request answers
+with the reason in `error`, and with the request field at fault in `field` when there
+is one, as the device does.
 
 ## Settings
 
@@ -224,9 +225,8 @@ Pairing uses Music Assistant's token method:
 Each token request replaces the source's pairing secret, so an earlier token
 stops working; an existing pairing is unaffected. A token stays valid until
 the next request replaces it. It carries a secret, so only the creating
-response returns it. A request that times out returns `503` with
-`sendspin-busy`; it may already have replaced the secret, so create another
-token.
+response returns it. A request that times out returns `503`; it may already have
+replaced the secret, so create another token.
 
 The device signal gate becomes the Sendspin source signal: the client reports
 `present` while a connected source sends audio and `absent` during silence

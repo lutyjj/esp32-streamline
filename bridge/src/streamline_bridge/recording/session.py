@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from streamline_bridge.api_models import RecordingSnapshot
 from streamline_bridge.playout import seq_distance
 from streamline_bridge.protocol import DEFAULT_FORMAT, PcmFormat
-from streamline_bridge.recording.model import RecordingError, utc_now
+from streamline_bridge.recording.model import utc_now
 from streamline_bridge.recording.wav import WavRecordingFile
 
 if TYPE_CHECKING:
@@ -104,7 +104,7 @@ class RecordingSession:
         output = self._output
         try:
             self._consume(output)
-        except (OSError, RecordingError, ValueError) as exc:
+        except (OSError, ValueError) as exc:
             self._set_storage_error(exc)
         finally:
             self._finalize_output(output)
@@ -166,7 +166,7 @@ class RecordingSession:
     def _finalize_output(self, output: WavRecordingFile) -> None:
         try:
             self._finish(output)
-        except (OSError, RecordingError, ValueError) as exc:
+        except (OSError, ValueError) as exc:
             self._set_storage_error(exc)
             with contextlib.suppress(OSError):
                 output.close_for_recovery()

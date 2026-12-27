@@ -9,6 +9,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Literal
 
 from streamline_bridge.api_models import SourceLifecycle, SourceSnapshot
+from streamline_bridge.refusal import RefusedError
 from streamline_bridge.source_identity import parse_source_identity
 
 if TYPE_CHECKING:
@@ -19,13 +20,6 @@ if TYPE_CHECKING:
 
 PENDING_KEY = "pending"
 ConsumerKind = Literal["http", "recording", "sendspin"]
-
-
-class SourceSelectionError(Exception):
-    def __init__(self, status: HTTPStatus, message: str) -> None:
-        super().__init__(message)
-        self.status = status
-        self.message = message
 
 
 class SourceAdmissionError(Exception):
@@ -278,20 +272,21 @@ class SourceRegistry:
         if len(self._sources) == 1:
             return next(iter(self._sources.values()))
         available = ", ".join(sorted(self._sources))
-        raise SourceSelectionError(
+        raise RefusedError(
             HTTPStatus.CONFLICT,
             f"multiple sources; request /streamline.wav?source=<source> (available: {available})",
+            "source",
         )
 
     def _select_explicit_locked(self, requested: str) -> Source:
         try:
             key = parse_source_identity(requested)
         except ValueError as exc:
-            raise SourceSelectionError(HTTPStatus.BAD_REQUEST, str(exc)) from None
+            raise RefusedError(HTTPStatus.BAD_REQUEST, str(exc), "source") from None
         source = self._sources.get(key)
         if source is None:
-            raise SourceSelectionError(
-                HTTPStatus.NOT_FOUND, f"unknown source {key}; connect the device or list it in source_allow"
+            raise RefusedError(
+                HTTPStatus.NOT_FOUND, f"unknown source {key}; connect the device or list it in source_allow", "source"
             )
         return source
 

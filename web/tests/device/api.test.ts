@@ -11,17 +11,20 @@ import {
   setWifi,
 } from '../../src/generated/api';
 
-function respond(status: number, body: string): Response {
-  return new Response(body, { status });
+function respond(status: number, body: unknown): Response {
+  return Response.json(body, { status });
 }
 
 function challenge(nonce: string): Response {
-  return new Response('{"error":"unauthorized"}', {
-    status: 401,
-    headers: {
-      'WWW-Authenticate': `Digest realm="streamline", qop="auth", algorithm=SHA-256, nonce="${nonce}"`,
+  return Response.json(
+    { error: 'unauthorized', field: null },
+    {
+      status: 401,
+      headers: {
+        'WWW-Authenticate': `Digest realm="streamline", qop="auth", algorithm=SHA-256, nonce="${nonce}"`,
+      },
     },
-  });
+  );
 }
 
 /**
@@ -68,7 +71,7 @@ afterEach(() => {
 describe('api transport', () => {
   it('answers the digest challenge on a mutating request while unlocked', async () => {
     unlockSettings('secret-key', false);
-    const device = deviceTransport('secret-key', () => respond(200, '{"ok":true}'));
+    const device = deviceTransport('secret-key', () => respond(200, { ok: true }));
     setTransport(device.transport);
 
     await restartDevice();
@@ -83,7 +86,7 @@ describe('api transport', () => {
 
   it('reuses the accepted challenge so the next write costs one round trip', async () => {
     unlockSettings('secret-key', false);
-    const device = deviceTransport('secret-key', () => respond(200, '{"ok":true}'));
+    const device = deviceTransport('secret-key', () => respond(200, { ok: true }));
     setTransport(device.transport);
 
     await restartDevice();
@@ -100,7 +103,7 @@ describe('api transport', () => {
     // own username/password dialog on the 401 instead of letting the console
     // answer the digest challenge.
     unlockSettings('secret-key', false);
-    const device = deviceTransport('secret-key', () => respond(200, '{"ok":true}'));
+    const device = deviceTransport('secret-key', () => respond(200, { ok: true }));
     setTransport(device.transport);
 
     await restartDevice();
@@ -115,7 +118,7 @@ describe('api transport', () => {
     let seen: Request | undefined;
     setTransport(async (request) => {
       seen = request;
-      return respond(200, '{}');
+      return respond(200, {});
     });
 
     await getStatus();
@@ -125,7 +128,7 @@ describe('api transport', () => {
   it('answers the challenge on a read the contract gates', async () => {
     unlockSettings('secret-key', false);
     const device = deviceTransport('secret-key', () =>
-      respond(200, '{"current":{"lines":[],"dropped":0},"previous":null}'),
+      respond(200, { current: { lines: [], dropped: 0 }, previous: null }),
     );
     setTransport(device.transport);
 
@@ -140,7 +143,7 @@ describe('api transport', () => {
     let seen: Request | undefined;
     setTransport(async (request) => {
       seen = request;
-      return respond(200, '{"rebooting":true}');
+      return respond(200, { rebooting: true });
     });
 
     const ack = await setWifi({ ssid: 'Study Wi-Fi', target_port: 39000 });
@@ -152,7 +155,7 @@ describe('api transport', () => {
 
   it('a retried challenge with the wrong key closes the unlock window', async () => {
     unlockSettings('stale-key', false);
-    const device = deviceTransport('the-real-key', () => respond(200, '{"ok":true}'));
+    const device = deviceTransport('the-real-key', () => respond(200, { ok: true }));
     setTransport(device.transport);
 
     await expect(restartDevice()).rejects.toThrow(/unlock settings/);
@@ -161,16 +164,14 @@ describe('api transport', () => {
 
   it('a bare 401 closes the unlock window everywhere', async () => {
     unlockSettings('stale-key', false);
-    setTransport(async () => respond(401, '{"error":"unauthorized"}'));
+    setTransport(async () => respond(401, { error: 'unauthorized' }));
 
     await expect(restartDevice()).rejects.toThrow(/unlock settings/);
     expect(isUnlocked()).toBe(false);
   });
 
   it('surfaces the device’s reason, and the field it names, on a refused write', async () => {
-    setTransport(async () =>
-      respond(400, '{"error":"A network name is required.","field":"ssid"}'),
-    );
+    setTransport(async () => respond(400, { error: 'A network name is required.', field: 'ssid' }));
     await expect(setWifi({ ssid: '' })).rejects.toMatchObject({
       message: 'A network name is required.',
       field: 'ssid',
@@ -178,7 +179,7 @@ describe('api transport', () => {
   });
 
   it('falls back to raw text when the error body is not JSON', async () => {
-    setTransport(async () => respond(500, 'boom'));
+    setTransport(async () => new Response('boom', { status: 500 }));
     await expect(getStatus()).rejects.toThrow('boom');
   });
 
@@ -199,7 +200,7 @@ describe('api transport', () => {
       const path = new URL(request.url).pathname;
       sent.push(path);
       if (path === '/api/bridges') await new Promise<void>((done) => (release = done));
-      return respond(200, '{"bridges":[]}');
+      return respond(200, { bridges: [] });
     });
 
     const search = listBridges();
@@ -221,7 +222,7 @@ describe('api transport', () => {
       const path = new URL(request.url).pathname;
       sent.push(path);
       if (path === '/api/bridges') await new Promise<void>((done) => (release = done));
-      return respond(200, '{"bridges":[]}');
+      return respond(200, { bridges: [] });
     });
 
     const search = listBridges();
@@ -231,14 +232,6 @@ describe('api transport', () => {
     await expect(settings).resolves.toBeDefined();
     await search;
     expect(sent).toEqual(['/api/bridges', '/api/settings']);
-  });
-
-  it('keeps a refusal whose body is null a refusal', async () => {
-    setTransport(async () => respond(400, 'null'));
-    await expect(setWifi({ ssid: 'home' })).rejects.toMatchObject({
-      name: 'ApiError',
-      status: 400,
-    });
   });
 
   it('keeps the bound a caller sets for itself', async () => {

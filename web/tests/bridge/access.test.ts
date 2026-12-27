@@ -78,7 +78,7 @@ describe('unlocking', () => {
     setTransport(async (request) =>
       request.headers.get('Authorization') === `Bearer ${TOKEN}`
         ? Response.json({ ok: true })
-        : Response.json({ error: { code: 'unauthorized', message: 'no' } }, { status: 401 }),
+        : Response.json({ error: 'no', field: null }, { status: 401 }),
     );
     await expect(unlockWithToken('wrong-token-0000')).resolves.toBe('rejected');
     expect(heldToken.value).toBe('');
@@ -109,9 +109,7 @@ describe('locking', () => {
   it('a failed pairing request takes the token on screen with it, since it may have replaced it', async () => {
     holdBridgeToken(TOKEN);
     revealedPairing.value = { source: SOURCE, client_id: 'client', token: 'earlier' };
-    setTransport(async () =>
-      Response.json({ error: { code: 'sendspin-busy', message: 'busy' } }, { status: 503 }),
-    );
+    setTransport(async () => Response.json({ error: 'busy', field: null }, { status: 503 }));
 
     await expect(makePairingToken(SOURCE)).rejects.toThrow('busy');
     expect(revealedPairing.value).toBeNull();

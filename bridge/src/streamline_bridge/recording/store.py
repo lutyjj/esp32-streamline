@@ -1,17 +1,21 @@
 """Own one pinned recording directory and its untrusted artifact lifecycle."""
 
 import contextlib
+import errno
 import os
+import re
 import secrets
 import stat
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from http import HTTPStatus
 from typing import TYPE_CHECKING, BinaryIO
 
-from streamline_bridge.api_models import RecordingSnapshot
+from streamline_bridge.api_models import RECORDING_ID_PATTERN, RecordingSnapshot
 from streamline_bridge.protocol import DEFAULT_FORMAT, PcmFormat
-from streamline_bridge.recording.model import RecordingError, slug, title_from_id, utc_now, validate_id
+from streamline_bridge.recording.model import slug, title_from_id, utc_now
 from streamline_bridge.recording.wav import complete_wav
+from streamline_bridge.refusal import RefusedError
 from streamline_bridge.source_identity import RECOVERY_SOURCE_ID
 from streamline_bridge.wav import WAV_HEADER, wav_header
 
@@ -24,7 +28,7 @@ MAX_LISTED_RECORDINGS = 1_000
 MAX_MANIFEST_BYTES = 64 * 1024
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 # What the name, the file and the content of an entry that this store did not write can raise.
-UNREADABLE = (OSError, RecordingError, ValueError)
+UNREADABLE = (OSError, ValueError)
 
 
 @dataclass(frozen=True)
@@ -57,15 +61,10 @@ class RecordingStore:
         self._format = pcm_format
         self._now = now
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        try:
-            self._directory = os.open(root, DIRECTORY_FLAGS)
-        except OSError as exc:
-            raise RecordingError(
-                "storage-unavailable", f"Recording directory must be a real writable directory: {root}"
-            ) from exc
-        if not stat.S_ISDIR(os.fstat(self._directory).st_mode) or not os.access(root, os.W_OK):
+        self._directory = os.open(root, DIRECTORY_FLAGS)
+        if not os.access(root, os.W_OK):
             os.close(self._directory)
-            raise RecordingError("storage-unavailable", f"Recording directory is not writable: {root}")
+            raise PermissionError(errno.EACCES, "the recording directory is not writable", str(root))
         self.recover()
 
     def allocate(self, title: str) -> RecordingPaths:
@@ -74,7 +73,8 @@ class RecordingStore:
         return self.paths(recording_id)
 
     def paths(self, recording_id: str) -> RecordingPaths:
-        validate_id(recording_id)
+        if not re.fullmatch(RECORDING_ID_PATTERN, recording_id):
+            raise ValueError(f"not a recording id: {recording_id}")
         return RecordingPaths(
             recording_id,
             self.root / f".{recording_id}.wav.part",
@@ -144,7 +144,7 @@ class RecordingStore:
             descriptor = self._open(paths.wav.name, os.O_RDONLY)
             file_stat = os.fstat(descriptor)
         except OSError as exc:
-            raise RecordingError("not-found", "Recording not found. Refresh the recording list.") from exc
+            raise _not_found() from exc
         return OpenedRecording(paths.wav.name, file_stat.st_size, os.fdopen(descriptor, "rb"))
 
     def ensure_file(self, recording_id: str) -> None:
@@ -157,7 +157,7 @@ class RecordingStore:
             self._regular_stat(paths.wav.name)
             os.unlink(paths.wav.name, dir_fd=self._directory)
         except OSError as exc:
-            raise RecordingError("not-found", "Recording not found. Refresh the recording list.") from exc
+            raise _not_found() from exc
         with contextlib.suppress(FileNotFoundError):
             os.unlink(paths.manifest.name, dir_fd=self._directory)
         self._sync()
@@ -266,3 +266,7 @@ class RecordingStore:
 
     def _sync(self) -> None:
         os.fsync(self._directory)
+
+
+def _not_found() -> RefusedError:
+    return RefusedError(HTTPStatus.NOT_FOUND, "Recording not found. Refresh the recording list.")

@@ -60,11 +60,8 @@ describe('audioActivity', () => {
   it('keeps sending through a restart quicker than a poll, from the new boot’s count', async () => {
     let bytes = 10240;
     let boot = 1;
-    setTransport(
-      async () =>
-        new Response(
-          JSON.stringify(deviceStatus({ metrics: { bytes_total: bytes }, system: { boot } })),
-        ),
+    setTransport(async () =>
+      Response.json(deviceStatus({ metrics: { bytes_total: bytes }, system: { boot } })),
     );
     await refresh();
     bytes += 1024;
@@ -82,9 +79,7 @@ describe('audioActivity', () => {
 
   it('clears live transmission evidence on failure and establishes a new baseline after recovery', async () => {
     let bytes = 10240;
-    setTransport(
-      async () => new Response(JSON.stringify(deviceStatus({ metrics: { bytes_total: bytes++ } }))),
-    );
+    setTransport(async () => Response.json(deviceStatus({ metrics: { bytes_total: bytes++ } })));
     await refresh();
     await refresh();
     expect(audioMoving.value).toBe(true);
@@ -94,9 +89,7 @@ describe('audioActivity', () => {
     await refresh();
     expect(audioMoving.value).toBe(false);
     expect(audioActivity.value).toBe('unavailable');
-    setTransport(
-      async () => new Response(JSON.stringify(deviceStatus({ metrics: { bytes_total: 99999 } }))),
-    );
+    setTransport(async () => Response.json(deviceStatus({ metrics: { bytes_total: 99999 } })));
     await refresh();
     expect(connection.value.phase).toBe('live');
     expect(audioMoving.value).toBe(false);

@@ -1,10 +1,10 @@
 """Publishing of the sources to Music Assistant over Sendspin."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from streamline_bridge.api_models import SendspinPairingToken, SendspinSnapshot, SourceIdentity
 from streamline_bridge.http.auth import require_token
-from streamline_bridge.http.errors import api_error, error_responses
+from streamline_bridge.http.errors import error_responses
 from streamline_bridge.http.services import ServicesDep
 
 router = APIRouter()
@@ -26,20 +26,18 @@ def get_sendspin(services: ServicesDep) -> SendspinSnapshot:
 )
 def create_sendspin_pairing_token(source: SourceIdentity, services: ServicesDep) -> SendspinPairingToken:
     if services.sendspin is None:
-        raise api_error(
+        raise HTTPException(
             503,
-            "sendspin-disabled",
             "Sendspin publishing is disabled. Set sendspin_server_url in the Home Assistant app configuration "
             "(or STREAMLINE_SENDSPIN_SERVER_URL), then restart the bridge.",
         )
     try:
         return services.sendspin.create_pairing_token(source)
     except LookupError as exc:
-        raise api_error(404, "sendspin-source-not-found", str(exc)) from exc
+        raise HTTPException(404, str(exc)) from exc
     except TimeoutError as exc:
-        raise api_error(
+        raise HTTPException(
             503,
-            "sendspin-busy",
             "The bridge did not create the pairing token in time, and an earlier token may no longer work. "
             "Create a new pairing token.",
         ) from exc

@@ -122,8 +122,7 @@ describe('reading the device log', () => {
     ];
     let reads = 0;
     setTransport(async () => {
-      const body = JSON.stringify(responses[Math.min(reads++, responses.length - 1)]);
-      return new Response(body, { status: 200 });
+      return Response.json(responses[Math.min(reads++, responses.length - 1)]);
     });
 
     await read();
@@ -136,11 +135,9 @@ describe('reading the device log', () => {
   });
 
   it('surfaces a failed read without discarding what it already showed', async () => {
-    setTransport(
-      async () => new Response(JSON.stringify({ current: bootLog(0, 2) }), { status: 200 }),
-    );
+    setTransport(async () => Response.json({ current: bootLog(0, 2) }));
     await read();
-    setTransport(async () => new Response('{"error":"unauthorized"}', { status: 401 }));
+    setTransport(async () => Response.json({ error: 'unauthorized' }, { status: 401 }));
     await read();
 
     const log = held();

@@ -6,9 +6,8 @@
  * field the bridge names.
  */
 
-import type { ErrorResponse } from '../../generated/bridge';
 import { TOKEN_READS } from '../../generated/bridgeFacts';
-import { ApiError, bounded, type FetchLike } from '../../shared/http';
+import { ApiError, answerOf, bounded, type FetchLike } from '../../shared/http';
 import { forgetBridgeToken, heldToken } from './token';
 
 let transport: FetchLike = (request) => fetch(request);
@@ -57,32 +56,9 @@ export function bridgeFetch<T>(url: string, options: RequestInit): Promise<T> {
 
 async function exchange<T>(request: Request, withToken: boolean): Promise<T> {
   const response = await transport(request);
-  // A recording stays bytes.
-  if (response.ok && response.headers.get('Content-Type') === 'audio/wav') {
-    return (await response.blob()) as T;
-  }
-  const text = await response.text();
-  const body = parseBody(text);
-  if (!response.ok) {
-    // The token changed in the deployment: this tab no longer holds a working one.
-    if (response.status === 401 && withToken) forgetBridgeToken();
-    const error = (body as Partial<ErrorResponse> | undefined)?.error;
-    throw new ApiError(
-      response.status,
-      error?.message || text || String(response.status),
-      error?.field ?? null,
-    );
-  }
-  return body as T;
-}
-
-function parseBody(text: string): unknown {
-  if (!text) return undefined;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
+  // The token changed in the deployment: this tab no longer holds a working one.
+  if (response.status === 401 && withToken) forgetBridgeToken();
+  return answerOf<T>(response);
 }
 
 /** Ask the bridge whether it accepts `token`, apart from the one this tab holds. */

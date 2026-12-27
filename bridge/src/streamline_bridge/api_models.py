@@ -52,14 +52,11 @@ class ContractModel(BaseModel):
     model_config = ConfigDict(extra="forbid", json_schema_serialization_defaults_required=True)
 
 
-class ErrorDetail(ContractModel):
-    code: str
-    message: str
-    field: str | None = Field(default=None, description="The request field the bridge refused, when it names one.")
-
-
 class ErrorResponse(ContractModel):
-    error: ErrorDetail
+    error: str = Field(description="Why the bridge refused the request.")
+    field: str | None = Field(
+        default=None, description="The request field the bridge refuses; null when it names none."
+    )
 
 
 class LevelSnapshot(ContractModel):

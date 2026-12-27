@@ -258,11 +258,12 @@
         "title": "DownloadTicket",
         "type": "object"
       },
-      "ErrorDetail": {
+      "ErrorResponse": {
         "additionalProperties": false,
         "properties": {
-          "code": {
-            "title": "Code",
+          "error": {
+            "description": "Why the bridge refused the request.",
+            "title": "Error",
             "type": "string"
           },
           "field": {
@@ -274,31 +275,13 @@
                 "type": "null"
               }
             ],
-            "description": "The request field the bridge refused, when it names one.",
+            "description": "The request field the bridge refuses; null when it names none.",
             "title": "Field"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
           }
         },
         "required": [
-          "code",
-          "message",
+          "error",
           "field"
-        ],
-        "title": "ErrorDetail",
-        "type": "object"
-      },
-      "ErrorResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "error": {
-            "$ref": "#/components/schemas/ErrorDetail"
-          }
-        },
-        "required": [
-          "error"
         ],
         "title": "ErrorResponse",
         "type": "object"
@@ -1644,6 +1627,16 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "409": {
             "content": {

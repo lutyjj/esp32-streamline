@@ -75,7 +75,7 @@ def list_recordings(services: ServicesDep) -> RecordingList:
     "/api/recordings",
     status_code=201,
     summary="Start a recording",
-    responses=error_responses(409, 507) | BODY_TOO_LARGE,
+    responses=error_responses(404, 409, 507) | BODY_TOO_LARGE,
 )
 def start_recording(body: StartRecordingRequest, services: ServicesDep) -> RecordingResult:
     return RecordingResult(recording=services.recordings.start(body.source, body.title))

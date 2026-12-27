@@ -8,8 +8,9 @@ from clocks import fixed_date
 from recording_fixtures import payload
 
 from streamline_bridge.protocol import DEFAULT_FORMAT
-from streamline_bridge.recording import RecordingError, RecordingStore
+from streamline_bridge.recording import RecordingStore
 from streamline_bridge.recording.wav import WavRecordingFile
+from streamline_bridge.refusal import RefusedError
 from streamline_bridge.wav import wav_header
 
 if TYPE_CHECKING:
@@ -35,7 +36,7 @@ def test_startup_repairs_a_part_file_and_marks_it_interrupted(tmp_path: Path) ->
 
 def test_recording_ids_cannot_escape_the_owned_directory(tmp_path: Path) -> None:
     store = RecordingStore(tmp_path, now=fixed_date)
-    with pytest.raises(Exception, match="not found"):
+    with pytest.raises(ValueError, match="not a recording id"):
         store.open_file("../outside")
 
 
@@ -128,7 +129,7 @@ def test_store_refuses_a_symlink_root(tmp_path: Path) -> None:
     link = base / "recordings"
     link.symlink_to(target, target_is_directory=True)
 
-    with pytest.raises(RecordingError):
+    with pytest.raises(NotADirectoryError):
         RecordingStore(link)
 
 
@@ -152,7 +153,7 @@ def test_download_does_not_follow_a_recording_symlink(tmp_path: Path) -> None:
     recording_id = "20260711T120000Z-rare-album-abcdef"
     store.paths(recording_id).wav.symlink_to(sentinel)
 
-    with pytest.raises(RecordingError):
+    with pytest.raises(RefusedError):
         store.open_file(recording_id)
 
 

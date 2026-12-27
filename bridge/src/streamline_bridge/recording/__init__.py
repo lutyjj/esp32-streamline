@@ -6,8 +6,8 @@ others share, `wav` the part-file writer, `store` the pinned directory,
 is the public surface; consumers import from here.
 """
 
-from streamline_bridge.recording.model import RecordingError, recording_capabilities
+from streamline_bridge.recording.model import recording_capabilities
 from streamline_bridge.recording.service import RecordingService
 from streamline_bridge.recording.store import OpenedRecording, RecordingStore
 
-__all__ = ["OpenedRecording", "RecordingError", "RecordingService", "RecordingStore", "recording_capabilities"]
+__all__ = ["OpenedRecording", "RecordingService", "RecordingStore", "recording_capabilities"]

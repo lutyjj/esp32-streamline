@@ -54,9 +54,9 @@ def test_health_status_and_errors_have_stable_contracts(client: TestClient) -> N
         "auth_failures": 0,
     }
     assert malformed.status_code == 400
-    assert "IPv4" in malformed.json()["error"]["message"]
+    assert "IPv4" in malformed.json()["error"]
     assert missing.status_code == 404
-    assert "unknown source" in missing.json()["error"]["message"]
+    assert "unknown source" in missing.json()["error"]
 
 
 def test_health_fails_when_the_required_pcm_listener_is_unavailable(make_client: MakeClient) -> None:
@@ -143,7 +143,7 @@ def test_openapi_is_generated_from_runtime_routes_and_auth(client: TestClient) -
         ("/streamline.wav", "get"): {"200", "400", "404", "409"},
         ("/api/recordings/capabilities", "get"): {"200"},
         ("/api/recordings", "get"): {"200", "401", "503"},
-        ("/api/recordings", "post"): {"201", "400", "401", "409", "413", "503", "507"},
+        ("/api/recordings", "post"): {"201", "400", "401", "404", "409", "413", "503", "507"},
         ("/api/recordings/{recording_id}/stop", "post"): {"200", "400", "401", "409", "503"},
         ("/api/recordings/{recording_id}/download-ticket", "post"): {
             "201",
@@ -205,8 +205,7 @@ def test_an_unset_token_names_the_fix_instead_of_rejecting_the_credential(make_c
     response = client.post("/api/unlock", headers={"Authorization": "Bearer anything"})
 
     assert response.status_code == 503
-    assert response.json()["error"]["code"] == "control-disabled"
-    assert "api_token" in response.json()["error"]["message"]
+    assert "api_token" in response.json()["error"]
 
 
 def test_mode_endpoint_switches_and_persists_the_listener_mode(make_client: MakeClient, tmp_path: Path) -> None:
@@ -267,7 +266,7 @@ def test_disabled_publishing_reports_itself_and_refuses_pairing(make_client: Mak
     assert snapshot.json() == {"enabled": False, "server_url": "", "sources": []}
     assert status.json()["sendspin"] == snapshot.json()
     assert pairing.status_code == 503
-    assert pairing.json()["error"]["code"] == "sendspin-disabled"
+    assert "sendspin_server_url" in pairing.json()["error"]
 
 
 def test_pairing_token_is_an_authenticated_mutation_for_a_published_source(make_client: MakeClient) -> None:
@@ -284,7 +283,6 @@ def test_pairing_token_is_an_authenticated_mutation_for_a_published_source(make_
     assert created.status_code == 201
     assert created.json() == {"source": "192.0.2.10", "client_id": "client-a", "token": "SP:0TOKEN"}
     assert unknown.status_code == 404
-    assert unknown.json()["error"]["code"] == "sendspin-source-not-found"
     assert invalid.status_code == 400
     assert sendspin.tokens == ["192.0.2.10"]
     assert "token" not in str(client.get("/api/sendspin").json())
@@ -298,8 +296,7 @@ def test_a_pairing_token_timeout_asks_for_a_new_token(make_client: MakeClient) -
     )
 
     assert response.status_code == 503
-    assert response.json()["error"]["code"] == "sendspin-busy"
-    assert "Create a new pairing token" in response.json()["error"]["message"]
+    assert "Create a new pairing token" in response.json()["error"]
 
 
 @pytest.fixture
@@ -313,7 +310,7 @@ def test_recording_api_requires_bearer_authentication(recorder: TestClient) -> N
 
     assert missing.status_code == 401
     assert wrong.status_code == 401
-    assert missing.json()["error"]["code"] == "unauthorized"
+    assert missing.json() == {"error": "Enter the bridge API token configured on this bridge.", "field": None}
     assert "Bearer" in missing.headers["WWW-Authenticate"]
 
 
@@ -419,10 +416,10 @@ def test_invalid_and_oversized_requests_name_the_problem(recorder: TestClient) -
     )
 
     assert missing.status_code == 400
-    assert missing.json()["error"]["field"] == "source"
-    assert unknown.status_code == 400
-    assert "unknown source" in unknown.json()["error"]["message"]
-    assert unknown.json()["error"]["field"] == "source"
+    assert missing.json()["field"] == "source"
+    assert unknown.status_code == 404
+    assert "unknown source" in unknown.json()["error"]
+    assert unknown.json()["field"] == "source"
     assert blank.status_code == 400
-    assert blank.json()["error"]["field"] == "title"
+    assert blank.json()["field"] == "title"
     assert oversized.status_code == 413

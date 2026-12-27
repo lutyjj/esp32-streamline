@@ -6,7 +6,6 @@ from typing import Annotated
 from fastapi import HTTPException, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from streamline_bridge.http.errors import api_error
 from streamline_bridge.http.services import ServicesDep
 
 Bearer = Annotated[
@@ -23,14 +22,13 @@ def holds_token(services: ServicesDep, credentials: Bearer) -> bool:
 
 
 def unauthorized(message: str) -> HTTPException:
-    return api_error(401, "unauthorized", message, {"WWW-Authenticate": 'Bearer realm="StreamLine bridge"'})
+    return HTTPException(401, message, {"WWW-Authenticate": 'Bearer realm="StreamLine bridge"'})
 
 
 async def require_token(services: ServicesDep, credentials: Bearer) -> None:
     if services.api_token is None:
-        raise api_error(
+        raise HTTPException(
             503,
-            "control-disabled",
             "No bridge API token is set. Add api_token to the Home Assistant app configuration "
             "(or set STREAMLINE_API_TOKEN), then restart the bridge.",
         )

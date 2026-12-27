@@ -9,10 +9,10 @@ from aiosendspin.clock import RawMonotonicClock
 from aiosendspin.models.types import SignalState
 
 from streamline_bridge.api_models import SendspinPairingToken, SendspinSnapshot
+from streamline_bridge.refusal import RefusedError
 from streamline_bridge.sendspin.identity import SendspinStateError
 from streamline_bridge.sendspin.packet_feed import PacketFeed
 from streamline_bridge.sendspin.publisher import SendspinPublisher, build_client
-from streamline_bridge.sources import SourceSelectionError
 
 if TYPE_CHECKING:
     from aiosendspin.clock import Clock
@@ -160,6 +160,6 @@ class SendspinService:
     def _open_feed(self, source: str) -> PacketFeed:
         try:
             lease = self._sources.lease(source, "sendspin")
-        except SourceSelectionError as exc:
-            raise LookupError(exc.message) from exc
+        except RefusedError as exc:
+            raise LookupError(str(exc)) from exc
         return PacketFeed(lease, self._loop, self._clock, FEED_CAPACITY_PACKETS)

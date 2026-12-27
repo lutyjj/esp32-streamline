@@ -1,6 +1,6 @@
 """The PCM transport: its mode and the keys of the devices."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from streamline_bridge.api_models import (
     TransportKeyDeleteResult,
@@ -11,7 +11,7 @@ from streamline_bridge.api_models import (
     TransportSnapshot,
 )
 from streamline_bridge.http.auth import require_token
-from streamline_bridge.http.errors import BODY_TOO_LARGE, api_error, error_responses
+from streamline_bridge.http.errors import BODY_TOO_LARGE, error_responses
 from streamline_bridge.http.services import ServicesDep
 
 router = APIRouter()
@@ -43,7 +43,7 @@ def set_transport_key(key_id: TransportKeyId, body: TransportKeyRequest, service
     try:
         services.transport.put_key(key_id, body.psk)
     except ValueError as exc:
-        raise api_error(409, "transport-key-rejected", str(exc)) from exc
+        raise HTTPException(409, str(exc)) from exc
     return TransportKeyResult(key_id=key_id)
 
 
@@ -56,7 +56,7 @@ def delete_transport_key(key_id: TransportKeyId, services: ServicesDep) -> Trans
     try:
         services.transport.delete_key(key_id)
     except ValueError as exc:
-        raise api_error(404, "transport-key-not-found", str(exc)) from exc
+        raise HTTPException(404, str(exc)) from exc
     return TransportKeyDeleteResult(deleted=key_id)
 
 

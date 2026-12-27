@@ -1,4 +1,4 @@
-"""What every part of the recorder shares: the limits, the error, and the names of files."""
+"""What every part of the recorder shares: the limits, and the names of files."""
 
 import re
 import unicodedata
@@ -6,7 +6,6 @@ from datetime import UTC, datetime
 
 from streamline_bridge.api_models import (
     MAX_TITLE_CHARS,
-    RECORDING_ID_PATTERN,
     RecordingCapabilities,
     RecordingFormat,
     RecordingLimits,
@@ -20,13 +19,6 @@ DEFAULT_RECORDING_LIMITS = RecordingLimits(
     queue_chunks=1024,
     max_title_chars=MAX_TITLE_CHARS,
 )
-
-
-class RecordingError(Exception):
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
-        self.message = message
 
 
 def recording_capabilities(limits: RecordingLimits = DEFAULT_RECORDING_LIMITS) -> RecordingCapabilities:
@@ -55,8 +47,3 @@ def slug(title: str) -> str:
 def title_from_id(recording_id: str) -> str:
     words = filter(None, recording_id.split("-")[1:-1])
     return " ".join(words).title()[:MAX_TITLE_CHARS] or "Recovered recording"
-
-
-def validate_id(recording_id: str) -> None:
-    if not re.fullmatch(RECORDING_ID_PATTERN, recording_id):
-        raise RecordingError("not-found", "Recording not found. Refresh the recording list.")

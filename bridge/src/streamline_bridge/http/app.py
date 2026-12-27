@@ -10,8 +10,8 @@ from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from streamline_bridge.http import errors
 from streamline_bridge.http.examples import BRIDGE_STATUS, RECORDING_LIST
 from streamline_bridge.http.routers import console, recordings, sendspin, status, stream, transport
-from streamline_bridge.recording import RecordingError, recording_capabilities
-from streamline_bridge.sources import SourceSelectionError
+from streamline_bridge.recording import recording_capabilities
+from streamline_bridge.refusal import RefusedError
 
 if TYPE_CHECKING:
     from fastapi.routing import APIRoute
@@ -59,8 +59,7 @@ def make_app(services: Services, lifespan: Lifespan[FastAPI] | None = None) -> F
             HTTPException: errors.http_error,
             413: errors.body_too_large,
             RequestValidationError: errors.invalid_request,
-            RecordingError: errors.recording_error,
-            SourceSelectionError: errors.source_error,
+            RefusedError: errors.refused,
         },
     )
     app.state.services = services

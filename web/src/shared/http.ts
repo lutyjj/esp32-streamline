@@ -1,6 +1,6 @@
 /**
- * What both consoles' transports share: a refused request, one left
- * unanswered, and the fetch they call through.
+ * What both consoles' transports share: reading an answer, a refused request,
+ * one left unanswered, and the fetch they call through.
  */
 
 /** A request the server answered with an error status. */
@@ -29,6 +29,24 @@ export function fieldErrors(error: unknown, fields: readonly string[]): Record<s
 
 /** The fetch a console's requests go through, replaceable in tests. */
 export type FetchLike = (request: Request) => Promise<Response>;
+
+/** What the server answered: JSON as its value, text as text, and a file as its bytes. */
+export async function answerOf<T>(response: Response): Promise<T> {
+  const type = response.headers.get('Content-Type') ?? '';
+  const json = type.startsWith('application/json');
+  if (!response.ok) {
+    const refusal: { error: string; field?: string | null } = json
+      ? await response.json()
+      : { error: await response.text() };
+    throw new ApiError(
+      response.status,
+      refusal.error || String(response.status),
+      refusal.field ?? null,
+    );
+  }
+  if (json) return response.json();
+  return (await (type.startsWith('text/') ? response.text() : response.blob())) as T;
+}
 
 /** The server a console talks to, as its words name it. */
 export type Peer = 'device' | 'bridge';

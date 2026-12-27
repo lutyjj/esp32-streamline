@@ -7,7 +7,8 @@ from source_fixtures import Connect, make_pipeline
 
 from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.protocol import DEFAULT_FORMAT
-from streamline_bridge.sources import ConsumerKind, SourceAdmissionError, SourceRegistry, SourceSelectionError
+from streamline_bridge.refusal import RefusedError
+from streamline_bridge.sources import ConsumerKind, SourceAdmissionError, SourceRegistry
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -253,9 +254,9 @@ def test_status_exposes_pending_and_disconnected_lifecycle_states(
 
 def test_source_selection_errors_remain_compatible(make_registry: Callable[..., SourceRegistry]) -> None:
     registry = make_registry()
-    with pytest.raises(SourceSelectionError) as malformed:
+    with pytest.raises(RefusedError) as malformed:
         registry.lease("bridge.local", "http")
-    with pytest.raises(SourceSelectionError) as missing:
+    with pytest.raises(RefusedError) as missing:
         registry.lease(ADDRESS, "http")
     assert malformed.value.status == HTTPStatus.BAD_REQUEST
     assert missing.value.status == HTTPStatus.NOT_FOUND
@@ -411,7 +412,7 @@ def test_a_refused_request_closes_the_pipeline_that_expired(
     pipeline = churn_one_source(connect, registry, "192.0.2.10")
     clock.advance(11.0)
 
-    with pytest.raises(SourceSelectionError):
+    with pytest.raises(RefusedError):
         registry.lease("192.0.2.10", "http")
 
     assert pipeline.playout.closed

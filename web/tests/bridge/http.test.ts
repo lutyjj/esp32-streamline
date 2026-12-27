@@ -66,12 +66,7 @@ describe('bridge requests', () => {
   });
 
   it('report a refusal in the bridge’s words, on the field it names', async () => {
-    answer(() =>
-      Response.json(
-        { error: { code: 'invalid-source', message: 'Unknown source.', field: 'source' } },
-        { status: 400 },
-      ),
-    );
+    answer(() => Response.json({ error: 'Unknown source.', field: 'source' }, { status: 400 }));
     const refused = await listRecordings().catch((error: unknown) => error);
 
     expect(refused).toMatchObject({
@@ -83,9 +78,7 @@ describe('bridge requests', () => {
   });
 
   it('let go of a token the bridge stops accepting', async () => {
-    answer(() =>
-      Response.json({ error: { code: 'unauthorized', message: 'no' } }, { status: 401 }),
-    );
+    answer(() => Response.json({ error: 'no', field: null }, { status: 401 }));
     await expect(listRecordings()).rejects.toThrow('no');
 
     expect(heldToken.value).toBe('');
@@ -114,9 +107,7 @@ describe('checking a token', () => {
   it('tells an accepted token from a refused one, sending the one asked about', async () => {
     answer(() => Response.json({ ok: true }));
     await expect(bridgeAccepts('candidate-token-1')).resolves.toBe(true);
-    answer(() =>
-      Response.json({ error: { code: 'unauthorized', message: 'no' } }, { status: 401 }),
-    );
+    answer(() => Response.json({ error: 'no', field: null }, { status: 401 }));
     await expect(bridgeAccepts('candidate-token-2')).resolves.toBe(false);
 
     expect(sent.map((request) => request.headers.get('Authorization'))).toEqual([
@@ -128,10 +119,7 @@ describe('checking a token', () => {
 
   it('passes on why a bridge without a token cannot check one', async () => {
     answer(() =>
-      Response.json(
-        { error: { code: 'control-disabled', message: 'No bridge API token is set.' } },
-        { status: 503 },
-      ),
+      Response.json({ error: 'No bridge API token is set.', field: null }, { status: 503 }),
     );
     await expect(bridgeAccepts('candidate')).rejects.toThrow('No bridge API token is set.');
   });

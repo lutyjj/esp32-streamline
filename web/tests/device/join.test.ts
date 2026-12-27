@@ -22,7 +22,7 @@ function accepting(): { body: unknown } {
   const sent: { body: unknown } = { body: null };
   setTransport(async (request) => {
     sent.body = await request.json();
-    return new Response('{"rebooting":true}', { status: 200 });
+    return Response.json({ rebooting: true });
   });
   return sent;
 }
@@ -101,11 +101,11 @@ describe('joinNetwork', () => {
   });
 
   it('changes nothing when the device refuses the save, and passes on the field it names', async () => {
-    setTransport(
-      async () =>
-        new Response('{"error":"A protected network needs its password.","field":"password"}', {
-          status: 400,
-        }),
+    setTransport(async () =>
+      Response.json(
+        { error: 'A protected network needs its password.', field: 'password' },
+        { status: 400 },
+      ),
     );
     await expect(joinNetwork(HOME)).rejects.toMatchObject({ field: 'password' });
     expect(isUnlocked()).toBe(false);

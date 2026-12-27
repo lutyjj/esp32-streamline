@@ -2,12 +2,13 @@
 
 import threading
 from dataclasses import dataclass
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 from streamline_bridge.api_models import RecordingCapabilities, RecordingList, RecordingStorage
-from streamline_bridge.recording.model import DEFAULT_RECORDING_LIMITS, RecordingError, recording_capabilities
+from streamline_bridge.recording.model import DEFAULT_RECORDING_LIMITS, recording_capabilities
 from streamline_bridge.recording.session import RecordingSession
-from streamline_bridge.sources import SourceSelectionError
+from streamline_bridge.refusal import RefusedError
 
 if TYPE_CHECKING:
     from streamline_bridge.api_models import RecordingLimits, RecordingSnapshot
@@ -51,17 +52,16 @@ class RecordingService:
 
     def start(self, source_key: str, title: str) -> RecordingSnapshot:
         if self._store.free_bytes() < self._limits.min_free_bytes:
-            raise RecordingError("storage-full", "Recording needs at least 256 MiB free. Delete files and retry.")
-        try:
-            lease = self._sources.lease(source_key, "recording")
-        except SourceSelectionError as exc:
-            raise RecordingError("invalid-source", exc.message) from exc
+            raise RefusedError(
+                HTTPStatus.INSUFFICIENT_STORAGE, "Recording needs at least 256 MiB free. Delete files and retry."
+            )
+        lease = self._sources.lease(source_key, "recording")
         source = lease.source
         with self._lock:
             if any(binding.lease.source is source for binding in self._active.values()):
                 lease.close()
-                raise RecordingError(
-                    "source-busy", "This source is already recording. Stop it before starting another."
+                raise RefusedError(
+                    HTTPStatus.CONFLICT, "This source is already recording. Stop it before starting another."
                 )
             try:
                 paths = self._store.allocate(title)
@@ -75,8 +75,9 @@ class RecordingService:
                 )
             except OSError as exc:
                 lease.close()
-                raise RecordingError(
-                    "storage-unavailable", "Recording storage is unavailable. Check its permissions and retry."
+                raise RefusedError(
+                    HTTPStatus.INSUFFICIENT_STORAGE,
+                    "Recording storage is unavailable. Check its permissions and retry.",
                 ) from exc
             except BaseException:
                 lease.close()
@@ -101,7 +102,7 @@ class RecordingService:
     def stop(self, recording_id: str) -> RecordingSnapshot:
         binding = self._detach(recording_id)
         if binding is None:
-            raise RecordingError("not-active", "This recording is not active. Refresh the recording list.")
+            raise RefusedError(HTTPStatus.CONFLICT, "This recording is not active. Refresh the recording list.")
         return binding.session.stop()
 
     def open_file(self, recording_id: str) -> OpenedRecording:
@@ -113,7 +114,7 @@ class RecordingService:
     def delete(self, recording_id: str) -> None:
         with self._lock:
             if recording_id in self._active:
-                raise RecordingError("recording-active", "Stop the recording before deleting it.")
+                raise RefusedError(HTTPStatus.CONFLICT, "Stop the recording before deleting it.")
         self._store.delete(recording_id)
 
     def shutdown(self) -> None:

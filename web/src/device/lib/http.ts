@@ -1,6 +1,5 @@
-import type { ErrorResponse } from '../../generated/api';
 import { AUTHENTICATED_READS } from '../../generated/facts';
-import { ApiError, bounded, type FetchLike } from '../../shared/http';
+import { ApiError, answerOf, bounded, type FetchLike } from '../../shared/http';
 import { isUnlocked, lockSettings, storedAdminKey } from './adminKey';
 import { DigestSession, parseChallenge } from './digest';
 
@@ -107,38 +106,11 @@ async function exchange<T>(request: Request): Promise<T> {
   const key = needsAdminKey(request) && isUnlocked() ? storedAdminKey() : '';
 
   const response = key ? await authorizedExchange(request, key) : await transport(request);
-  if (response.status === 401) lockSettings();
-
-  // A download, such as a crash dump, stays bytes.
-  if (response.ok && response.headers.get('Content-Type') === 'application/octet-stream') {
-    return (await response.blob()) as T;
+  if (response.status === 401) {
+    lockSettings();
+    throw new ApiError(401, 'unauthorized — unlock settings with the admin key');
   }
-  const text = await response.text();
-  if (!response.ok) {
-    const error = parseBody(text) as Partial<ErrorResponse> | string | undefined;
-    const message =
-      response.status === 401
-        ? 'unauthorized — unlock settings with the admin key'
-        : typeof error === 'string'
-          ? error
-          : error?.error || text || String(response.status);
-    throw new ApiError(
-      response.status,
-      message,
-      typeof error === 'object' && error !== null ? (error.field ?? null) : null,
-    );
-  }
-
-  return parseBody(text) as T;
-}
-
-function parseBody(text: string): unknown {
-  if (!text) return undefined;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
+  return answerOf<T>(response);
 }
 
 /** Ask the device whether it accepts `key`; this intentionally bypasses stored auth state. */

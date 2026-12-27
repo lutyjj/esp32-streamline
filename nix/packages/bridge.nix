@@ -27,9 +27,9 @@ python3Packages.buildPythonApplication {
     aiosendspin
     cachetools
     fastapi
-    h11
     pydantic
     pydantic-settings
+    starlette
     tenacity
     uvicorn
     zeroconf

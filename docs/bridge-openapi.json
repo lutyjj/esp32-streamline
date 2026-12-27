@@ -1640,13 +1640,9 @@
           },
           "413": {
             "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
+              "text/plain": {}
             },
-            "description": "Content Too Large"
+            "description": "The request body is larger than 4096 bytes"
           },
           "503": {
             "content": {
@@ -2264,13 +2260,9 @@
           },
           "413": {
             "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
+              "text/plain": {}
             },
-            "description": "Content Too Large"
+            "description": "The request body is larger than 4096 bytes"
           },
           "503": {
             "content": {
@@ -2337,13 +2329,9 @@
           },
           "413": {
             "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
+              "text/plain": {}
             },
-            "description": "Content Too Large"
+            "description": "The request body is larger than 4096 bytes"
           },
           "503": {
             "content": {

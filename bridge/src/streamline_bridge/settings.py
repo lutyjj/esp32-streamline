@@ -79,7 +79,6 @@ class Settings(BaseSettings):
     http_bind: str = "0.0.0.0"
     http_port: Port = 8088
     max_http_connections: Annotated[int, Field(ge=1, le=128)] = 32
-    http_request_timeout_seconds: Annotated[int, Field(ge=1, le=3600)] = 10
     client_buffer_chunks: Annotated[int, Field(ge=1, le=4096)] = 2048
 
     source_allow: Annotated[frozenset[IPv4Address], NoDecode, BeforeValidator(split_commas)] = frozenset()

@@ -9,6 +9,8 @@ from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Secur
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.security import APIKeyQuery, HTTPAuthorizationCredentials, HTTPBearer
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 
 from streamline_bridge.api_examples import BRIDGE_STATUS, RECORDING_LIST
 from streamline_bridge.api_models import (
@@ -34,7 +36,6 @@ from streamline_bridge.api_models import (
 )
 from streamline_bridge.download_tickets import TICKET_SECONDS, DownloadTickets
 from streamline_bridge.fanout import ClientStream
-from streamline_bridge.http_ingress import HttpIngressGuard
 from streamline_bridge.recording import RecordingError, recording_capabilities
 from streamline_bridge.source_identity import TRANSPORT_KEY_ID_PATTERN_TEXT
 from streamline_bridge.sources import SourceRegistry, SourceSelectionError
@@ -47,8 +48,10 @@ if TYPE_CHECKING:
     from streamline_bridge.recording import RecordingService
     from streamline_bridge.transport import TransportControl
 
-HTTP_MAX_JSON_BODY_BYTES = 4096
-DEFAULT_HTTP_REQUEST_TIMEOUT_SECONDS = 10.0
+MAX_BODY_BYTES = 4096
+BODY_TOO_LARGE: dict[int | str, dict[str, Any]] = {
+    413: {"description": f"The request body is larger than {MAX_BODY_BYTES} bytes", "content": {"text/plain": {}}}
+}
 CONSOLE_PAGE = files("streamline_bridge").joinpath("console.html")
 TRANSPORT_KEY_ID_PATTERN = TRANSPORT_KEY_ID_PATTERN_TEXT
 TransportKeyId = Annotated[str, Path(pattern=TRANSPORT_KEY_ID_PATTERN)]
@@ -136,7 +139,6 @@ def make_app(
     transport: TransportControl,
     api_token: str | None = None,
     healthy: Callable[[], bool] | None = None,
-    progress_deadline_seconds: float = DEFAULT_HTTP_REQUEST_TIMEOUT_SECONDS,
     public_url: str = "",
     sendspin: SendspinControl | None = None,
 ) -> FastAPI:
@@ -148,11 +150,7 @@ def make_app(
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
-    app.add_middleware(
-        HttpIngressGuard,
-        max_body_bytes=HTTP_MAX_JSON_BODY_BYTES,
-        progress_deadline_seconds=progress_deadline_seconds,
-    )
+    app.add_middleware(RequestBodyLimitMiddleware, max_body_size=MAX_BODY_BYTES)
     download_tickets = DownloadTickets()
     is_healthy = healthy or (lambda: True)
 
@@ -195,8 +193,13 @@ def make_app(
                 headers={"WWW-Authenticate": 'Bearer realm="StreamLine bridge"'},
             )
 
-    @app.exception_handler(HTTPException)
-    async def http_error(_request: Request, exc: HTTPException) -> JSONResponse:
+    # The middleware itself answers a body whose declared length is too large, in plain text.
+    @app.exception_handler(413)
+    async def body_too_large(_request: Request, exc: StarletteHTTPException) -> PlainTextResponse:
+        return PlainTextResponse(exc.detail, exc.status_code)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
         raw_detail: object = exc.detail
         detail = raw_detail if isinstance(raw_detail, dict) else {"code": "http-error", "message": str(raw_detail)}
         return error_response(exc.status_code, str(detail["code"]), str(detail["message"]), exc.headers)
@@ -253,7 +256,7 @@ def make_app(
     @app.put(
         "/api/transport/mode",
         response_model=TransportSnapshot,
-        responses=error_responses(400, 401, 413, 503),
+        responses=error_responses(400, 401, 503) | BODY_TOO_LARGE,
         dependencies=authenticated,
         operation_id="setTransportMode",
         summary="Select the PCM listener mode, dropping live producers on a change",
@@ -265,7 +268,7 @@ def make_app(
     @app.put(
         "/api/transport/keys/{key_id}",
         response_model=TransportKeyResult,
-        responses=error_responses(400, 401, 409, 413, 503),
+        responses=error_responses(400, 401, 409, 503) | BODY_TOO_LARGE,
         status_code=201,
         dependencies=authenticated,
         operation_id="putTransportKey",
@@ -388,7 +391,7 @@ def make_app(
     @app.post(
         "/api/recordings",
         response_model=RecordingResult,
-        responses=error_responses(400, 401, 409, 413, 503, 507),
+        responses=error_responses(400, 401, 409, 503, 507) | BODY_TOO_LARGE,
         status_code=201,
         dependencies=authenticated,
         operation_id="startRecording",

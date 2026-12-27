@@ -15,10 +15,8 @@ dependencies = [
   "fastapi>=0.141.1,<1",
   "pydantic>=2.14,<3",
   "pydantic-settings>=2.16,<3",
+  "starlette>=1.10,<2",
   "tenacity>=9.2,<10",
-  # The ingress guard drives h11 connection state directly; uvicorn already
-  # resolves it, so this pin only names the contract we depend on.
-  "h11>=0.16,<1",
   "uvicorn>=0.52.1,<1",
   "zeroconf>=0.154.0,<1",
 ]

@@ -3,12 +3,11 @@
 import logging
 from importlib.metadata import PackageNotFoundError, version
 
-import uvicorn
 from pydantic import ValidationError
 
 from streamline_bridge.discovery import BridgeAdvertisement, advertise
 from streamline_bridge.http import make_app
-from streamline_bridge.http_ingress import ProgressDeadlineH11Protocol
+from streamline_bridge.http_server import make_server, serve
 from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.recording import RecordingService, RecordingStore
 from streamline_bridge.sendspin import SendspinIdentityStore, SendspinService
@@ -18,7 +17,6 @@ from streamline_bridge.tcp import TcpIngestServer
 from streamline_bridge.transport import TransportControl, TransportStateStore
 
 logger = logging.getLogger(__name__)
-HTTP_GRACEFUL_SHUTDOWN_SECONDS = 5
 
 
 def bridge_version() -> str:
@@ -75,31 +73,20 @@ def run(settings: Settings) -> int:
         authenticators=transport,
     )
     transport.bind_producer_disconnect(pcm_server.close_producers)
-    server = uvicorn.Server(
-        uvicorn.Config(
-            make_app(
-                sources,
-                bridge_version(),
-                recordings,
-                transport,
-                api_token=settings.api_token.get_secret_value() if settings.api_token else None,
-                healthy=lambda: pcm_server.healthy,
-                progress_deadline_seconds=settings.http_request_timeout_seconds,
-                public_url=str(settings.public_url or "").rstrip("/"),
-                sendspin=sendspin,
-            ),
-            host=settings.http_bind,
-            port=settings.http_port,
-            log_config=None,
-            # Uvicorn counts the current connection before applying its >= limit.
-            limit_concurrency=settings.max_http_connections + 1,
-            # One knob, applied as a progress deadline at every phase: header
-            # reads and body reads through the protocol, response writes
-            # through the ingress guard, and keep-alive idling by uvicorn.
-            timeout_keep_alive=settings.http_request_timeout_seconds,
-            timeout_graceful_shutdown=HTTP_GRACEFUL_SHUTDOWN_SECONDS,
-            http=ProgressDeadlineH11Protocol,
-        )
+    server = make_server(
+        make_app(
+            sources,
+            bridge_version(),
+            recordings,
+            transport,
+            api_token=settings.api_token.get_secret_value() if settings.api_token else None,
+            healthy=lambda: pcm_server.healthy,
+            public_url=str(settings.public_url or "").rstrip("/"),
+            sendspin=sendspin,
+        ),
+        settings.http_bind,
+        settings.http_port,
+        max_connections=settings.max_http_connections,
     )
     result = 0
     advertisement: BridgeAdvertisement | None = None
@@ -112,7 +99,7 @@ def run(settings: Settings) -> int:
             sendspin.start()
             logger.info("publishing sources to Sendspin server %s", settings.sendspin_server_url)
         logger.info("serving HTTP WAV on http://%s:%s/streamline.wav", settings.http_bind, settings.http_port)
-        server.run()
+        serve(server)
         if pcm_server.failure is not None:
             result = 1
     except OSError as exc:

@@ -39,8 +39,9 @@ waiting for fresh audio. The outage-silence limit bounds packet-loss concealment
 and resets sequence tracking; it does not cut off the HTTP stream. Resumed audio
 fills the learned playout target before replacing silence. The
 [adaptive buffer](pcm-protocol.md#adaptive-buffering) adjusts during explicit
-source silence or rebuffering. Slow HTTP clients
-still face the write deadline and bounded output queue.
+source silence or rebuffering. A client that reads too slowly fills its output
+queue and loses the stream, and one that takes no data for 10 seconds is
+disconnected.
 
 ## Discovery
 
@@ -136,8 +137,7 @@ ignores an environment variable whose name is not in this table.
 | `sendspin_server_url` | empty | `ws://` or `wss://` URL | Music Assistant Sendspin server that receives every source as a [Live Input](#music-assistant-live-inputs). Publishing is off when empty. |
 | `source_allow` | empty | IPv4 addresses, separated by commas | The only producer addresses the bridge accepts. |
 | `max_sources` | 8 | integer 1..32 | Maximum retained source pipelines. |
-| `max_http_connections` | 32 | integer 1..128 | Maximum simultaneous HTTP workers. Excess connections are rejected. |
-| `http_request_timeout_seconds` | 10 | integer 1..3600 | Progress deadline for every HTTP phase: header reads, body reads, response writes, and keep-alive idling. A client stalled past it is disconnected; healthy streams are unaffected. |
+| `max_http_connections` | 32 | integer 1..128 | Maximum simultaneous HTTP connections. While more are open, new requests get `503`. |
 | `client_buffer_chunks` | 2048 | integer 1..4096 | Per-client output queue depth in 1 KiB chunks. Full queues evict the client. |
 | `playout_buffer_seconds` | 1.0 | number 0.001..60 | Minimum adaptive playout target. |
 | `max_playout_buffer_seconds` | 3.0 | number 0.001..60, at least the minimum | Maximum adaptive playout target; equal bounds select fixed buffering. |
@@ -170,11 +170,11 @@ The bridge binds the PCM listener before it starts HTTP. An invalid or occupied
 PCM address therefore fails process startup instead of exposing an HTTP service
 that cannot receive audio.
 
-`max_http_connections` is the number of application requests the bridge
-admits at once. The server adapter includes Uvicorn's current connection in its
-boundary accounting, so a limit of one serves one request. During shutdown,
-active HTTP responses have five seconds to finish before the server cancels
-them and closes PCM and recording workers.
+`max_http_connections` counts every open HTTP connection, those that wait for a
+request included. While more are open, the bridge answers each new request with
+`503` and running streams continue. During shutdown, active HTTP responses have
+five seconds to finish before the server cancels them and closes PCM and
+recording workers.
 
 ## Encrypted devices
 

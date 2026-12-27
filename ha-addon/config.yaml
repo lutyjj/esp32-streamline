@@ -29,7 +29,6 @@ options:
   source_allow: ""
   max_sources: 8
   max_http_connections: 32
-  http_request_timeout_seconds: 10
   client_buffer_chunks: 2048
   playout_buffer_seconds: 1.0
   max_playout_buffer_seconds: 3.0
@@ -45,7 +44,6 @@ schema:
   source_allow: str
   max_sources: "int(1,32)"
   max_http_connections: "int(1,128)"
-  http_request_timeout_seconds: "int(1,3600)"
   client_buffer_chunks: "int(1,4096)"
   playout_buffer_seconds: "float(0.001,60.0)"
   max_playout_buffer_seconds: "float(0.001,60.0)"

@@ -188,16 +188,16 @@ check: the image needs a signature of the key that the device trusts.
 - An authenticated recording request can mint a one-use download ticket that
   expires after 60 seconds. Keep recordings on trusted storage and terminate
   TLS at a reverse proxy before crossing a trust boundary.
-- HTTP bodies, connection workers, socket inactivity, producer workers,
+- HTTP bodies, connection workers, inactivity of a PCM connection, producer workers,
   retained sources, client queues, recording queues, recording duration,
   sequence gaps, download tickets, manifest sizes, directory scans, and list
   results all have finite limits. A client that exceeds a connection or socket
-  limit is disconnected without allocating another worker. The 4096-byte body
-  ceiling counts every received chunk, so a chunked or length-lying request
-  meets the same 413 before authentication or parsing. The request-timeout
-  option sets a progress deadline for header reads, body reads, and response
-  writes, so a stalled client releases its connection slot instead of
-  holding it open.
+  limit is disconnected without allocating another worker. The limit of 4096
+  bytes for a request body counts the received bytes, so a chunked request or
+  a false length meets the same 413 before authentication or parsing. The
+  kernel closes an HTTP connection whose client is gone or takes no data for
+  10 seconds. A client that stays connected and never completes its request
+  holds its connection slot.
 - The bridge console uses a per-response Content Security Policy nonce. It has
   no cross-origin permissions, cookies, third-party scripts, or persistent
   token storage. The bearer header keeps cross-origin form and image requests

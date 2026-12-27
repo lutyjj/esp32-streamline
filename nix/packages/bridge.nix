@@ -25,6 +25,7 @@ python3Packages.buildPythonApplication {
   build-system = [ python3Packages.hatchling ];
   dependencies = with python3Packages; [
     aiosendspin
+    cachetools
     fastapi
     h11
     pydantic

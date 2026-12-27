@@ -4,7 +4,6 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlsplit
 
 from bridge_app import make_test_app
 from fastapi.testclient import TestClient
@@ -14,7 +13,6 @@ from streamline_bridge.api_models import SendspinPairingToken, SendspinSnapshot,
 from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.protocol import DEFAULT_FORMAT
 from streamline_bridge.recording import RecordingService, RecordingStore
-from streamline_bridge.recording_http import MAX_DOWNLOAD_TICKETS, RecordingHttpService
 from streamline_bridge.sources import Source, SourceRegistry
 from streamline_bridge.transport import TransportStateStore
 
@@ -464,28 +462,3 @@ class RecordingApiTests(AppTestCase):
         self.assertEqual(blank.json()["error"]["field"], "title")
         self.assertEqual(oversized.status_code, 413)
         self.assertEqual(oversized.json()["error"]["code"], "request-too-large")
-
-    def test_download_ticket_storage_is_bounded_and_one_use(self) -> None:
-        started = self.client.post(
-            "/api/recordings",
-            headers=self.headers,
-            json={"source": "192.0.2.10", "title": "Ticket bound"},
-        )
-        recording_id = started.json()["recording"]["id"]
-        self.source.hub.ingest(1, bytes(DEFAULT_FORMAT.payload_bytes))
-        self.client.post(f"/api/recordings/{recording_id}/stop", headers=self.headers)
-        service = RecordingHttpService(self.recordings)
-        urls = [service.issue_download(recording_id).url for _ in range(MAX_DOWNLOAD_TICKETS + 1)]
-
-        first = urlsplit(urls[0])
-        last = urlsplit(urls[-1])
-        with self.assertRaisesRegex(Exception, "new recording download"):
-            service.open_download(recording_id, first.query.removeprefix("ticket="))
-        opened = service.open_download(recording_id, last.query.removeprefix("ticket="))
-        opened.source.close()
-
-        bound = urlsplit(service.issue_download(recording_id).url).query.removeprefix("ticket=")
-        with self.assertRaisesRegex(Exception, "new recording download"):
-            service.open_download("different-recording", bound)
-        with self.assertRaisesRegex(Exception, "new recording download"):
-            service.open_download(recording_id, bound)

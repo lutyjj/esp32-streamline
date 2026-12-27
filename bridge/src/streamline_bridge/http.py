@@ -32,10 +32,10 @@ from streamline_bridge.api_models import (
     TransportSnapshot,
     UnlockResult,
 )
+from streamline_bridge.download_tickets import TICKET_SECONDS, DownloadTickets
 from streamline_bridge.fanout import ClientStream
 from streamline_bridge.http_ingress import HttpIngressGuard
 from streamline_bridge.recording import RecordingError, recording_capabilities
-from streamline_bridge.recording_http import RecordingHttpService
 from streamline_bridge.source_identity import TRANSPORT_KEY_ID_PATTERN_TEXT
 from streamline_bridge.sources import SourceRegistry, SourceSelectionError
 from streamline_bridge.wav import wav_header
@@ -153,7 +153,7 @@ def make_app(
         max_body_bytes=HTTP_MAX_JSON_BODY_BYTES,
         progress_deadline_seconds=progress_deadline_seconds,
     )
-    recording_api = RecordingHttpService(recordings)
+    download_tickets = DownloadTickets()
     is_healthy = healthy or (lambda: True)
 
     def sendspin_snapshot() -> SendspinSnapshot:
@@ -369,7 +369,7 @@ def make_app(
         summary="Read recording availability and limits",
     )
     def get_recording_capabilities() -> RecordingCapabilities:
-        return recording_api.capabilities()
+        return recordings.capabilities()
 
     @app.get(
         "/api/recordings",
@@ -381,7 +381,7 @@ def make_app(
     )
     def get_recordings() -> Response | RecordingList:
         try:
-            return recording_api.list()
+            return recordings.list()
         except RecordingError as exc:
             return recording_error(exc)
 
@@ -396,7 +396,7 @@ def make_app(
     )
     def start_recording(body: StartRecordingRequest) -> Response | RecordingResult:
         try:
-            return recording_api.start(body.source, body.title)
+            return RecordingResult(recording=recordings.start(body.source, body.title))
         except RecordingError as exc:
             return recording_error(exc)
 
@@ -410,7 +410,7 @@ def make_app(
     )
     def stop_recording(recording_id: RecordingId) -> Response | RecordingResult:
         try:
-            return recording_api.stop(recording_id)
+            return RecordingResult(recording=recordings.stop(recording_id))
         except RecordingError as exc:
             return recording_error(exc)
 
@@ -425,9 +425,13 @@ def make_app(
     )
     def create_download_ticket(recording_id: RecordingId) -> Response | DownloadTicket:
         try:
-            return recording_api.issue_download(recording_id)
+            recordings.ensure_file(recording_id)
         except RecordingError as exc:
             return recording_error(exc)
+        ticket = download_tickets.issue(recording_id)
+        return DownloadTicket(
+            url=f"/api/recordings/{recording_id}/file?ticket={ticket}", expires_in_seconds=TICKET_SECONDS
+        )
 
     @app.get(
         "/api/recordings/{recording_id}/file",
@@ -448,12 +452,9 @@ def make_app(
         ticket: Annotated[str | None, Security(recording_ticket)],
     ) -> Response:
         try:
-            if valid_bearer(credentials):
-                opened = recording_api.open_authorized(recording_id)
-            elif ticket:
-                opened = recording_api.open_download(recording_id, ticket)
-            else:
+            if not valid_bearer(credentials) and not (ticket and download_tickets.redeem(ticket, recording_id)):
                 raise RecordingError("unauthorized", "Use the bridge API token or request a new download ticket.")
+            opened = recordings.open_file(recording_id)
         except RecordingError as exc:
             return recording_error(exc)
 
@@ -482,9 +483,10 @@ def make_app(
     )
     def delete_recording(recording_id: RecordingId) -> Response | DeleteRecordingResult:
         try:
-            return recording_api.delete(recording_id)
+            recordings.delete(recording_id)
         except RecordingError as exc:
             return recording_error(exc)
+        return DeleteRecordingResult(deleted=recording_id)
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     def console() -> HTMLResponse:

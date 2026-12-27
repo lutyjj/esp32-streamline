@@ -112,6 +112,11 @@ CONFIG_ESP_ERR_TO_NAME_LOOKUP=n
 # Nothing listens to the HTTP server's events, which it posts several times per
 # request, and for the first time before the event loop exists.
 CONFIG_HTTPD_ENABLE_EVENTS=n
+# When every connection of the HTTP server is taken, a new one ends the least
+# recently used. By default ESP-IDF queues that, can queue it twice, and then the
+# second ends the new connection, which took the same slot. This ends the old one
+# at once. Nothing else queues work on the server.
+CONFIG_HTTPD_QUEUE_WORK_BLOCKING=y
 # A failed assertion still aborts, and the release ELF resolves its address in
 # the backtrace or core dump, so the image keeps no expression or file text.
 CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y

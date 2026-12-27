@@ -4,7 +4,9 @@ A test that takes `device_api` only reads. One that takes `authed_device_api` ha
 admin key and changes nothing that lasts, so both are safe on a device in use.
 """
 
+import contextlib
 import dataclasses
+import http.client
 import re
 import socket
 import struct
@@ -100,6 +102,17 @@ def _drop_mid_response(base_url: str, path: str) -> None:
 def _current_log(api: DeviceApi) -> dict[str, Any]:
     current: dict[str, Any] = api.get("/api/logs").json()["current"]
     return current
+
+
+def test_a_new_connection_replaces_the_oldest_one(device_api: DeviceApi) -> None:
+    # The device keeps four connections, and a browser or a monitor leaves its own open.
+    address = urlsplit(device_api.base_url)
+    with contextlib.ExitStack() as connections:
+        for _ in range(100):
+            connection = http.client.HTTPConnection(address.netloc, timeout=REQUEST_TIMEOUT)
+            connections.callback(connection.close)
+            connection.request("GET", "/api/health")
+            connection.getresponse().read()
 
 
 def test_signed_firmware_reports_its_trusted_key(device_api: DeviceApi) -> None:

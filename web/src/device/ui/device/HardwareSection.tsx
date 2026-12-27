@@ -51,7 +51,7 @@ const BUTTON_CHOICES = Object.entries(BUTTON_ACTIONS).map(([value, { label }]) =
   label,
 }));
 /** Every button's picker, wide enough for its longest action, so the pickers start on one edge. */
-const ACTION_WIDTH = 56;
+const ACTION_WIDTH = 68;
 const LED_CHOICES = Object.entries(LED_ROLES).map(([value, { label }]) => ({
   value: value as LedRole,
   label,

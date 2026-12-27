@@ -23,8 +23,8 @@ importers:
         specifier: 10.4.0
         version: 10.4.0
       linen:
-        specifier: https://github.com/lutyjj/linen/releases/download/v0.9.0/linen-0.9.0.tgz
-        version: https://github.com/lutyjj/linen/releases/download/v0.9.0/linen-0.9.0.tgz(@base-ui/react@1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(lucide-react@1.73.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
+        specifier: https://github.com/lutyjj/linen/releases/download/v0.11.0/linen-0.11.0.tgz
+        version: https://github.com/lutyjj/linen/releases/download/v0.11.0/linen-0.11.0.tgz(@base-ui/react@1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(lucide-react@1.73.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
       lucide-react:
         specifier: ^1.73.0
         version: 1.73.0(@types/react@19.3.0)(react@19.3.1)
@@ -1290,9 +1290,9 @@ packages:
     resolution: {integrity: sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==}
     engines: {node: '>= 12.0.0'}
 
-  linen@https://github.com/lutyjj/linen/releases/download/v0.9.0/linen-0.9.0.tgz:
-    resolution: {integrity: sha512-3VedvDV/rNQ0aLN0v+37Wl/osgZCs9jega9b923QLRgFyJwfQ/2D7vAJEwkf31A842qbRCsfs1G3ksokRAO3Ig==, tarball: https://github.com/lutyjj/linen/releases/download/v0.9.0/linen-0.9.0.tgz}
-    version: 0.9.0
+  linen@https://github.com/lutyjj/linen/releases/download/v0.11.0/linen-0.11.0.tgz:
+    resolution: {integrity: sha512-0eJzQL77ExWlAi10oQ/9jx+YQcnK3d6auhmaz4bAjJnxz90KijOlCHPg77OsdiMjyR5k6VA6JuCDH2FQKiCYJQ==, tarball: https://github.com/lutyjj/linen/releases/download/v0.11.0/linen-0.11.0.tgz}
+    version: 0.11.0
     peerDependencies:
       '@base-ui/react': ^1.9.0
       lucide-react: ^1.68.0
@@ -2735,7 +2735,7 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.33.0
       lightningcss-win32-x64-msvc: 1.33.0
 
-  linen@https://github.com/lutyjj/linen/releases/download/v0.9.0/linen-0.9.0.tgz(@base-ui/react@1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(lucide-react@1.73.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5):
+  linen@https://github.com/lutyjj/linen/releases/download/v0.11.0/linen-0.11.0.tgz(@base-ui/react@1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(lucide-react@1.73.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5):
     dependencies:
       '@base-ui/react': 1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react: 1.73.0(@types/react@19.3.0)(react@19.3.1)

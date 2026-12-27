@@ -6,6 +6,7 @@
  * window during which mutating requests carry the key.
  */
 
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { signal } from '@preact/signals';
 import type { Ack } from '../../generated/api';
 import { localStore, sessionStore } from '../../shared/custody';
@@ -94,6 +95,5 @@ export async function replaceAdminKey(
 
 /** A new key in the contract's form: 48 lowercase hexadecimal digits. */
 export function generateAdminKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(24));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return bytesToHex(crypto.getRandomValues(new Uint8Array(24)));
 }

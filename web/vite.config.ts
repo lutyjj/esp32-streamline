@@ -39,24 +39,6 @@ function proxy({
   };
 }
 
-// Tests compile every dependency from its module build, so each one that
-// imports React meets preact/compat, as the browser bundle has it. Base UI's
-// store shim ships only as CommonJS, which Node would load past the aliases.
-const testResolution = {
-  alias: [
-    {
-      find: /^@testing-library\/react$/,
-      replacement: '@testing-library/react/dist/@testing-library/react.esm.js',
-    },
-    {
-      find: /^use-sync-external-store\/shim(\/with-selector)?(\/index)?(\.js)?$/,
-      replacement: resolve(import.meta.dirname, 'tests/use-sync-external-store.ts'),
-    },
-  ],
-  conditions: ['module', 'browser', 'development', 'import'],
-  noExternal: true as const,
-};
-
 /** A page that builds into one self-contained file. */
 const page = (input: string, emptyOutDir = false): EnvironmentOptions => ({
   consumer: 'client',
@@ -70,12 +52,10 @@ export default defineConfig(({ mode }) => ({
   // React is Preact, which linen runs on through preact/compat. linen's Motion resolves
   // to its stand-in, so only the animations its stylesheet runs remain.
   resolve: {
-    ...(mode === 'test' ? testResolution : {}),
     alias: [
       { find: 'react', replacement: 'preact/compat' },
       { find: 'react-dom', replacement: 'preact/compat' },
       { find: /^motion(\/react)?$/, replacement: 'linen/still' },
-      ...(mode === 'test' ? testResolution.alias : []),
     ],
   },
   // The root .env names the device (.env.example).
@@ -96,6 +76,15 @@ export default defineConfig(({ mode }) => ({
     environment: 'happy-dom',
     pool: 'threads',
     setupFiles: ['tests/setup.ts'],
+    // Every module goes through Vite, so a package that imports React meets preact/compat, as
+    // the browser bundle has it. Bundling these first makes ES modules of their CommonJS parts,
+    // and leaves one Preact for all of them.
+    deps: {
+      optimizer: {
+        client: { enabled: true, include: ['@testing-library/react', 'linen', 'preact'] },
+      },
+    },
+    server: { deps: { inline: true } },
     // Playwright owns tests/e2e; vitest must not collect its specs.
     exclude: ['tests/e2e/**', 'node_modules/**'],
   },

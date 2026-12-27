@@ -291,7 +291,7 @@ export class FakeDevice {
       this.write('/api/settings/transport', rules.TransportSettingsRequest, ({ mode }) => {
         if (mode === this.transport().mode) return { ok: true };
         this.transport().mode = mode;
-        this.status.target.transport = mode === 'tls-psk' ? 'tls' : 'tcp';
+        this.status.target.transport = mode;
         return { ok: true, rebooting: true };
       }),
       this.write('/api/transport/keys/stage', null, () => this.stageKey()),
@@ -313,7 +313,7 @@ export class FakeDevice {
           mode: 'cleartext',
           pending_key_id: null,
         });
-        this.status.target.transport = 'tcp';
+        this.status.target.transport = 'cleartext';
         return this.stageKey();
       }),
       this.write('/api/ota/update', rules.OtaUpdateRequest, (body) => this.startUpdate(body)),
@@ -667,7 +667,7 @@ export class FakeDevice {
     transport.pending_key_id = null;
     transport.pending_verified = false;
     transport.mode = 'tls-psk';
-    this.status.target.transport = 'tls';
+    this.status.target.transport = 'tls-psk';
     return { ok: true, rebooting: true };
   }
 

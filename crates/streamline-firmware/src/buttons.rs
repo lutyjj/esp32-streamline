@@ -60,7 +60,7 @@ impl Buttons {
             };
             polled.detector.handled();
             let action = device.lock_config().button_action(&polled.button);
-            log::info!("button '{}' pressed: {}", polled.button.id, action.as_str());
+            log::info!("button '{}' pressed: {action}", polled.button.id);
             if !device.restart.is_pending() {
                 execute(device, action);
             }
@@ -109,7 +109,7 @@ fn execute(device: &Device, action: ButtonAction) {
     if matches!(action, ButtonAction::Restart | ButtonAction::FactoryReset)
         && let Err(error) = device.ota.require_idle()
     {
-        log::warn!("{} ignored: {error}", action.as_str());
+        log::warn!("{action} ignored: {error}");
         return;
     }
     match action {
@@ -175,17 +175,16 @@ fn change_audio(
     let current = device.lock_config().audio;
     let audio = next(&device.board, current);
     if audio == current {
-        log::info!("{}: already at the limit", action.as_str());
+        log::info!("{action}: already at the limit");
         return;
     }
     match device.apply_custom_audio(audio) {
         Ok(()) => log::info!(
-            "{}: audio now line {} gain {} attenuation {} dB",
-            action.as_str(),
+            "{action}: audio now line {} gain {} attenuation {} dB",
             audio.input_line,
             audio.input_gain,
             audio.adc_attenuation_db
         ),
-        Err(error) => log::warn!("{} failed: {}", action.as_str(), error.message()),
+        Err(error) => log::warn!("{action} failed: {}", error.message()),
     }
 }

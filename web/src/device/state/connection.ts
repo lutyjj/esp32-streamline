@@ -5,7 +5,7 @@
  * same story and a timer never stands in for evidence.
  */
 
-import type { SetupNetworkResponse, StatusResponse } from '../../generated/api';
+import type { OtaPhase, SetupNetworkResponse, StatusResponse } from '../../generated/api';
 
 /** A restart still unanswered after this reads as overdue on every surface. */
 export const OVERDUE_MS = 60_000;
@@ -21,7 +21,7 @@ export const UPDATE_OPERATION = 'the firmware update';
 export const JOIN_GRACE_MS = 15_000;
 
 /** Update phases in which the device is writing or about to boot a new image. */
-const INSTALLING: readonly string[] = ['downloading', 'verifying', 'installed'];
+const INSTALLING: readonly OtaPhase[] = ['downloading', 'verifying', 'installed'];
 
 /** The device's last answer and when it arrived. */
 export interface Sighting {

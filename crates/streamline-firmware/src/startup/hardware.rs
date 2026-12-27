@@ -61,7 +61,8 @@ pub fn start(
             (Mode::Provisioned, config, audio, health)
         }
         Some((Err(error), config)) => {
-            let failure = wifi::join_failure().map_or("unclassified", |f| f.as_str());
+            let failure =
+                wifi::join_failure().map_or_else(|| "unclassified".to_owned(), |f| f.to_string());
             let reason = format!("Wi-Fi station connection failed ({failure}): {error:#}");
             log::warn!("{reason}; opening setup AP");
             note_fallback(store, &reason);

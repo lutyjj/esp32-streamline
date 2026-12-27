@@ -30,6 +30,8 @@ pub enum Mode {
     Provisioned,
 }
 
+serde_plain::derive_display_from_serialize!(Mode);
+
 /// Where a configuration write lands.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ConfigWrite {
@@ -52,15 +54,6 @@ impl ConfigWrite {
 }
 
 impl Mode {
-    /// Stable API and metrics name for this mode.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Setup => "setup",
-            Self::Recovery => "recovery",
-            Self::Provisioned => "provisioned",
-        }
-    }
-
     pub const fn setup_network_active(self) -> bool {
         matches!(self, Self::Setup | Self::Recovery)
     }
@@ -96,17 +89,6 @@ mod tests {
         assert!(Mode::Setup.setup_network_active());
         assert!(Mode::Recovery.setup_network_active());
         assert!(!Mode::Provisioned.setup_network_active());
-    }
-
-    #[test]
-    fn the_wire_name_tells_recovery_apart_from_first_setup() {
-        for mode in [Mode::Setup, Mode::Recovery, Mode::Provisioned] {
-            assert_eq!(
-                serde_json::to_value(mode).unwrap(),
-                serde_json::Value::from(mode.as_str())
-            );
-        }
-        assert_ne!(Mode::Recovery.as_str(), Mode::Setup.as_str());
     }
 
     #[test]

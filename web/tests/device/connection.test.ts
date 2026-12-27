@@ -11,7 +11,7 @@ import {
   UPDATE_OPERATION,
   untakenJoin,
 } from '../../src/device/state/connection';
-import type { StatusResponse } from '../../src/generated/api';
+import type { OtaPhase, StatusResponse } from '../../src/generated/api';
 
 /** The device's answer from the run of its firmware the device names `boot`. */
 function inBoot(boot: number, overrides: Parameters<typeof deviceStatus>[0] = {}): StatusResponse {
@@ -91,7 +91,7 @@ describe('a restart', () => {
 });
 
 describe('an update', () => {
-  const installing = (boot: number, phase: string) => inBoot(boot, { ota: { phase } });
+  const installing = (boot: number, phase: OtaPhase) => inBoot(boot, { ota: { phase } });
 
   it('waits for its restart once the device says it installed', () => {
     const waiting = run([

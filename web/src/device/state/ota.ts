@@ -9,6 +9,7 @@ import {
   type Ack,
   type AutoUpdateScheduleRequest,
   type InstallResult,
+  type OtaPhase,
   otaCheck,
   otaRollback,
   otaUpdate,
@@ -22,7 +23,7 @@ import { withAccess, withRestart } from './access';
 import { type SettledRestart, status } from './device';
 import { settingsQuery } from './queries';
 
-export const PHASE_LABELS: Record<string, string> = {
+const PHASE_LABELS: Record<OtaPhase, string> = {
   idle: 'Idle',
   checking: 'Checking…',
   'up-to-date': 'Up to date',
@@ -42,10 +43,6 @@ export const UPDATE_BUSY_REASON = 'Available when the firmware update or check f
  */
 export function updateLock(path: string): string | null {
   return status.value?.ota.busy && RESTARTING_WRITES.has(path) ? UPDATE_BUSY_REASON : null;
-}
-
-export function prettyPhase(phase: string): string {
-  return PHASE_LABELS[phase] || phase;
 }
 
 /**
@@ -92,7 +89,7 @@ export const INSTALL_RESULT_WORDS: Record<InstallResult, string | null> = {
 export function installProgress(s: StatusResponse): { words: string; fraction: number | null } {
   const { phase, bytes_written: written, bytes_total: total } = s.ota;
   return {
-    words: prettyPhase(phase),
+    words: PHASE_LABELS[phase],
     fraction: phase === 'downloading' && total > 0 ? Math.min(1, written / total) : null,
   };
 }

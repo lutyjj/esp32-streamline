@@ -42,38 +42,7 @@ pub enum ButtonAction {
     FactoryReset,
 }
 
-impl ButtonAction {
-    /// Stable API and storage name for this action.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::ToggleStream => "toggle_stream",
-            Self::CycleInput => "cycle_input",
-            Self::GainUp => "gain_up",
-            Self::GainDown => "gain_down",
-            Self::AttenuationUp => "attenuation_up",
-            Self::AttenuationDown => "attenuation_down",
-            Self::Restart => "restart",
-            Self::FactoryReset => "factory_reset",
-        }
-    }
-
-    /// Decode an action name from the API or storage.
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "none" => Some(Self::None),
-            "toggle_stream" => Some(Self::ToggleStream),
-            "cycle_input" => Some(Self::CycleInput),
-            "gain_up" => Some(Self::GainUp),
-            "gain_down" => Some(Self::GainDown),
-            "attenuation_up" => Some(Self::AttenuationUp),
-            "attenuation_down" => Some(Self::AttenuationDown),
-            "restart" => Some(Self::Restart),
-            "factory_reset" => Some(Self::FactoryReset),
-            _ => None,
-        }
-    }
-}
+serde_plain::derive_display_from_serialize!(ButtonAction);
 
 /// The input line after `current` in the board's advertised order, wrapping at
 /// the end. A line the board no longer advertises restarts at the first.
@@ -163,34 +132,10 @@ impl PressDetector {
 #[cfg(test)]
 mod tests {
     use super::{
-        ATTENUATION_STEP_DB, ButtonAction, DEBOUNCE_POLLS, PressDetector, next_input_line,
-        stepped_attenuation, stepped_gain,
+        ATTENUATION_STEP_DB, DEBOUNCE_POLLS, PressDetector, next_input_line, stepped_attenuation,
+        stepped_gain,
     };
     use crate::board;
-
-    #[test]
-    fn actions_have_stable_api_and_storage_names() {
-        for (name, action) in [
-            ("none", ButtonAction::None),
-            ("toggle_stream", ButtonAction::ToggleStream),
-            ("cycle_input", ButtonAction::CycleInput),
-            ("gain_up", ButtonAction::GainUp),
-            ("gain_down", ButtonAction::GainDown),
-            ("attenuation_up", ButtonAction::AttenuationUp),
-            ("attenuation_down", ButtonAction::AttenuationDown),
-            ("restart", ButtonAction::Restart),
-            ("factory_reset", ButtonAction::FactoryReset),
-        ] {
-            assert_eq!(action.as_str(), name);
-            assert_eq!(ButtonAction::parse(name), Some(action));
-            assert_eq!(
-                serde_json::to_string(&action).expect("serializable"),
-                format!("\"{name}\"")
-            );
-        }
-        assert_eq!(ButtonAction::parse("long_press"), None);
-        assert_eq!(ButtonAction::default(), ButtonAction::None);
-    }
 
     #[test]
     fn input_lines_cycle_in_advertised_order_and_wrap() {

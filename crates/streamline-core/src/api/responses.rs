@@ -338,7 +338,7 @@ pub struct WifiStatus<'a> {
 pub struct TargetStatus {
     pub target_host: String,
     pub target_port: u16,
-    pub transport: &'static str,
+    pub transport: crate::transport::TransportMode,
 }
 
 #[derive(Serialize)]
@@ -355,7 +355,7 @@ pub struct AudioStatus {
 #[derive(Serialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct OtaStatus {
-    pub phase: &'static str,
+    pub phase: crate::update::progress::OtaPhase,
     pub bytes_written: u32,
     pub bytes_total: u32,
     pub latest_version: String,

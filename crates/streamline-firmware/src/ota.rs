@@ -23,7 +23,7 @@ use streamline_core::{
     update::{
         self,
         outcome::{InstallRecord, InstallResult},
-        progress::{OtaProgress, Phase},
+        progress::{OtaPhase, OtaProgress},
     },
 };
 
@@ -265,7 +265,7 @@ fn run_paused(
     progress: &OtaProgress,
     action: &Action,
     store: Option<&Mutex<ConfigStore>>,
-) -> Result<Phase, String> {
+) -> Result<OtaPhase, String> {
     let custom = match &action {
         Action::Install(Source::Custom(url)) => Some(url.as_str()),
         _ => None,
@@ -295,12 +295,12 @@ fn run_paused(
 
     if !update::is_newer(current, &version) {
         progress.set_message(&format!("already on the latest release ({current})"));
-        return Ok(Phase::UpToDate);
+        return Ok(OtaPhase::UpToDate);
     }
 
     if let Action::Check = action {
         progress.set_message(&format!("update {version} available"));
-        return Ok(Phase::UpdateAvailable);
+        return Ok(OtaPhase::UpdateAvailable);
     }
 
     install_and_reboot(&version, || Ok(image), progress, store)
@@ -350,7 +350,7 @@ impl Image {
             written += length as u32;
             progress.set_progress(written, total);
         }
-        progress.set_phase(Phase::Verifying);
+        progress.set_phase(OtaPhase::Verifying);
         slot.complete().map_err(|error| {
             if error.code() == sys::ESP_ERR_OTA_VALIDATE_FAILED {
                 anyhow!("the image has no valid signature of this device's key")
@@ -372,8 +372,8 @@ fn install_and_reboot(
     open: impl FnOnce() -> Result<Image>,
     progress: &OtaProgress,
     store: Option<&Mutex<ConfigStore>>,
-) -> Result<Phase, String> {
-    progress.set_phase(Phase::Downloading);
+) -> Result<OtaPhase, String> {
+    progress.set_phase(OtaPhase::Downloading);
     progress.set_message(&format!("installing {what}"));
     // Written before the download so a crash mid-install still leaves evidence;
     // overwritten by the final outcome below. The slot is the one that
@@ -394,7 +394,7 @@ fn install_and_reboot(
     let message = format!("installed {what}; rebooting");
     record_install(store, &InstallRecord::Written(slot));
     note_outcome(store, &message);
-    progress.set_phase(Phase::Installed);
+    progress.set_phase(OtaPhase::Installed);
     progress.set_message(&message);
     log::info!("OTA {message}");
     log_free_stack();

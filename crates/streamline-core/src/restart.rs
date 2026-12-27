@@ -44,15 +44,15 @@ impl Restart {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::update::progress::{OtaProgress, Phase};
+    use crate::update::progress::{OtaPhase, OtaProgress};
 
     #[test]
     fn automatic_restart_defers_to_every_active_ota_phase() {
         for phase in [
-            Phase::Checking,
-            Phase::Downloading,
-            Phase::Verifying,
-            Phase::Installed,
+            OtaPhase::Checking,
+            OtaPhase::Downloading,
+            OtaPhase::Verifying,
+            OtaPhase::Installed,
         ] {
             let restart = Restart::default();
             let ota = OtaProgress::default();

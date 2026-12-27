@@ -102,7 +102,7 @@ fn status(device: &Device) -> StatusResponse<'_> {
         target: TargetStatus {
             target_host: config.target_host.clone(),
             target_port: config.target_port,
-            transport: config.transport.mode.as_str(),
+            transport: config.transport.mode,
         },
         audio: AudioStatus {
             input_line: config.audio.input_line,
@@ -138,7 +138,7 @@ fn status(device: &Device) -> StatusResponse<'_> {
             bytes_total: ota.bytes_total,
             latest_version: ota.latest_version,
             message: ota.message,
-            busy: ota.busy,
+            busy: ota.phase.is_busy(),
             rollback_available: rollback.is_some(),
             rollback_version: rollback.unwrap_or_default(),
             signed_updates: crate::ota::SIGNED_UPDATES,

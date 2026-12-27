@@ -26,25 +26,6 @@ pub enum LedRole {
 }
 
 impl LedRole {
-    /// Stable API and storage name for this role.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Off => "off",
-            Self::On => "on",
-            Self::Status => "status",
-        }
-    }
-
-    /// Decode a role name from the API or storage.
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "off" => Some(Self::Off),
-            "on" => Some(Self::On),
-            "status" => Some(Self::Status),
-            _ => None,
-        }
-    }
-
     /// Whether a LED in this role is lit at `elapsed_ms`, given the current
     /// device status. Only `Status` consults the status pattern; the steady
     /// overrides ignore it.
@@ -61,20 +42,6 @@ impl LedRole {
 mod tests {
     use super::LedRole;
     use crate::indicator::IndicatorState;
-
-    #[test]
-    fn roles_have_stable_api_and_storage_names() {
-        for (name, role) in [
-            ("off", LedRole::Off),
-            ("on", LedRole::On),
-            ("status", LedRole::Status),
-        ] {
-            assert_eq!(role.as_str(), name);
-            assert_eq!(LedRole::parse(name), Some(role));
-        }
-        assert_eq!(LedRole::parse("blink"), None);
-        assert_eq!(LedRole::default(), LedRole::Off);
-    }
 
     #[test]
     fn steady_roles_ignore_the_status_pattern() {

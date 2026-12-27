@@ -69,7 +69,7 @@ pub(crate) fn status_of<'a>(board: &'a Board, health: &'a HealthReport) -> Statu
         target: TargetStatus {
             target_host: BRIDGE_HOST.to_owned(),
             target_port: BRIDGE_PORT,
-            transport: "tcp",
+            transport: crate::transport::TransportMode::Cleartext,
         },
         audio: AudioStatus {
             input_line: 2,
@@ -120,7 +120,7 @@ pub(crate) fn status_of<'a>(board: &'a Board, health: &'a HealthReport) -> Statu
             },
         },
         ota: OtaStatus {
-            phase: "idle",
+            phase: crate::update::progress::OtaPhase::Idle,
             bytes_written: 0,
             bytes_total: 0,
             latest_version: String::new(),

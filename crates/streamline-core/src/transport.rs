@@ -26,14 +26,7 @@ pub enum TransportMode {
     TlsPsk,
 }
 
-impl TransportMode {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Cleartext => "cleartext",
-            Self::TlsPsk => "tls-psk",
-        }
-    }
-}
+serde_plain::derive_display_from_serialize!(TransportMode);
 
 /// Serializes as 64 lowercase hex characters — the one PSK representation
 /// shared by the stage response, the bridge key file, and the NVS record.

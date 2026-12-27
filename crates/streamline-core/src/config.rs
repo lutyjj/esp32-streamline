@@ -70,31 +70,13 @@ pub fn is_valid_wifi_password(password: &str) -> bool {
 pub const CONFIG_SCHEMA_VERSION: u8 = 2;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[repr(u8)]
 pub enum AutoUpdateSchedule {
-    Disabled = 0,
-    Daily = 1,
-    Weekly = 2,
+    Disabled,
+    Daily,
+    Weekly,
 }
 
 impl AutoUpdateSchedule {
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "disabled" => Some(Self::Disabled),
-            "daily" => Some(Self::Daily),
-            "weekly" => Some(Self::Weekly),
-            _ => None,
-        }
-    }
-
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Disabled => "disabled",
-            Self::Daily => "daily",
-            Self::Weekly => "weekly",
-        }
-    }
-
     pub const fn interval(self) -> Option<Duration> {
         match self {
             Self::Disabled => None,
@@ -755,20 +737,6 @@ mod tests {
                 "{field}"
             );
         }
-    }
-
-    #[test]
-    fn automatic_update_schedules_have_stable_api_and_storage_names() {
-        for (name, stored, schedule) in [
-            ("disabled", 0, AutoUpdateSchedule::Disabled),
-            ("daily", 1, AutoUpdateSchedule::Daily),
-            ("weekly", 2, AutoUpdateSchedule::Weekly),
-        ] {
-            assert_eq!(AutoUpdateSchedule::parse(name), Some(schedule));
-            assert_eq!(schedule.as_str(), name);
-            assert_eq!(schedule as u8, stored);
-        }
-        assert_eq!(AutoUpdateSchedule::parse("0 3 * * *"), None);
     }
 
     #[test]

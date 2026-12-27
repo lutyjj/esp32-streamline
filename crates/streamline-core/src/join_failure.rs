@@ -32,6 +32,8 @@ pub enum JoinFailure {
     Other,
 }
 
+serde_plain::derive_display_from_serialize!(JoinFailure);
+
 impl JoinFailure {
     /// Classify a station disconnect reason code.
     pub const fn from_reason(reason: u16) -> Self {
@@ -42,16 +44,6 @@ impl JoinFailure {
                 Self::SecurityMismatch
             }
             _ => Self::Other,
-        }
-    }
-
-    /// Stable API name for this class.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::NetworkNotFound => "network-not-found",
-            Self::CredentialsRejected => "credentials-rejected",
-            Self::SecurityMismatch => "security-mismatch",
-            Self::Other => "other",
         }
     }
 }
@@ -96,21 +88,6 @@ mod tests {
                 JoinFailure::from_reason(reason),
                 JoinFailure::Other,
                 "{reason}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_wire_name_matches_the_api_name() {
-        for failure in [
-            JoinFailure::NetworkNotFound,
-            JoinFailure::CredentialsRejected,
-            JoinFailure::SecurityMismatch,
-            JoinFailure::Other,
-        ] {
-            assert_eq!(
-                serde_json::to_value(failure).unwrap(),
-                serde_json::Value::from(failure.as_str())
             );
         }
     }

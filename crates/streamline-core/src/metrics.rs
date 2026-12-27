@@ -26,7 +26,7 @@ impl<W: Write> PrometheusWriter<W> {
             "Firmware build and runtime mode.",
             &[
                 ("version", status.firmware_version),
-                ("mode", status.mode.as_str()),
+                ("mode", &status.mode.to_string()),
             ],
         )?;
         self.gauge(
@@ -99,7 +99,7 @@ impl<W: Write> PrometheusWriter<W> {
             &[
                 ("host", &status.target.target_host),
                 ("port", &target_port),
-                ("transport", status.target.transport),
+                ("transport", &status.target.transport.to_string()),
             ],
         )?;
 
@@ -250,7 +250,7 @@ impl<W: Write> PrometheusWriter<W> {
             "streamline_ota_info",
             "OTA phase and latest version labels.",
             &[
-                ("phase", status.ota.phase),
+                ("phase", &status.ota.phase.to_string()),
                 ("latest_version", &status.ota.latest_version),
             ],
         )?;
@@ -442,7 +442,7 @@ streamline_wifi_info{hostname=\"streamline-0000.local\",ssid=\"home\",status=\"c
 streamline_wifi_rssi_dbm -55\n\
 # HELP streamline_target_info Configured stream target.\n\
 # TYPE streamline_target_info gauge\n\
-streamline_target_info{host=\"192.0.2.20\",port=\"39000\",transport=\"tcp\"} 1\n\
+streamline_target_info{host=\"192.0.2.20\",port=\"39000\",transport=\"cleartext\"} 1\n\
 # HELP streamline_audio_input_line Selected codec input line.\n\
 # TYPE streamline_audio_input_line gauge\n\
 streamline_audio_input_line 2\n\

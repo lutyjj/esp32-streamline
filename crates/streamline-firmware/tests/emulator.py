@@ -38,7 +38,7 @@ _PANICS = (
 # that a task prints then.
 _INTERRUPT_LINE = re.compile(rb"[EWIDV] [\w.-]+: [^\r\n]*\r?\n")
 # A forwarding rule in QEMU's `info usernet`.
-_HOST_FORWARD = re.compile(r"TCP.HOST_FORWARD.*127\.0\.0\.1\s+(\d+)\s+10\.")
+_HOST_FORWARD = re.compile(r"(TCP|UDP).HOST_FORWARD.*?127\.0\.0\.1\s+(\d+)\s+10\.")
 _LAST_LINES = 80
 
 
@@ -48,6 +48,7 @@ class Emulator:
 
     flash: Path
     api: DeviceApi
+    dns_port: int
     process: subprocess.Popen[bytes]
     serial: Path
     _position: int = field(default=0, init=False)
@@ -120,22 +121,22 @@ def boot(flash: Path, directory: Path, admin_key: str) -> Emulator:
                 *("-global", "driver=nvram.esp32.efuse,property=drive,value=efuses"),
                 # They measure the load of this computer, not the program. ESP-IDF turns them off too.
                 *("-global", "driver=timer.esp32.timg,property=wdt_disable,value=true"),
-                *("-nic", "user,model=open_eth,hostfwd=tcp:127.0.0.1:0-:80"),
+                *("-nic", "user,model=open_eth,hostfwd=tcp:127.0.0.1:0-:80,hostfwd=udp:127.0.0.1:0-:53"),
                 "-no-reboot",
             ],
             stdin=subprocess.DEVNULL,
             pass_fds=[qemu_monitor.fileno()],
         )
         try:
-            port = asyncio.run(_forwarded_port(monitor))
+            ports = asyncio.run(_forwarded_ports(monitor))
         except BaseException:
             process.kill()
             raise
-    return Emulator(flash, DeviceApi(f"http://127.0.0.1:{port}", admin_key), process, serial)
+    return Emulator(flash, DeviceApi(f"http://127.0.0.1:{ports['TCP']}", admin_key), ports["UDP"], process, serial)
 
 
-async def _forwarded_port(monitor: socket.socket) -> int:
-    """The port that QEMU chose for the device's HTTP server."""
+async def _forwarded_ports(monitor: socket.socket) -> dict[str, int]:
+    """The ports that QEMU chose for the device's HTTP server, on TCP, and its DNS server, on UDP."""
     qmp = QMPClient()
     async with asyncio.timeout(_MONITOR_TIMEOUT):
         await qmp.connect(monitor)
@@ -143,6 +144,6 @@ async def _forwarded_port(monitor: socket.socket) -> int:
             report = await qmp.execute("human-monitor-command", {"command-line": "info usernet"})
         finally:
             await qmp.disconnect()
-    match = _HOST_FORWARD.search(str(report))
-    assert match, f"QEMU forwards no port: {report!r}"
-    return int(match[1])
+    ports = {protocol: int(port) for protocol, port in _HOST_FORWARD.findall(str(report))}
+    assert ports.keys() == {"TCP", "UDP"}, f"QEMU does not forward both ports: {report!r}"
+    return ports

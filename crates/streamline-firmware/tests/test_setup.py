@@ -4,6 +4,9 @@ import json
 import re
 from pathlib import Path
 
+import dns.flags
+import dns.message
+import dns.query
 from conftest import ADMIN_KEY, PROVISIONED, SETUP, WIFI_PASSWORD, BootDevice, commission
 from emulator import Emulator
 
@@ -17,6 +20,20 @@ def _partition(flash: Path, partition: tuple[int, int]) -> bytes:
     with flash.open("rb") as image:
         image.seek(offset)
         return image.read(size)
+
+
+def test_the_setup_network_leads_every_name_and_page_to_the_console(shared_new_device: Emulator) -> None:
+    def resolve(kind: str) -> list[str]:
+        query = dns.message.make_query("connectivity-check.example", kind)
+        reply = dns.query.udp(query, "127.0.0.1", timeout=5, port=shared_new_device.dns_port)
+        assert reply.flags & dns.flags.AA, "a resolver accepts an empty answer only with authority"
+        return [record.to_text() for answer in reply.answer for record in answer]
+
+    [address] = resolve("A")
+    assert resolve("AAAA") == [], "a phone goes on with the IPv4 address"
+
+    probe = shared_new_device.api.get("/generate_204", status=303)
+    assert probe.headers["Location"] == f"http://{address}/"
 
 
 def test_settings_of_a_device_in_setup_wait_for_its_commissioning(boot_device: BootDevice) -> None:

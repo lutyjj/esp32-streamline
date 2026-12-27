@@ -26,6 +26,7 @@ pub fn start(
     _setup_network: &SetupNetwork,
 ) -> Result<Startup> {
     let link = openeth::start(peripherals.mac, event_loop)?;
+    let mut setup_address = None;
     let (mode, config, audio, health) = if let Some(config) = persisted {
         // No I2S or codec exists under emulation, and a probe against missing
         // hardware stalls instead of failing fast, so emulated boots skip audio
@@ -44,6 +45,8 @@ pub fn start(
         (Mode::Provisioned, config, audio, health)
     } else {
         log::info!("setup console started");
+        // The one emulated network stands in for the setup network too.
+        setup_address = Some(link.netif().get_ip_info()?.ip);
         let config = recovery::setup_baseline(board, None);
         (
             Mode::Setup,
@@ -58,7 +61,7 @@ pub fn start(
         config,
         audio,
         health,
-        setup_address: None,
+        setup_address,
         key_verifier: None,
         station_events: None,
     })

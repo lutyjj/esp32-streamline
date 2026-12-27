@@ -33,6 +33,8 @@ class DeviceApi:
             data=fields,
             auth=HTTPDigestAuth(_USERNAME, self.admin_key) if self.admin_key else None,
             timeout=_REQUEST_TIMEOUT,
+            # The setup console's own address is for clients of the setup network.
+            allow_redirects=False,
         )
 
     def wait_until_ready(self, timeout: float, check_running: Callable[[], None] = lambda: None) -> None:

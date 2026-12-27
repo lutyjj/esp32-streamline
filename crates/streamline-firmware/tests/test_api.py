@@ -44,12 +44,13 @@ def test_the_boot_log_never_states_a_password_length(authed_device_api: DeviceAp
     assert not states_a_length, "a line of this boot's log states a password's length"
 
 
-def test_unrouted_requests_answer_404_or_405(device_api: DeviceApi, api_methods: dict[str, frozenset[str]]) -> None:
+def test_unrouted_requests_find_no_handler(device_api: DeviceApi, api_methods: dict[str, frozenset[str]]) -> None:
     unknown = "/api/no-such-endpoint"
     assert unknown not in api_methods
     post_only = min(path for path, methods in api_methods.items() if methods == {"post"})
     get_only = min(path for path, methods in api_methods.items() if methods == {"get"})
-    device_api.get(unknown, status=404)
+    on_the_setup_network = device_api.get("/api/status").json()["mode"] != "provisioned"
+    device_api.get(unknown, status=303 if on_the_setup_network else 404)
     device_api.post(unknown, status=404)
     device_api.get(post_only, status=405)
     device_api.post(get_only, status=405)

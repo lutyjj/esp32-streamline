@@ -57,9 +57,8 @@ use streamline_core::{
 };
 
 use crate::{
-    buttons::Buttons, captive_portal::DnsResponder, device::Device, main_loop::MainLoop,
-    mdns::Mdns, nvs::ConfigStore, random::EspRandom, status_light::StatusLight,
-    supervisor::Supervisor,
+    buttons::Buttons, device::Device, main_loop::MainLoop, mdns::Mdns, nvs::ConfigStore,
+    random::EspRandom, status_light::StatusLight, supervisor::Supervisor,
 };
 
 fn main() {
@@ -188,13 +187,15 @@ fn start_device(
         setup_network,
         setup_address: started.setup_address,
     });
+    if let Some(address) = started.setup_address {
+        start_captive_portal(address);
+    }
     Ok(MainLoop {
         device,
         buttons,
         status_light,
         supervisor: Supervisor::new(started.link),
         _station_events: started.station_events,
-        _dns_responder: started.setup_address.and_then(start_captive_portal),
     })
 }
 
@@ -209,12 +210,14 @@ fn start_network_services(hostname: &str, device_name: &str) -> Option<Mutex<Mdn
         .map(Mutex::new)
 }
 
-fn start_captive_portal(address: Ipv4Addr) -> Option<DnsResponder> {
-    let responder = DnsResponder::start(address)
-        .inspect_err(|error| log::warn!("setup DNS responder unavailable: {error:#}"))
-        .ok()?;
-    log::info!("setup captive portal ready at http://{address}/");
-    Some(responder)
+fn start_captive_portal(address: Ipv4Addr) {
+    match captive_portal::start(address) {
+        Ok(()) => log::info!(
+            "setup captive portal ready at {}",
+            captive_portal::console_url(address)
+        ),
+        Err(error) => log::warn!("setup DNS responder unavailable: {error:#}"),
+    }
 }
 
 fn management_startup_error(store: &ConfigStore, error: anyhow::Error) -> anyhow::Error {

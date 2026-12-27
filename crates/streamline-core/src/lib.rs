@@ -21,7 +21,6 @@ pub mod boot_health;
 pub mod bridge_discovery;
 pub mod buffered_writer;
 pub mod button;
-pub mod captive_portal;
 pub mod codec;
 pub mod config;
 #[cfg(any(test, feature = "contract"))]

@@ -11,10 +11,7 @@ use esp_idf_svc::{
     hal::reset,
 };
 
-use crate::{
-    buttons::Buttons, captive_portal::DnsResponder, device::Device, status_light::StatusLight,
-    supervisor::Supervisor,
-};
+use crate::{buttons::Buttons, device::Device, status_light::StatusLight, supervisor::Supervisor};
 
 pub struct MainLoop {
     pub device: Arc<Device>,
@@ -22,7 +19,6 @@ pub struct MainLoop {
     pub status_light: StatusLight,
     pub supervisor: Supervisor,
     pub _station_events: Option<EspSubscription<'static, System>>,
-    pub _dns_responder: Option<DnsResponder>,
 }
 
 impl MainLoop {

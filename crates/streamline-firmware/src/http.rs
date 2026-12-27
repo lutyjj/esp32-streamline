@@ -157,8 +157,7 @@ pub fn bind() -> Result<Listener> {
 /// Serve `device` from the listener's routes.
 pub fn start(listener: &Listener, device: Arc<Device>) -> Result<()> {
     let console_url = device.setup_address.map(|address| {
-        CString::new(streamline_core::captive_portal::console_url(address))
-            .expect("a URL has no NUL byte")
+        CString::new(crate::captive_portal::console_url(address)).expect("a URL has no NUL byte")
     });
     // Each request a client gets wrong, such as an unknown path or an oversized
     // header, warns under these tags, so any client could push the device's own

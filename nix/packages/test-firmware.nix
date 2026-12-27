@@ -7,6 +7,7 @@
 
 let
   dependencies = with python3.pkgs; [
+    dnspython
     pytest
     pytest-xdist
     python-dotenv

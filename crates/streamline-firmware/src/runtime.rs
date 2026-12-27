@@ -7,14 +7,14 @@ use anyhow::Result;
 use esp_idf_svc::hal::{cpu::Core, delay::FreeRtos, task::thread::ThreadSpawnConfiguration};
 use streamline_core::{
     codec::CaptureInput,
-    stream::{self, CaptureEngine, Clock, Delay, PacketQueue, StreamStatus},
+    stream::{self, CaptureEngine, Clock, Delay, PacketQueue, ReconnectingSink, StreamStatus},
     task_start::PendingTask,
 };
 
 use crate::{
     i2s::Capture,
     task,
-    tcp::{TargetAddress, TcpClient},
+    tcp::{BridgeConnector, TargetAddress},
 };
 
 const CAPTURE_STACK_BYTES: usize = 6_144;
@@ -87,7 +87,7 @@ pub fn start(
             NETWORK_STACK_BYTES,
             move || {
                 stream::run_network(
-                    TcpClient::new(target),
+                    ReconnectingSink::new(BridgeConnector::new(target)),
                     &queue,
                     &network_status,
                     &clock,

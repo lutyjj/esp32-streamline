@@ -2,27 +2,26 @@
 
 use std::{
     ffi::{CStr, CString},
-    fmt,
-    io::Write,
+    io::{self, Write},
     net::{SocketAddr, TcpStream, ToSocketAddrs},
-    os::fd::AsRawFd,
+    os::fd::BorrowedFd,
     time::Duration,
 };
 
 use anyhow::{Context, Result, anyhow};
 use esp_idf_svc::sys;
+use socket2::SockRef;
 use streamline_core::{
     config::RuntimeConfig,
-    stream::{PacketSink, SendFailed},
-    transport::{
-        KeyVerifier, PcmConnector, PcmStream, ReconnectingSender, TransportKey, TransportMode,
-        WriteAllError, write_all_with,
-    },
+    stream::{Connector, SendFailed},
+    transport::{KeyVerifier, TransportKey, TransportMode},
     transport_diagnostics::TlsFailure,
 };
 
 const CLEARTEXT_TIMEOUT: Duration = Duration::from_millis(250);
 const TLS_TIMEOUT_MS: i32 = 2_000;
+/// The type of service that ESP-IDF sends through the Wi-Fi queue for media.
+const MEDIA_PRIORITY: u32 = 4 << 5;
 const TLS_CIPHERSUITES: [i32; 2] = [sys::MBEDTLS_TLS1_3_AES_128_GCM_SHA256 as i32, 0];
 const TLS_VERSION: &[u8] = b"TLSv1.3";
 const TLS_CIPHERSUITE: &[u8] = b"TLS1-3-AES-128-GCM-SHA256";
@@ -70,115 +69,37 @@ impl TargetAddress {
     }
 }
 
-/// A lazily connected sender. Any I/O or authentication failure drops the
-/// connection; secure mode never retries against the cleartext listener.
-pub struct TcpClient {
-    sender: ReconnectingSender<AdapterConnector>,
-}
-
-enum Connection {
-    Cleartext(TcpStream),
-    // Fields drop in order, so ESP-TLS stays quiet while the connection closes.
-    Tls(TlsConnection, QuietEspTls),
-}
-
-impl TcpClient {
-    pub fn new(target: TargetAddress) -> Self {
-        Self {
-            sender: ReconnectingSender::new(AdapterConnector {
-                target,
-                lowest_stack_free: u32::MAX,
-            }),
-        }
-    }
-}
-
-impl PacketSink for TcpClient {
-    fn send(
-        &mut self,
-        bytes: &[u8],
-        ready: impl FnOnce() -> bool,
-    ) -> std::result::Result<Option<bool>, SendFailed> {
-        self.sender
-            .send_all(bytes, ready)
-            .map_err(|error| SendFailed {
-                secure_handshake: error.is_secure_handshake(),
-                cause: format!("{error:#}"),
-            })
-    }
-
-    fn disconnect(&mut self) {
-        self.sender.disconnect();
-    }
-}
-
-#[derive(Debug)]
-pub struct TcpSendError {
-    secure_handshake: bool,
-    source: anyhow::Error,
-}
-
-impl TcpSendError {
-    pub const fn is_secure_handshake(&self) -> bool {
-        self.secure_handshake
-    }
-
-    fn handshake(source: anyhow::Error) -> Self {
-        Self {
-            secure_handshake: true,
-            source,
-        }
-    }
-
-    fn io(source: impl Into<anyhow::Error>) -> Self {
-        Self {
-            secure_handshake: false,
-            source: source.into(),
-        }
-    }
-}
-
-impl fmt::Display for TcpSendError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(&self.source, formatter)
-    }
-}
-
-impl std::error::Error for TcpSendError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(self.source.as_ref())
-    }
-}
-
-struct AdapterConnector {
+/// Opens connections to the bridge. Secure mode never retries against the
+/// cleartext listener.
+pub struct BridgeConnector {
     target: TargetAddress,
     /// The lowest stack high-water mark a handshake has logged.
     lowest_stack_free: u32,
 }
 
-impl PcmConnector for AdapterConnector {
-    type Error = TcpSendError;
-    type Stream = Connection;
+impl BridgeConnector {
+    pub const fn new(target: TargetAddress) -> Self {
+        Self {
+            target,
+            lowest_stack_free: u32::MAX,
+        }
+    }
+}
 
-    fn connect(&mut self) -> std::result::Result<Self::Stream, Self::Error> {
+impl Connector for BridgeConnector {
+    type Connection = Connection;
+
+    fn connect(&mut self) -> Result<Connection, SendFailed> {
         let socket =
-            resolve_socket(&self.target.host, self.target.port).map_err(TcpSendError::io)?;
+            resolve_socket(&self.target.host, self.target.port).map_err(SendFailed::network)?;
         match &self.target.security {
-            TransportSecurity::Cleartext => {
-                let stream = TcpStream::connect_timeout(&socket, CLEARTEXT_TIMEOUT)
-                    .with_context(|| format!("TCP connect to {socket} failed"))
-                    .map_err(TcpSendError::io)?;
-                stream.set_nodelay(true).map_err(TcpSendError::io)?;
-                set_media_priority(stream.as_raw_fd()).map_err(TcpSendError::io)?;
-                stream
-                    .set_write_timeout(Some(CLEARTEXT_TIMEOUT))
-                    .map_err(TcpSendError::io)?;
-                Ok(Connection::Cleartext(stream))
-            }
+            TransportSecurity::Cleartext => connect_cleartext(&socket)
+                .map(Connection::Cleartext)
+                .map_err(SendFailed::network),
             TransportSecurity::TlsPsk(key) => {
                 let quiet = QuietEspTls::new();
                 let stream =
-                    TlsConnection::connect(socket, key.clone()).map_err(TcpSendError::handshake)?;
+                    TlsConnection::connect(socket, key.clone()).map_err(SendFailed::handshake)?;
                 // The mark only falls, so a reconnect loop stops logging once it
                 // settles.
                 let free = crate::task::lowest_free_stack();
@@ -192,13 +113,39 @@ impl PcmConnector for AdapterConnector {
     }
 }
 
-impl PcmStream<TcpSendError> for Connection {
-    fn send_all(&mut self, bytes: &[u8]) -> std::result::Result<(), TcpSendError> {
+pub enum Connection {
+    Cleartext(TcpStream),
+    // Fields drop in order, so ESP-TLS stays quiet while the connection closes.
+    Tls(TlsConnection, QuietEspTls),
+}
+
+impl Write for Connection {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         match self {
-            Self::Cleartext(stream) => stream.write_all(bytes).map_err(TcpSendError::io),
-            Self::Tls(stream, _) => stream.write_all(bytes).map_err(TcpSendError::io),
+            Self::Cleartext(stream) => stream.write(bytes),
+            Self::Tls(stream, _) => stream.write(bytes),
         }
     }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn connect_cleartext(target: &SocketAddr) -> Result<TcpStream> {
+    let stream = TcpStream::connect_timeout(target, CLEARTEXT_TIMEOUT)
+        .with_context(|| format!("TCP connect to {target} failed"))?;
+    stream.set_write_timeout(Some(CLEARTEXT_TIMEOUT))?;
+    configure_socket(&SockRef::from(&stream))?;
+    Ok(stream)
+}
+
+/// Send each batch at once, also when capture stops after it, and as media.
+fn configure_socket(socket: &SockRef<'_>) -> Result<()> {
+    socket
+        .set_tcp_nodelay(true)
+        .and_then(|()| socket.set_tos_v4(MEDIA_PRIORITY))
+        .context("cannot configure the PCM socket")
 }
 
 /// ESP-TLS and its mbedTLS port log every failed connect, handshake, read and
@@ -209,7 +156,7 @@ const ESP_TLS_LOG_TAGS: [&CStr; 3] = [c"esp-tls", c"esp-tls-mbedtls", c"Dynamic 
 /// connection. The sender names each failure from the ESP-TLS error record,
 /// and its failure run decides which attempts reach the log. Update checks
 /// pause the sender before they connect, so their ESP-TLS errors still log.
-struct QuietEspTls;
+pub struct QuietEspTls;
 
 impl QuietEspTls {
     fn new() -> Self {
@@ -230,7 +177,7 @@ impl Drop for QuietEspTls {
     }
 }
 
-struct TlsConnection {
+pub struct TlsConnection {
     handle: *mut sys::esp_tls_t,
     _key: Box<TransportKey>,
     _identity: CString,
@@ -286,21 +233,11 @@ impl TlsConnection {
         })
     }
 
-    fn write_all(&mut self, bytes: &[u8]) -> Result<()> {
-        write_all_with(bytes, |remaining| {
-            let written = unsafe {
-                sys::esp_tls_conn_write(self.handle, remaining.as_ptr().cast(), remaining.len())
-            };
-            if written < 0 {
-                Err(anyhow!("TLS PCM send failed ({written})"))
-            } else {
-                Ok(written as usize)
-            }
-        })
-        .map_err(|error| match error {
-            WriteAllError::Write(error) => error,
-            WriteAllError::Closed => anyhow!("TLS PCM stream closed during write"),
-        })
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let written =
+            unsafe { sys::esp_tls_conn_write(self.handle, bytes.as_ptr().cast(), bytes.len()) };
+        usize::try_from(written)
+            .map_err(|_| io::Error::other(format!("TLS PCM send failed ({written})")))
     }
 }
 
@@ -370,47 +307,15 @@ fn classify_failure(handle: *mut sys::esp_tls_t) -> TlsFailure {
     )
 }
 
-/// Apply the PCM socket options to the socket ESP-TLS opened.
-///
-/// Partial batches must flush even when capture stops. ESP-TLS exposes no
-/// configuration for this, so set the option on the socket it owns.
+/// ESP-TLS has no setting for these options, so they go to the socket it opened.
 fn configure_tls_socket(handle: *mut sys::esp_tls_t) -> Result<()> {
-    let mut socket: core::ffi::c_int = -1;
+    let mut socket = -1;
     if unsafe { sys::esp_tls_get_conn_sockfd(handle, &raw mut socket) } != sys::ESP_OK {
         return Err(anyhow!("TLS connection exposes no socket"));
     }
-    let enabled: core::ffi::c_int = 1;
-    let result = unsafe {
-        sys::lwip_setsockopt(
-            socket,
-            sys::IPPROTO_TCP as core::ffi::c_int,
-            sys::TCP_NODELAY as core::ffi::c_int,
-            (&raw const enabled).cast(),
-            core::mem::size_of_val(&enabled) as sys::socklen_t,
-        )
-    };
-    if result != 0 {
-        return Err(anyhow!("cannot disable Nagle on the TLS socket"));
-    }
-    set_media_priority(socket)
-}
-
-/// Request ESP-IDF's Wi-Fi media queue for the PCM connection.
-fn set_media_priority(socket: core::ffi::c_int) -> Result<()> {
-    let priority: core::ffi::c_int = 4 << 5;
-    let result = unsafe {
-        sys::lwip_setsockopt(
-            socket,
-            sys::IPPROTO_IP as core::ffi::c_int,
-            sys::IP_TOS as core::ffi::c_int,
-            (&raw const priority).cast(),
-            core::mem::size_of_val(&priority) as sys::socklen_t,
-        )
-    };
-    if result != 0 {
-        return Err(anyhow!("cannot set PCM socket media priority"));
-    }
-    Ok(())
+    // SAFETY: ESP-TLS keeps the socket open until the handle is destroyed.
+    let socket = unsafe { BorrowedFd::borrow_raw(socket) };
+    configure_socket(&SockRef::from(&socket))
 }
 
 fn validate_tls_profile(handle: *mut sys::esp_tls_t) -> Result<()> {
@@ -452,7 +357,7 @@ impl Drop for TlsConnection {
 pub struct TlsKeyVerifier;
 
 impl KeyVerifier for TlsKeyVerifier {
-    fn verify(&self, host: &str, port: u16, key: &TransportKey) -> std::result::Result<(), String> {
+    fn verify(&self, host: &str, port: u16, key: &TransportKey) -> Result<(), String> {
         let target = resolve_socket(host, port).map_err(|error| error.to_string())?;
         TlsConnection::connect(target, key.clone())
             .map(drop)

@@ -13,9 +13,26 @@ pub struct ReadFailed {
 /// A packet send failed. The pipeline logs `cause` when a retry run starts or
 /// its cause changes; the flag counts TLS handshake rejections apart from
 /// ordinary I/O errors.
+#[derive(Debug)]
 pub struct SendFailed {
     pub secure_handshake: bool,
     pub cause: String,
+}
+
+impl SendFailed {
+    pub fn network(error: impl Into<anyhow::Error>) -> Self {
+        Self {
+            secure_handshake: false,
+            cause: format!("{:#}", error.into()),
+        }
+    }
+
+    pub fn handshake(error: impl Into<anyhow::Error>) -> Self {
+        Self {
+            secure_handshake: true,
+            ..Self::network(error)
+        }
+    }
 }
 
 /// Captured PCM bytes, filled from the I2S input.

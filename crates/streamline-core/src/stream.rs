@@ -6,6 +6,7 @@
 //! behavior is proven on the host rather than only on a board.
 
 mod capture;
+mod connection;
 mod effects;
 mod failure_run;
 mod network;
@@ -15,6 +16,7 @@ mod retry;
 mod status;
 
 pub use capture::CaptureEngine;
+pub use connection::{Connector, ReconnectingSink};
 pub use effects::{Clock, Delay, PacketSink, PcmSource, ReadFailed, SendFailed};
 pub use network::{MAX_BATCH_BYTES, run as run_network};
 pub use pause::{TransportPause, pause_transport};

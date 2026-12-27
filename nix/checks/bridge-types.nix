@@ -14,6 +14,7 @@ runCommand "streamline-bridge-types"
         ++ [
           python.httpx2
           python.mypy
+          python.pytest
           python.types-pyyaml
         ]
       ))

@@ -111,7 +111,8 @@ def test_signed_firmware_reports_its_trusted_key(device_api: DeviceApi) -> None:
 def test_status_reports_a_valid_mode(device_api: DeviceApi) -> None:
     status = device_api.get("/api/status").json()
     assert status["mode"] in _MODES, f"unknown mode {status['mode']!r}"
-    assert isinstance(status["firmware_version"], str) and status["firmware_version"]
+    assert isinstance(status["firmware_version"], str)
+    assert status["firmware_version"]
     assert isinstance(status["system"]["boot"], int)
     assert status["ota"]["last_result"] in {"none", "failed", "installed", "rolled-back"}, status["ota"]
 
@@ -131,7 +132,8 @@ def test_bridge_discovery_runs_only_on_the_home_network(device_api: DeviceApi, k
         assert known_bridge in found, f"{known_bridge} is not among the discovered bridges {sorted(found)}"
     for bridge in bridges:
         assert set(bridge) == {"name", "host", "port", "http_port"}, bridge
-        assert bridge["name"] and 0 < bridge["port"] <= 65535, bridge
+        assert bridge["name"], bridge
+        assert 0 < bridge["port"] <= 65535, bridge
         assert re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", bridge["host"]), bridge
 
 
@@ -172,8 +174,10 @@ def test_leds_and_their_roles_are_coherent(device_api: DeviceApi) -> None:
 
     ids = []
     for led in leds:
-        assert isinstance(led["id"], str) and led["id"]
-        assert isinstance(led["label"], str) and led["label"]
+        assert isinstance(led["id"], str)
+        assert led["id"]
+        assert isinstance(led["label"], str)
+        assert led["label"]
         assert isinstance(led["gpio"], int)
         assert isinstance(led["active_low"], bool)
         assert led["default_role"] in _LED_ROLES
@@ -199,8 +203,10 @@ def test_buttons_and_their_actions_are_coherent(device_api: DeviceApi) -> None:
 
     ids = []
     for button in buttons:
-        assert isinstance(button["id"], str) and button["id"]
-        assert isinstance(button["label"], str) and button["label"]
+        assert isinstance(button["id"], str)
+        assert button["id"]
+        assert isinstance(button["label"], str)
+        assert button["label"]
         assert isinstance(button["gpio"], int)
         assert isinstance(button["active_low"], bool)
         assert button["default_action"] in _BUTTON_ACTIONS
@@ -216,7 +222,8 @@ def test_buttons_and_their_actions_are_coherent(device_api: DeviceApi) -> None:
 
 def test_metrics_are_scriptable(device_api: DeviceApi) -> None:
     metrics = device_api.get("/api/metrics").text
-    assert "# HELP" in metrics and "streamline_firmware_info" in metrics
+    assert "# HELP" in metrics
+    assert "streamline_firmware_info" in metrics
 
 
 def test_unlock_accepts_the_key_and_rejects_the_rest(authed_device_api: DeviceApi) -> None:
@@ -230,7 +237,8 @@ def test_writes_challenge_with_a_sha256_digest(authed_device_api: DeviceApi) -> 
     response = dataclasses.replace(authed_device_api, admin_key=None).post("/api/unlock", status=401)
     challenge = response.headers.get("WWW-Authenticate", "")
     assert challenge.startswith("Digest "), challenge
-    assert 'realm="streamline"' in challenge and "SHA-256" in challenge, challenge
+    assert 'realm="streamline"' in challenge, challenge
+    assert "SHA-256" in challenge, challenge
 
 
 def test_coredump_reads_stay_behind_the_admin_key(authed_device_api: DeviceApi) -> None:

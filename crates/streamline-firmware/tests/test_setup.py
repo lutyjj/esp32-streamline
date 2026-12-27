@@ -94,7 +94,8 @@ def test_only_an_explicit_choice_sets_up_an_open_network(boot_device: BootDevice
         (network | {"password": WIFI_PASSWORD, "open_network": True}, "has no password"),
     ]:
         refusal = device.api.put("/api/settings/wifi", body, status=400).json()
-        assert refusal["field"] == "password" and reason in refusal["error"], refusal
+        assert refusal["field"] == "password", refusal
+        assert reason in refusal["error"], refusal
     device.api.put("/api/settings/wifi", network | {"open_network": True})
     device.wait_for_restart()
 

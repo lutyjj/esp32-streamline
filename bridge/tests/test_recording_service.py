@@ -1,38 +1,49 @@
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-from recording_fixtures import FixedTime, RecordingServiceHarness, payload
+import pytest
+from clocks import fixed_date
+from recording_fixtures import payload
 
-from streamline_bridge.recording import RecordingStore
+from streamline_bridge.recording import RecordingService, RecordingStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from source_fixtures import Connect
+
+    from streamline_bridge.sources import Source, SourceRegistry
 
 
-class RecordingServiceTests(RecordingServiceHarness):
-    """Orchestration: leases, per-source exclusivity, and identity handoff."""
+def test_one_active_session_per_source_but_other_sources_remain_independent(
+    recordings: RecordingService, connect: Connect, sources: SourceRegistry, source: Source
+) -> None:
+    first = recordings.start("192.0.2.10", "First")
+    with pytest.raises(Exception, match="already recording"):
+        recordings.start("192.0.2.10", "Duplicate")
+    other = connect(sources, "192.0.2.11").source
+    second = recordings.start("192.0.2.11", "Second")
+    source.pipeline.ingest(1, payload(1))
+    other.pipeline.ingest(1, payload(2))
 
-    def test_one_active_session_per_source_but_other_sources_remain_independent(self) -> None:
-        first = self.service.start("192.0.2.10", "First")
-        with self.assertRaisesRegex(Exception, "already recording"):
-            self.service.start("192.0.2.10", "Duplicate")
-        other = self.connect(self.sources, "192.0.2.11").source
-        second = self.service.start("192.0.2.11", "Second")
-        self.source.pipeline.ingest(1, payload(1))
-        other.pipeline.ingest(1, payload(2))
+    assert recordings.stop(first.id).state == "complete"
+    assert recordings.stop(second.id).state == "complete"
 
-        self.assertEqual(self.service.stop(first.id).state, "complete")
-        self.assertEqual(self.service.stop(second.id).state, "complete")
 
-    def test_tls_key_identity_is_persisted_and_valid_after_store_reopen(self) -> None:
-        key_id = "eli1-00112233445566778899aabbccddeeff"
-        source = self.connect(self.sources, key_id, peer_ip="192.0.2.20", transport="tls-psk").source
-        started = self.service.start(key_id, "Encrypted source")
-        source.pipeline.ingest(1, payload(123))
+def test_tls_key_identity_is_persisted_and_valid_after_store_reopen(
+    connect: Connect, sources: SourceRegistry, recordings: RecordingService, tmp_path: Path
+) -> None:
+    key_id = "eli1-00112233445566778899aabbccddeeff"
+    source = connect(sources, key_id, peer_ip="192.0.2.20", transport="tls-psk").source
+    started = recordings.start(key_id, "Encrypted source")
+    source.pipeline.ingest(1, payload(123))
 
-        stopped = self.service.stop(started.id)
-        reopened = RecordingStore(Path(self.temp.name), now=FixedTime())
+    stopped = recordings.stop(started.id)
+    reopened = RecordingStore(tmp_path, now=fixed_date)
 
-        self.assertEqual(stopped.source, key_id)
-        self.assertEqual(reopened.list_saved()[0].source, key_id)
-        opened = reopened.open_file(started.id)
-        with opened.source:
-            self.assertEqual(opened.source.read(4), b"RIFF")
-        reopened.delete(started.id)
-        self.assertEqual(reopened.list_saved(), [])
+    assert stopped.source == key_id
+    assert reopened.list_saved()[0].source == key_id
+    opened = reopened.open_file(started.id)
+    with opened.source:
+        assert opened.source.read(4) == b"RIFF"
+    reopened.delete(started.id)
+    assert reopened.list_saved() == []

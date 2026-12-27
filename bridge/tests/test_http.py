@@ -1,237 +1,227 @@
 import json
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from typing import Any
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
+import pytest
 from bridge_app import make_test_app
 from fastapi.testclient import TestClient
-from source_fixtures import SourceTestCase, make_pipeline
 
 from streamline_bridge import api_models
 from streamline_bridge.api_models import SendspinPairingToken, SendspinSnapshot, SendspinSourceSnapshot
 from streamline_bridge.protocol import DEFAULT_FORMAT
-from streamline_bridge.recording import RecordingService, RecordingStore
-from streamline_bridge.sources import SourceRegistry
 from streamline_bridge.transport import TransportStateStore
 
+if TYPE_CHECKING:
+    from pathlib import Path
 
-class AppTestCase(SourceTestCase):
-    """An app on an empty data directory, with sources that tests connect."""
+    from source_fixtures import Connect
 
-    def setUp(self) -> None:
-        self.data = Path(self.enterContext(TemporaryDirectory()))
-        self.sources = SourceRegistry(make_pipeline, max_sources=2)
+    from streamline_bridge.recording import RecordingService
+    from streamline_bridge.sources import Source, SourceRegistry
 
-    def make_client(self, **options: Any) -> TestClient:
-        return TestClient(make_test_app(self.data, self.sources, **options))
+type MakeClient = Callable[..., TestClient]
 
-
-class HttpContractTests(AppTestCase):
-    def setUp(self) -> None:
-        super().setUp()
-        self.client = self.make_client()
-
-    def test_health_status_and_errors_have_stable_contracts(self) -> None:
-        health = self.client.get("/api/health")
-        status = self.client.get("/api/status")
-        malformed = self.client.get("/streamline.wav?source=bridge.local")
-        missing = self.client.get("/streamline.wav?source=192.0.2.10")
-
-        self.assertEqual((health.status_code, health.text), (200, "ok\n"))
-        self.assertEqual(status.json()["bridge_version"], "test")
-        self.assertFalse(status.json()["api_token_configured"])
-        self.assertEqual(status.json()["sources"], {})
-        self.assertEqual(
-            status.json()["transport"],
-            {
-                "mode": "cleartext",
-                "port": 39000,
-                "key_ids": [],
-                "auth_successes": 0,
-                "auth_failures": 0,
-            },
-        )
-        self.assertEqual(malformed.status_code, 400)
-        self.assertIn("IPv4", malformed.json()["error"]["message"])
-        self.assertEqual(missing.status_code, 404)
-        self.assertIn("unknown source", missing.json()["error"]["message"])
-
-    def test_health_fails_when_the_required_pcm_listener_is_unavailable(self) -> None:
-        client = self.make_client(healthy=lambda: False)
-
-        response = client.get("/api/health")
-
-        self.assertEqual((response.status_code, response.text), (503, "unhealthy\n"))
-
-    def test_status_exposes_validated_per_source_audio_levels(self) -> None:
-        source = self.connect(self.sources, "192.0.2.10").source
-        source.pipeline.ingest(1, bytes.fromhex("10270000f0d80080"))
-
-        response = self.client.get("/api/status")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response.json()["sources"]["192.0.2.10"]["levels"],
-            {"peak_left": 10000, "peak_right": 32768, "rms_left": 10000, "rms_right": 23170},
-        )
-
-    def test_every_published_example_satisfies_its_model(self) -> None:
-        schemas = self.client.get("/api/openapi.json").json()["components"]["schemas"]
-        published = {name: schema["examples"] for name, schema in schemas.items() if "examples" in schema}
-
-        self.assertEqual(set(published), {"BridgeStatus", "RecordingCapabilities", "RecordingList"})
-        for name, examples in published.items():
-            with self.subTest(schema=name):
-                getattr(api_models, name).model_validate(examples[0])
-
-    def test_openapi_is_generated_from_runtime_routes_and_auth(self) -> None:
-        document = self.client.get("/api/openapi.json").json()
-
-        self.assertEqual(document["info"]["title"], "StreamLine bridge API")
-        self.assertEqual(document["paths"]["/api/status"]["get"]["operationId"], "get_status")
-        self.assertEqual(document["paths"]["/api/recordings"]["post"]["operationId"], "start_recording")
-        self.assertEqual(document["paths"]["/api/transport/keys/{key_id}"]["put"]["operationId"], "set_transport_key")
-        self.assertEqual(document["paths"]["/api/unlock"]["post"]["operationId"], "unlock_bridge")
-        self.assertEqual(document["paths"]["/api/transport/mode"]["put"]["operationId"], "set_transport_mode")
-        self.assertEqual(
-            document["paths"]["/api/transport/mode"]["put"]["security"],
-            [{"bearer_auth": []}],
-        )
-        self.assertEqual(
-            document["paths"]["/api/recordings"]["get"]["security"],
-            [{"bearer_auth": []}],
-        )
-        self.assertEqual(
-            document["paths"]["/api/recordings/{recording_id}/file"]["get"]["security"],
-            [{"bearer_auth": []}, {"recording_ticket": []}],
-        )
-        self.assertNotIn("security", document["paths"]["/api/recordings/capabilities"]["get"])
-        validation_responses = document["paths"]["/api/recordings"]["post"]["responses"]
-        self.assertIn("400", validation_responses)
-        self.assertNotIn("422", validation_responses)
-        source_alternatives = [
-            {"type": "string", "format": "ipv4"},
-            {"type": "string", "pattern": r"^eli1-[0-9a-f]{32}$"},
-        ]
-        source_identity = {
-            "oneOf": source_alternatives,
-            "title": "Source",
-        }
-        self.assertEqual(
-            document["components"]["schemas"]["StartRecordingRequest"]["properties"]["source"],
-            source_identity,
-        )
-        self.assertEqual(
-            document["components"]["schemas"]["RecordingSnapshot"]["properties"]["source"],
-            {
-                "oneOf": [
-                    *source_alternatives,
-                    {"type": "string", "const": "unknown"},
-                ],
-                "title": "Source",
-            },
-        )
-        self.assertEqual(
-            document["paths"]["/streamline.wav"]["get"]["parameters"][0]["schema"],
-            {
-                "anyOf": [
-                    {"oneOf": source_alternatives},
-                    {"type": "null"},
-                ],
-                "title": "Source",
-            },
-        )
-        expected_responses = {
-            ("/api/status", "get"): {"200"},
-            ("/api/health", "get"): {"200", "503"},
-            ("/api/transport", "get"): {"200"},
-            ("/api/unlock", "post"): {"200", "401", "503"},
-            ("/api/transport/mode", "put"): {"200", "400", "401", "413", "503"},
-            ("/api/transport/keys/{key_id}", "put"): {"201", "400", "401", "409", "413", "503"},
-            ("/api/transport/keys/{key_id}", "delete"): {"200", "400", "401", "404", "503"},
-            ("/api/sendspin", "get"): {"200"},
-            ("/api/sendspin/sources/{source}/pairing-token", "post"): {"201", "400", "401", "404", "503"},
-            ("/streamline.wav", "get"): {"200", "400", "404", "409"},
-            ("/api/recordings/capabilities", "get"): {"200"},
-            ("/api/recordings", "get"): {"200", "401", "503"},
-            ("/api/recordings", "post"): {"201", "400", "401", "409", "413", "503", "507"},
-            ("/api/recordings/{recording_id}/stop", "post"): {"200", "400", "401", "409", "503"},
-            ("/api/recordings/{recording_id}/download-ticket", "post"): {
-                "201",
-                "400",
-                "401",
-                "404",
-                "503",
-            },
-            ("/api/recordings/{recording_id}/file", "get"): {"200", "400", "401", "404", "503"},
-            ("/api/recordings/{recording_id}", "delete"): {"200", "400", "401", "404", "409", "503"},
-        }
-        actual_responses = {
-            (path, method): set(operation["responses"])
-            for path, path_item in document["paths"].items()
-            for method, operation in path_item.items()
-        }
-        self.assertEqual(actual_responses, expected_responses)
-
-    def test_public_player_address_is_available_without_console_credentials(self) -> None:
-        client = self.make_client(api_token="a" * 16, public_url="http://192.0.2.20:8099")
-        response = client.get("/api/status", headers={"X-Ingress-Path": "/api/hassio_ingress/session"})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["public_url"], "http://192.0.2.20:8099")
-
-    def test_console_is_served_at_the_root_under_a_nonce_policy(self) -> None:
-        root = self.client.get("/", headers={"X-Ingress-Path": "/api/hassio_ingress/abc-1_2"})
-
-        self.assertIn("StreamLine bridge", root.text)
-        self.assertEqual(self.client.get("/recordings").status_code, 404)
-        csp = root.headers["Content-Security-Policy"]
-        self.assertNotIn("unsafe-inline", csp)
-        self.assertIn("font-src data:;", csp)
-        nonce = csp.split("script-src 'nonce-", 1)[1].split("'", 1)[0]
-        self.assertIn(f'<script nonce="{nonce}"', root.text)
+TOKEN = "bridge-api-test-token"
+HEADERS = {"Authorization": f"Bearer {TOKEN}"}
 
 
-class TransportApiTests(AppTestCase):
-    token = "bridge-api-test-token"
+@pytest.fixture
+def make_client(tmp_path: Path, sources: SourceRegistry) -> MakeClient:
+    """Build an app on an empty data directory. The options are those of `make_test_app`."""
+    return lambda **options: TestClient(make_test_app(tmp_path, sources, **options))
 
-    def test_unlock_accepts_case_insensitive_bearer_scheme_and_rejects_bad_credentials(self) -> None:
-        client = self.make_client(api_token=self.token)
 
-        accepted = [
-            client.post("/api/unlock", headers={"Authorization": f"{scheme} {self.token}"})
-            for scheme in ("Bearer", "bearer", "BEARER")
-        ]
-        wrong = client.post("/api/unlock", headers={"Authorization": "Bearer wrong"})
-        wrong_scheme = client.post("/api/unlock", headers={"Authorization": f"Basic {self.token}"})
-        missing = client.post("/api/unlock")
+@pytest.fixture
+def client(make_client: MakeClient) -> TestClient:
+    return make_client()
 
-        self.assertEqual([(response.status_code, response.json()) for response in accepted], [(200, {"ok": True})] * 3)
-        self.assertEqual(wrong.status_code, 401)
-        self.assertEqual(wrong_scheme.status_code, 401)
-        self.assertEqual(missing.status_code, 401)
 
-    def test_an_unset_token_names_the_fix_instead_of_rejecting_the_credential(self) -> None:
-        client = self.make_client()
+def test_health_status_and_errors_have_stable_contracts(client: TestClient) -> None:
+    health = client.get("/api/health")
+    status = client.get("/api/status")
+    malformed = client.get("/streamline.wav?source=bridge.local")
+    missing = client.get("/streamline.wav?source=192.0.2.10")
 
-        response = client.post("/api/unlock", headers={"Authorization": "Bearer anything"})
+    assert (health.status_code, health.text) == (200, "ok\n")
+    assert status.json()["bridge_version"] == "test"
+    assert not status.json()["api_token_configured"]
+    assert status.json()["sources"] == {}
+    assert status.json()["transport"] == {
+        "mode": "cleartext",
+        "port": 39000,
+        "key_ids": [],
+        "auth_successes": 0,
+        "auth_failures": 0,
+    }
+    assert malformed.status_code == 400
+    assert "IPv4" in malformed.json()["error"]["message"]
+    assert missing.status_code == 404
+    assert "unknown source" in missing.json()["error"]["message"]
 
-        self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json()["error"]["code"], "control-disabled")
-        self.assertIn("api_token", response.json()["error"]["message"])
 
-    def test_mode_endpoint_switches_and_persists_the_listener_mode(self) -> None:
-        client = self.make_client(api_token=self.token)
-        headers = {"Authorization": f"Bearer {self.token}"}
+def test_health_fails_when_the_required_pcm_listener_is_unavailable(make_client: MakeClient) -> None:
+    client = make_client(healthy=lambda: False)
 
-        denied = client.put("/api/transport/mode", json={"mode": "tls-psk"})
-        enabled = client.put("/api/transport/mode", headers=headers, json={"mode": "tls-psk"})
-        status = client.get("/api/transport")
+    response = client.get("/api/health")
 
-        self.assertEqual(denied.status_code, 401)
-        self.assertEqual(enabled.status_code, 200)
-        self.assertEqual(enabled.json()["mode"], "tls-psk")
-        self.assertEqual(status.json()["mode"], "tls-psk")
-        self.assertTrue(TransportStateStore(self.data / "transport.json").tls_enabled)
+    assert (response.status_code, response.text) == (503, "unhealthy\n")
+
+
+def test_status_exposes_validated_per_source_audio_levels(
+    connect: Connect, sources: SourceRegistry, client: TestClient
+) -> None:
+    source = connect(sources, "192.0.2.10").source
+    source.pipeline.ingest(1, bytes.fromhex("10270000f0d80080"))
+
+    response = client.get("/api/status")
+
+    assert response.status_code == 200
+    assert response.json()["sources"]["192.0.2.10"]["levels"] == {
+        "peak_left": 10000,
+        "peak_right": 32768,
+        "rms_left": 10000,
+        "rms_right": 23170,
+    }
+
+
+def test_every_published_example_satisfies_its_model(client: TestClient, subtests: pytest.Subtests) -> None:
+    schemas = client.get("/api/openapi.json").json()["components"]["schemas"]
+    published = {name: schema["examples"] for name, schema in schemas.items() if "examples" in schema}
+
+    assert set(published) == {"BridgeStatus", "RecordingCapabilities", "RecordingList"}
+    for name, examples in published.items():
+        with subtests.test(schema=name):
+            getattr(api_models, name).model_validate(examples[0])
+
+
+def test_openapi_is_generated_from_runtime_routes_and_auth(client: TestClient) -> None:
+    document = client.get("/api/openapi.json").json()
+
+    assert document["info"]["title"] == "StreamLine bridge API"
+    assert document["paths"]["/api/status"]["get"]["operationId"] == "get_status"
+    assert document["paths"]["/api/recordings"]["post"]["operationId"] == "start_recording"
+    assert document["paths"]["/api/transport/keys/{key_id}"]["put"]["operationId"] == "set_transport_key"
+    assert document["paths"]["/api/unlock"]["post"]["operationId"] == "unlock_bridge"
+    assert document["paths"]["/api/transport/mode"]["put"]["operationId"] == "set_transport_mode"
+    assert document["paths"]["/api/transport/mode"]["put"]["security"] == [{"bearer_auth": []}]
+    assert document["paths"]["/api/recordings"]["get"]["security"] == [{"bearer_auth": []}]
+    assert document["paths"]["/api/recordings/{recording_id}/file"]["get"]["security"] == [
+        {"bearer_auth": []},
+        {"recording_ticket": []},
+    ]
+    assert "security" not in document["paths"]["/api/recordings/capabilities"]["get"]
+    validation_responses = document["paths"]["/api/recordings"]["post"]["responses"]
+    assert "400" in validation_responses
+    assert "422" not in validation_responses
+    source_alternatives = [
+        {"type": "string", "format": "ipv4"},
+        {"type": "string", "pattern": r"^eli1-[0-9a-f]{32}$"},
+    ]
+    source_identity = {
+        "oneOf": source_alternatives,
+        "title": "Source",
+    }
+    assert document["components"]["schemas"]["StartRecordingRequest"]["properties"]["source"] == source_identity
+    assert document["components"]["schemas"]["RecordingSnapshot"]["properties"]["source"] == {
+        "oneOf": [*source_alternatives, {"type": "string", "const": "unknown"}],
+        "title": "Source",
+    }
+    assert document["paths"]["/streamline.wav"]["get"]["parameters"][0]["schema"] == {
+        "anyOf": [{"oneOf": source_alternatives}, {"type": "null"}],
+        "title": "Source",
+    }
+    expected_responses = {
+        ("/api/status", "get"): {"200"},
+        ("/api/health", "get"): {"200", "503"},
+        ("/api/transport", "get"): {"200"},
+        ("/api/unlock", "post"): {"200", "401", "503"},
+        ("/api/transport/mode", "put"): {"200", "400", "401", "413", "503"},
+        ("/api/transport/keys/{key_id}", "put"): {"201", "400", "401", "409", "413", "503"},
+        ("/api/transport/keys/{key_id}", "delete"): {"200", "400", "401", "404", "503"},
+        ("/api/sendspin", "get"): {"200"},
+        ("/api/sendspin/sources/{source}/pairing-token", "post"): {"201", "400", "401", "404", "503"},
+        ("/streamline.wav", "get"): {"200", "400", "404", "409"},
+        ("/api/recordings/capabilities", "get"): {"200"},
+        ("/api/recordings", "get"): {"200", "401", "503"},
+        ("/api/recordings", "post"): {"201", "400", "401", "409", "413", "503", "507"},
+        ("/api/recordings/{recording_id}/stop", "post"): {"200", "400", "401", "409", "503"},
+        ("/api/recordings/{recording_id}/download-ticket", "post"): {
+            "201",
+            "400",
+            "401",
+            "404",
+            "503",
+        },
+        ("/api/recordings/{recording_id}/file", "get"): {"200", "400", "401", "404", "503"},
+        ("/api/recordings/{recording_id}", "delete"): {"200", "400", "401", "404", "409", "503"},
+    }
+    actual_responses = {
+        (path, method): set(operation["responses"])
+        for path, path_item in document["paths"].items()
+        for method, operation in path_item.items()
+    }
+    assert actual_responses == expected_responses
+
+
+def test_public_player_address_is_available_without_console_credentials(make_client: MakeClient) -> None:
+    client = make_client(api_token="a" * 16, public_url="http://192.0.2.20:8099")
+    response = client.get("/api/status", headers={"X-Ingress-Path": "/api/hassio_ingress/session"})
+    assert response.status_code == 200
+    assert response.json()["public_url"] == "http://192.0.2.20:8099"
+
+
+def test_console_is_served_at_the_root_under_a_nonce_policy(client: TestClient) -> None:
+    root = client.get("/", headers={"X-Ingress-Path": "/api/hassio_ingress/abc-1_2"})
+
+    assert "StreamLine bridge" in root.text
+    assert client.get("/recordings").status_code == 404
+    csp = root.headers["Content-Security-Policy"]
+    assert "unsafe-inline" not in csp
+    assert "font-src data:;" in csp
+    nonce = csp.split("script-src 'nonce-", 1)[1].split("'", 1)[0]
+    assert f'<script nonce="{nonce}"' in root.text
+
+
+def test_unlock_accepts_case_insensitive_bearer_scheme_and_rejects_bad_credentials(make_client: MakeClient) -> None:
+    client = make_client(api_token=TOKEN)
+
+    accepted = [
+        client.post("/api/unlock", headers={"Authorization": f"{scheme} {TOKEN}"})
+        for scheme in ("Bearer", "bearer", "BEARER")
+    ]
+    wrong = client.post("/api/unlock", headers={"Authorization": "Bearer wrong"})
+    wrong_scheme = client.post("/api/unlock", headers={"Authorization": f"Basic {TOKEN}"})
+    missing = client.post("/api/unlock")
+
+    assert [(response.status_code, response.json()) for response in accepted] == [(200, {"ok": True})] * 3
+    assert wrong.status_code == 401
+    assert wrong_scheme.status_code == 401
+    assert missing.status_code == 401
+
+
+def test_an_unset_token_names_the_fix_instead_of_rejecting_the_credential(make_client: MakeClient) -> None:
+    client = make_client()
+
+    response = client.post("/api/unlock", headers={"Authorization": "Bearer anything"})
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "control-disabled"
+    assert "api_token" in response.json()["error"]["message"]
+
+
+def test_mode_endpoint_switches_and_persists_the_listener_mode(make_client: MakeClient, tmp_path: Path) -> None:
+    client = make_client(api_token=TOKEN)
+    headers = {"Authorization": f"Bearer {TOKEN}"}
+
+    denied = client.put("/api/transport/mode", json={"mode": "tls-psk"})
+    enabled = client.put("/api/transport/mode", headers=headers, json={"mode": "tls-psk"})
+    status = client.get("/api/transport")
+
+    assert denied.status_code == 401
+    assert enabled.status_code == 200
+    assert enabled.json()["mode"] == "tls-psk"
+    assert status.json()["mode"] == "tls-psk"
+    assert TransportStateStore(tmp_path / "transport.json").tls_enabled
 
 
 class FakeSendspin:
@@ -265,175 +255,174 @@ class FakeSendspin:
         return SendspinPairingToken(source=source, client_id="client-a", token="SP:0TOKEN")
 
 
-class SendspinApiTests(AppTestCase):
-    token = "bridge-api-test-token"
+def test_disabled_publishing_reports_itself_and_refuses_pairing(make_client: MakeClient) -> None:
+    client = make_client(api_token=TOKEN)
 
-    def test_disabled_publishing_reports_itself_and_refuses_pairing(self) -> None:
-        client = self.make_client(api_token=self.token)
+    snapshot = client.get("/api/sendspin")
+    status = client.get("/api/status")
+    pairing = client.post(
+        "/api/sendspin/sources/192.0.2.10/pairing-token", headers={"Authorization": f"Bearer {TOKEN}"}
+    )
 
-        snapshot = client.get("/api/sendspin")
-        status = client.get("/api/status")
-        pairing = client.post(
-            "/api/sendspin/sources/192.0.2.10/pairing-token", headers={"Authorization": f"Bearer {self.token}"}
-        )
-
-        self.assertEqual(snapshot.json(), {"enabled": False, "server_url": "", "sources": []})
-        self.assertEqual(status.json()["sendspin"], snapshot.json())
-        self.assertEqual(pairing.status_code, 503)
-        self.assertEqual(pairing.json()["error"]["code"], "sendspin-disabled")
-
-    def test_pairing_token_is_an_authenticated_mutation_for_a_published_source(self) -> None:
-        sendspin = FakeSendspin()
-        client = self.make_client(api_token=self.token, sendspin=sendspin)
-        headers = {"Authorization": f"Bearer {self.token}"}
-
-        denied = client.post("/api/sendspin/sources/192.0.2.10/pairing-token")
-        created = client.post("/api/sendspin/sources/192.0.2.10/pairing-token", headers=headers)
-        unknown = client.post("/api/sendspin/sources/192.0.2.11/pairing-token", headers=headers)
-        invalid = client.post("/api/sendspin/sources/not-a-source/pairing-token", headers=headers)
-
-        self.assertEqual(denied.status_code, 401)
-        self.assertEqual(created.status_code, 201)
-        self.assertEqual(created.json(), {"source": "192.0.2.10", "client_id": "client-a", "token": "SP:0TOKEN"})
-        self.assertEqual(unknown.status_code, 404)
-        self.assertEqual(unknown.json()["error"]["code"], "sendspin-source-not-found")
-        self.assertEqual(invalid.status_code, 400)
-        self.assertEqual(sendspin.tokens, ["192.0.2.10"])
-        self.assertNotIn("token", str(client.get("/api/sendspin").json()))
-
-    def test_a_pairing_token_timeout_asks_for_a_new_token(self) -> None:
-        client = self.make_client(api_token=self.token, sendspin=FakeSendspin())
-
-        response = client.post(
-            "/api/sendspin/sources/192.0.2.12/pairing-token", headers={"Authorization": f"Bearer {self.token}"}
-        )
-
-        self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json()["error"]["code"], "sendspin-busy")
-        self.assertIn("Create a new pairing token", response.json()["error"]["message"])
+    assert snapshot.json() == {"enabled": False, "server_url": "", "sources": []}
+    assert status.json()["sendspin"] == snapshot.json()
+    assert pairing.status_code == 503
+    assert pairing.json()["error"]["code"] == "sendspin-disabled"
 
 
-class RecordingApiTests(AppTestCase):
-    token = "test-recording-token"
+def test_pairing_token_is_an_authenticated_mutation_for_a_published_source(make_client: MakeClient) -> None:
+    sendspin = FakeSendspin()
+    client = make_client(api_token=TOKEN, sendspin=sendspin)
+    headers = {"Authorization": f"Bearer {TOKEN}"}
 
-    def setUp(self) -> None:
-        super().setUp()
-        self.source = self.connect(self.sources, "192.0.2.10").source
-        self.recordings = RecordingService(self.sources, RecordingStore(self.data))
-        self.addCleanup(self.recordings.shutdown)
-        self.client = self.make_client(recordings=self.recordings, api_token=self.token)
-        self.headers = {"Authorization": f"Bearer {self.token}"}
+    denied = client.post("/api/sendspin/sources/192.0.2.10/pairing-token")
+    created = client.post("/api/sendspin/sources/192.0.2.10/pairing-token", headers=headers)
+    unknown = client.post("/api/sendspin/sources/192.0.2.11/pairing-token", headers=headers)
+    invalid = client.post("/api/sendspin/sources/not-a-source/pairing-token", headers=headers)
 
-    def test_recording_api_requires_bearer_authentication(self) -> None:
-        missing = self.client.get("/api/recordings")
-        wrong = self.client.get("/api/recordings", headers={"Authorization": "Bearer wrong"})
+    assert denied.status_code == 401
+    assert created.status_code == 201
+    assert created.json() == {"source": "192.0.2.10", "client_id": "client-a", "token": "SP:0TOKEN"}
+    assert unknown.status_code == 404
+    assert unknown.json()["error"]["code"] == "sendspin-source-not-found"
+    assert invalid.status_code == 400
+    assert sendspin.tokens == ["192.0.2.10"]
+    assert "token" not in str(client.get("/api/sendspin").json())
 
-        self.assertEqual(missing.status_code, 401)
-        self.assertEqual(wrong.status_code, 401)
-        self.assertEqual(missing.json()["error"]["code"], "unauthorized")
-        self.assertIn("Bearer", missing.headers["WWW-Authenticate"])
 
-    def test_api_records_downloads_and_deletes_end_to_end(self) -> None:
-        started = self.client.post(
-            "/api/recordings",
-            headers=self.headers,
-            json={"source": "192.0.2.10", "title": "Rare album"},
-        )
-        recording_id = started.json()["recording"]["id"]
-        self.source.pipeline.ingest(4, bytes(DEFAULT_FORMAT.payload_bytes))
-        stopped = self.client.post(f"/api/recordings/{recording_id}/stop", headers=self.headers)
-        listed = self.client.get("/api/recordings", headers=self.headers)
-        ticket = self.client.post(f"/api/recordings/{recording_id}/download-ticket", headers=self.headers)
-        download = self.client.get(ticket.json()["url"])
-        reused = self.client.get(ticket.json()["url"])
-        deleted = self.client.delete(f"/api/recordings/{recording_id}", headers=self.headers)
+def test_a_pairing_token_timeout_asks_for_a_new_token(make_client: MakeClient) -> None:
+    client = make_client(api_token=TOKEN, sendspin=FakeSendspin())
 
-        self.assertEqual(started.status_code, 201)
-        self.assertEqual(stopped.json()["recording"]["state"], "complete")
-        self.assertEqual(len(listed.json()["saved"]), 1)
-        self.assertEqual(ticket.status_code, 201)
-        self.assertEqual(download.content[:4], b"RIFF")
-        self.assertEqual(reused.status_code, 401)
-        self.assertEqual(deleted.json(), {"deleted": recording_id})
+    response = client.post(
+        "/api/sendspin/sources/192.0.2.12/pairing-token", headers={"Authorization": f"Bearer {TOKEN}"}
+    )
 
-    def test_recording_download_accepts_bearer_or_ticket_and_rejects_neither(self) -> None:
-        started = self.client.post(
-            "/api/recordings",
-            headers=self.headers,
-            json={"source": "192.0.2.10", "title": "Download alternatives"},
-        )
-        recording_id = started.json()["recording"]["id"]
-        self.source.pipeline.ingest(4, bytes(DEFAULT_FORMAT.payload_bytes))
-        self.client.post(f"/api/recordings/{recording_id}/stop", headers=self.headers)
-        ticket = self.client.post(f"/api/recordings/{recording_id}/download-ticket", headers=self.headers).json()["url"]
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "sendspin-busy"
+    assert "Create a new pairing token" in response.json()["error"]["message"]
 
-        bearer_only = self.client.get(f"/api/recordings/{recording_id}/file", headers=self.headers)
-        ticket_only = self.client.get(ticket)
-        ticket_with_bad_bearer = self.client.post(
-            f"/api/recordings/{recording_id}/download-ticket", headers=self.headers
-        ).json()["url"]
-        ticket_alternative = self.client.get(
-            ticket_with_bad_bearer,
-            headers={"Authorization": "Bearer wrong"},
-        )
-        missing = self.client.get(f"/api/recordings/{recording_id}/file")
-        invalid = self.client.get(
-            f"/api/recordings/{recording_id}/file?ticket=invalid",
-            headers={"Authorization": "Bearer wrong"},
-        )
 
-        self.assertEqual(bearer_only.content[:4], b"RIFF")
-        self.assertEqual(ticket_only.content[:4], b"RIFF")
-        self.assertEqual(ticket_alternative.content[:4], b"RIFF")
-        self.assertEqual(missing.status_code, 401)
-        self.assertEqual(invalid.status_code, 401)
-        self.assertIn("Bearer", missing.headers["WWW-Authenticate"])
+@pytest.fixture
+def recorder(make_client: MakeClient, recordings: RecordingService) -> TestClient:
+    return make_client(recordings=recordings, api_token=TOKEN)
 
-    def test_tls_source_recording_lists_downloads_and_deletes_by_key_identity(self) -> None:
-        key_id = "eli1-00112233445566778899aabbccddeeff"
-        source = self.connect(self.sources, key_id, peer_ip="192.0.2.20", transport="tls-psk").source
-        started = self.client.post(
-            "/api/recordings",
-            headers=self.headers,
-            json={"source": key_id, "title": "Encrypted source"},
-        )
-        recording_id = started.json()["recording"]["id"]
-        source.pipeline.ingest(1, bytes(DEFAULT_FORMAT.payload_bytes))
-        self.client.post(f"/api/recordings/{recording_id}/stop", headers=self.headers)
 
-        listed = self.client.get("/api/recordings", headers=self.headers)
-        downloaded = self.client.get(f"/api/recordings/{recording_id}/file", headers=self.headers)
-        deleted = self.client.delete(f"/api/recordings/{recording_id}", headers=self.headers)
+def test_recording_api_requires_bearer_authentication(recorder: TestClient) -> None:
+    missing = recorder.get("/api/recordings")
+    wrong = recorder.get("/api/recordings", headers={"Authorization": "Bearer wrong"})
 
-        self.assertEqual(started.status_code, 201)
-        self.assertEqual(listed.json()["saved"][0]["source"], key_id)
-        self.assertEqual(downloaded.content[:4], b"RIFF")
-        self.assertEqual(deleted.json(), {"deleted": recording_id})
+    assert missing.status_code == 401
+    assert wrong.status_code == 401
+    assert missing.json()["error"]["code"] == "unauthorized"
+    assert "Bearer" in missing.headers["WWW-Authenticate"]
 
-    def test_invalid_and_oversized_requests_name_the_problem(self) -> None:
-        missing = self.client.post("/api/recordings", headers=self.headers, json={"title": "Album"})
-        unknown = self.client.post(
-            "/api/recordings",
-            headers=self.headers,
-            json={"source": "192.0.2.11", "title": "Album"},
-        )
-        oversized = self.client.post(
-            "/api/recordings",
-            headers={**self.headers, "Content-Type": "application/json"},
-            content=json.dumps({"source": "192.0.2.10", "title": "x" * 5000}),
-        )
 
-        blank = self.client.post(
-            "/api/recordings",
-            headers=self.headers,
-            json={"source": "192.0.2.10", "title": "   "},
-        )
+def test_api_records_downloads_and_deletes_end_to_end(recorder: TestClient, source: Source) -> None:
+    started = recorder.post(
+        "/api/recordings",
+        headers=HEADERS,
+        json={"source": "192.0.2.10", "title": "Rare album"},
+    )
+    recording_id = started.json()["recording"]["id"]
+    source.pipeline.ingest(4, bytes(DEFAULT_FORMAT.payload_bytes))
+    stopped = recorder.post(f"/api/recordings/{recording_id}/stop", headers=HEADERS)
+    listed = recorder.get("/api/recordings", headers=HEADERS)
+    ticket = recorder.post(f"/api/recordings/{recording_id}/download-ticket", headers=HEADERS)
+    download = recorder.get(ticket.json()["url"])
+    reused = recorder.get(ticket.json()["url"])
+    deleted = recorder.delete(f"/api/recordings/{recording_id}", headers=HEADERS)
 
-        self.assertEqual(missing.status_code, 400)
-        self.assertEqual(missing.json()["error"]["field"], "source")
-        self.assertEqual(unknown.status_code, 400)
-        self.assertIn("unknown source", unknown.json()["error"]["message"])
-        self.assertEqual(unknown.json()["error"]["field"], "source")
-        self.assertEqual(blank.status_code, 400)
-        self.assertEqual(blank.json()["error"]["field"], "title")
-        self.assertEqual(oversized.status_code, 413)
+    assert started.status_code == 201
+    assert stopped.json()["recording"]["state"] == "complete"
+    assert len(listed.json()["saved"]) == 1
+    assert ticket.status_code == 201
+    assert download.content[:4] == b"RIFF"
+    assert reused.status_code == 401
+    assert deleted.json() == {"deleted": recording_id}
+
+
+def test_recording_download_accepts_bearer_or_ticket_and_rejects_neither(recorder: TestClient, source: Source) -> None:
+    started = recorder.post(
+        "/api/recordings",
+        headers=HEADERS,
+        json={"source": "192.0.2.10", "title": "Download alternatives"},
+    )
+    recording_id = started.json()["recording"]["id"]
+    source.pipeline.ingest(4, bytes(DEFAULT_FORMAT.payload_bytes))
+    recorder.post(f"/api/recordings/{recording_id}/stop", headers=HEADERS)
+    ticket = recorder.post(f"/api/recordings/{recording_id}/download-ticket", headers=HEADERS).json()["url"]
+
+    bearer_only = recorder.get(f"/api/recordings/{recording_id}/file", headers=HEADERS)
+    ticket_only = recorder.get(ticket)
+    ticket_with_bad_bearer = recorder.post(f"/api/recordings/{recording_id}/download-ticket", headers=HEADERS).json()[
+        "url"
+    ]
+    ticket_alternative = recorder.get(
+        ticket_with_bad_bearer,
+        headers={"Authorization": "Bearer wrong"},
+    )
+    missing = recorder.get(f"/api/recordings/{recording_id}/file")
+    invalid = recorder.get(
+        f"/api/recordings/{recording_id}/file?ticket=invalid",
+        headers={"Authorization": "Bearer wrong"},
+    )
+
+    assert bearer_only.content[:4] == b"RIFF"
+    assert ticket_only.content[:4] == b"RIFF"
+    assert ticket_alternative.content[:4] == b"RIFF"
+    assert missing.status_code == 401
+    assert invalid.status_code == 401
+    assert "Bearer" in missing.headers["WWW-Authenticate"]
+
+
+def test_tls_source_recording_lists_downloads_and_deletes_by_key_identity(
+    connect: Connect, sources: SourceRegistry, recorder: TestClient
+) -> None:
+    key_id = "eli1-00112233445566778899aabbccddeeff"
+    source = connect(sources, key_id, peer_ip="192.0.2.20", transport="tls-psk").source
+    started = recorder.post(
+        "/api/recordings",
+        headers=HEADERS,
+        json={"source": key_id, "title": "Encrypted source"},
+    )
+    recording_id = started.json()["recording"]["id"]
+    source.pipeline.ingest(1, bytes(DEFAULT_FORMAT.payload_bytes))
+    recorder.post(f"/api/recordings/{recording_id}/stop", headers=HEADERS)
+
+    listed = recorder.get("/api/recordings", headers=HEADERS)
+    downloaded = recorder.get(f"/api/recordings/{recording_id}/file", headers=HEADERS)
+    deleted = recorder.delete(f"/api/recordings/{recording_id}", headers=HEADERS)
+
+    assert started.status_code == 201
+    assert listed.json()["saved"][0]["source"] == key_id
+    assert downloaded.content[:4] == b"RIFF"
+    assert deleted.json() == {"deleted": recording_id}
+
+
+def test_invalid_and_oversized_requests_name_the_problem(recorder: TestClient) -> None:
+    missing = recorder.post("/api/recordings", headers=HEADERS, json={"title": "Album"})
+    unknown = recorder.post(
+        "/api/recordings",
+        headers=HEADERS,
+        json={"source": "192.0.2.11", "title": "Album"},
+    )
+    oversized = recorder.post(
+        "/api/recordings",
+        headers={**HEADERS, "Content-Type": "application/json"},
+        content=json.dumps({"source": "192.0.2.10", "title": "x" * 5000}),
+    )
+
+    blank = recorder.post(
+        "/api/recordings",
+        headers=HEADERS,
+        json={"source": "192.0.2.10", "title": "   "},
+    )
+
+    assert missing.status_code == 400
+    assert missing.json()["error"]["field"] == "source"
+    assert unknown.status_code == 400
+    assert "unknown source" in unknown.json()["error"]["message"]
+    assert unknown.json()["error"]["field"] == "source"
+    assert blank.status_code == 400
+    assert blank.json()["error"]["field"] == "title"
+    assert oversized.status_code == 413

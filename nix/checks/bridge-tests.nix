@@ -9,6 +9,7 @@ let
   source = lib.fileset.toSource {
     root = ../..;
     fileset = lib.fileset.unions [
+      ../../bridge/pyproject.toml
       ../../bridge/tests
       ../../docs/bridge-discovery.json
       ../../docs/pcm-frame-vectors.json
@@ -26,6 +27,7 @@ runCommand "streamline-bridge-tests"
           (toPythonModule bridge)
           httpx2
           pytest
+          pytest-asyncio
           pytest-xdist
           pyyaml
           # aiosendspin's server, which the publisher tests run against, imports these.

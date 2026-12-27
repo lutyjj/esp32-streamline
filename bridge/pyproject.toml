@@ -43,4 +43,10 @@ platform = "linux"
 strict = true
 warn_unreachable = true
 files = ["src/streamline_bridge", "tests"]
-mypy_path = ["src"]
+mypy_path = ["src", "tests"]
+
+[tool.pytest]
+strict = true
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+asyncio_debug = true

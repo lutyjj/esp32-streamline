@@ -1,94 +1,104 @@
-import time
 import wave
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-from recording_fixtures import RecordingServiceHarness, payload
+from recording_fixtures import payload, wait_for_saved
+from waiting import wait_until
 
 from streamline_bridge.protocol import DEFAULT_FORMAT
 from streamline_bridge.recording.session import SILENCE_BATCH_PACKETS
 
+if TYPE_CHECKING:
+    from pathlib import Path
 
-class RecordingTimelineTests(RecordingServiceHarness):
-    """Timeline policy: gaps, duplicates, ordering, and empty sessions."""
+    from streamline_bridge.recording import RecordingService, RecordingStore
+    from streamline_bridge.sources import Source, SourceRegistry
 
-    def test_explicit_silence_waits_for_audio_then_preserves_time_without_counting_loss(self) -> None:
-        started = self.service.start("192.0.2.10", "Quiet intervals")
-        self.source.pipeline.ingest(8, b"")
-        self.source.pipeline.ingest(9, payload(100))
-        self.source.pipeline.ingest(10, b"")
-        self.source.pipeline.ingest(11, payload(200))
-        stopped = self.service.stop(started.id)
-        self.assertEqual(stopped.frames, 3 * DEFAULT_FORMAT.frames_per_packet)
-        self.assertEqual(stopped.gap_packets, 0)
-        opened = self.store.open_file(started.id)
-        with opened.source, wave.open(opened.source, "rb") as recording:
-            self.assertEqual(
-                recording.readframes(3 * DEFAULT_FORMAT.frames_per_packet),
-                payload(100) + bytes(DEFAULT_FORMAT.payload_bytes) + payload(200),
-            )
 
-    def test_sequence_gaps_become_silence_and_duplicates_do_not_repeat_audio(self) -> None:
-        started = self.service.start("192.0.2.10", "Rare album")
-        self.source.pipeline.ingest(10, payload(100))
-        self.source.pipeline.ingest(12, payload(200))
-        self.source.pipeline.ingest(12, payload(200))
+def test_explicit_silence_waits_for_audio_then_preserves_time_without_counting_loss(
+    recordings: RecordingService, source: Source, recording_store: RecordingStore
+) -> None:
+    started = recordings.start("192.0.2.10", "Quiet intervals")
+    source.pipeline.ingest(8, b"")
+    source.pipeline.ingest(9, payload(100))
+    source.pipeline.ingest(10, b"")
+    source.pipeline.ingest(11, payload(200))
+    stopped = recordings.stop(started.id)
+    assert stopped.frames == 3 * DEFAULT_FORMAT.frames_per_packet
+    assert stopped.gap_packets == 0
+    opened = recording_store.open_file(started.id)
+    with opened.source, wave.open(opened.source, "rb") as recording:
+        assert recording.readframes(3 * DEFAULT_FORMAT.frames_per_packet) == payload(100) + bytes(
+            DEFAULT_FORMAT.payload_bytes
+        ) + payload(200)
 
-        stopped = self.service.stop(started.id)
 
-        self.assertEqual(stopped.state, "complete")
-        self.assertEqual(stopped.frames, DEFAULT_FORMAT.frames_per_packet * 3)
-        self.assertEqual(stopped.gap_packets, 1)
-        self.assertEqual(stopped.duplicate_packets, 1)
-        opened = self.store.open_file(started.id)
-        with opened.source, wave.open(opened.source, "rb") as recording:
-            self.assertEqual(recording.getframerate(), DEFAULT_FORMAT.rate)
-            self.assertEqual(recording.getnchannels(), DEFAULT_FORMAT.channels)
-            self.assertEqual(recording.getsampwidth(), DEFAULT_FORMAT.bits // 8)
-            self.assertEqual(recording.readframes(DEFAULT_FORMAT.frames_per_packet), payload(100))
-            self.assertEqual(
-                recording.readframes(DEFAULT_FORMAT.frames_per_packet), bytes(DEFAULT_FORMAT.payload_bytes)
-            )
-            self.assertEqual(recording.readframes(DEFAULT_FORMAT.frames_per_packet), payload(200))
+def test_sequence_gaps_become_silence_and_duplicates_do_not_repeat_audio(
+    recordings: RecordingService, source: Source, recording_store: RecordingStore
+) -> None:
+    started = recordings.start("192.0.2.10", "Rare album")
+    source.pipeline.ingest(10, payload(100))
+    source.pipeline.ingest(12, payload(200))
+    source.pipeline.ingest(12, payload(200))
 
-    def test_backwards_timeline_keeps_an_interrupted_partial_recording(self) -> None:
-        started = self.service.start("192.0.2.10", "Restarted source")
-        self.source.pipeline.ingest(10, payload(100))
-        self.source.pipeline.ingest(9, payload(200))
+    stopped = recordings.stop(started.id)
 
-        saved = self.wait_for_saved()
+    assert stopped.state == "complete"
+    assert stopped.frames == DEFAULT_FORMAT.frames_per_packet * 3
+    assert stopped.gap_packets == 1
+    assert stopped.duplicate_packets == 1
+    opened = recording_store.open_file(started.id)
+    with opened.source, wave.open(opened.source, "rb") as recording:
+        assert recording.getframerate() == DEFAULT_FORMAT.rate
+        assert recording.getnchannels() == DEFAULT_FORMAT.channels
+        assert recording.getsampwidth() == DEFAULT_FORMAT.bits // 8
+        assert recording.readframes(DEFAULT_FORMAT.frames_per_packet) == payload(100)
+        assert recording.readframes(DEFAULT_FORMAT.frames_per_packet) == bytes(DEFAULT_FORMAT.payload_bytes)
+        assert recording.readframes(DEFAULT_FORMAT.frames_per_packet) == payload(200)
 
-        self.assertEqual(saved.state, "interrupted")
-        self.assertIn("timeline moved backwards", str(saved.error))
-        self.store.ensure_file(started.id)
-        deadline = time.monotonic() + 1
-        while True:
-            lifecycle = self.sources.snapshot()["192.0.2.10"].lifecycle
-            if lifecycle.recording_sessions == 0 or time.monotonic() >= deadline:
-                break
-            time.sleep(0.01)
-        self.assertEqual(lifecycle.recording_sessions, 0)
 
-    def test_gap_larger_than_one_write_batch_preserves_the_full_timeline(self) -> None:
-        started = self.service.start("192.0.2.10", "Long gap")
-        self.source.pipeline.ingest(10, payload(100))
-        second_sequence = 10 + SILENCE_BATCH_PACKETS + 2
-        self.source.pipeline.ingest(second_sequence, payload(200))
+def test_backwards_timeline_keeps_an_interrupted_partial_recording(
+    recordings: RecordingService, source: Source, recording_store: RecordingStore, sources: SourceRegistry
+) -> None:
+    started = recordings.start("192.0.2.10", "Restarted source")
+    source.pipeline.ingest(10, payload(100))
+    source.pipeline.ingest(9, payload(200))
 
-        stopped = self.service.stop(started.id)
+    saved = wait_for_saved(recordings)
 
-        expected_gap = SILENCE_BATCH_PACKETS + 1
-        self.assertEqual(stopped.gap_packets, expected_gap)
-        self.assertEqual(stopped.frames, (expected_gap + 2) * DEFAULT_FORMAT.frames_per_packet)
-        opened = self.store.open_file(started.id)
-        with opened.source, wave.open(opened.source, "rb") as recording:
-            self.assertEqual(recording.getnframes(), stopped.frames)
+    assert saved.state == "interrupted"
+    assert "timeline moved backwards" in str(saved.error)
+    recording_store.ensure_file(started.id)
+    wait_until(
+        lambda: sources.snapshot()["192.0.2.10"].lifecycle.recording_sessions == 0, "the recording releases its source"
+    )
 
-    def test_stop_before_audio_discards_the_empty_part(self) -> None:
-        started = self.service.start("192.0.2.10", "Nothing played")
-        self.source.pipeline.ingest(1, b"")
 
-        stopped = self.service.stop(started.id)
+def test_gap_larger_than_one_write_batch_preserves_the_full_timeline(
+    recordings: RecordingService, source: Source, recording_store: RecordingStore
+) -> None:
+    started = recordings.start("192.0.2.10", "Long gap")
+    source.pipeline.ingest(10, payload(100))
+    second_sequence = 10 + SILENCE_BATCH_PACKETS + 2
+    source.pipeline.ingest(second_sequence, payload(200))
 
-        self.assertEqual(stopped.state, "empty")
-        self.assertEqual(self.service.list().saved, [])
-        self.assertEqual(list(Path(self.temp.name).iterdir()), [])
+    stopped = recordings.stop(started.id)
+
+    expected_gap = SILENCE_BATCH_PACKETS + 1
+    assert stopped.gap_packets == expected_gap
+    assert stopped.frames == (expected_gap + 2) * DEFAULT_FORMAT.frames_per_packet
+    opened = recording_store.open_file(started.id)
+    with opened.source, wave.open(opened.source, "rb") as recording:
+        assert recording.getnframes() == stopped.frames
+
+
+def test_stop_before_audio_discards_the_empty_part(
+    recordings: RecordingService, source: Source, tmp_path: Path
+) -> None:
+    started = recordings.start("192.0.2.10", "Nothing played")
+    source.pipeline.ingest(1, b"")
+
+    stopped = recordings.stop(started.id)
+
+    assert stopped.state == "empty"
+    assert recordings.list().saved == []
+    assert list(tmp_path.iterdir()) == []

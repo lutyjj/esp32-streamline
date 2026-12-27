@@ -8,7 +8,14 @@
 runCommand "streamline-tools-types"
   {
     nativeBuildInputs = [
-      (python3.withPackages (python: tools.dependencies ++ [ python.mypy ]))
+      (python3.withPackages (
+        python:
+        tools.dependencies
+        ++ [
+          python.mypy
+          python.pytest
+        ]
+      ))
     ];
   }
   ''

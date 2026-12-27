@@ -14,8 +14,7 @@ on:
 permissions: read-all
 
 jobs:
-  analysis:
-    name: Scorecard analysis
+  scorecard:
     runs-on: ubuntu-latest
     permissions:
       # Upload SARIF to code scanning.

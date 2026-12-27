@@ -1,5 +1,6 @@
-name: Deploy WebFlasher
+name: Pages
 
+# Publishes the WebFlasher page with the firmware of the latest release.
 on:
   push:
     branches: ["mainline"]
@@ -34,7 +35,6 @@ concurrency:
 
 jobs:
   deploy:
-    name: Publish WebFlasher to GitHub Pages
     runs-on: ubuntu-latest
     environment:
       name: github-pages

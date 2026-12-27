@@ -94,7 +94,7 @@ A device enrolled with a development key installs only what that key signed. Kee
 same key between builds, and disable automatic release updates while the device
 trusts it.
 
-To test a revision on a release-key device, dispatch the **Sign firmware** workflow on its
+To test a revision on a release-key device, dispatch the **Sign** workflow on its
 branch:
 
 ```sh

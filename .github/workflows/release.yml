@@ -33,7 +33,6 @@ jobs:
   # already lives on the protected mainline. The release record stores the exact
   # commit, so read it from there and require a full SHA.
   verify:
-    name: Verify the release commit
     runs-on: ubuntu-latest
     permissions:
       contents: write # GitHub lists draft releases only to tokens with push access.
@@ -98,7 +97,6 @@ jobs:
   # The bridge and the Home Assistant app for each architecture, tagged with the version
   # and the architecture.
   images:
-    name: Publish the ${{ matrix.arch }} images
     needs: verify
     runs-on: ${{ matrix.runner }}
     permissions:
@@ -168,7 +166,6 @@ jobs:
           image: ${{ steps.push.outputs.ha-app-container }}
 
   publish:
-    name: Verify and publish release
     needs: [verify, images]
     runs-on: ubuntu-latest
     permissions:
@@ -307,8 +304,7 @@ jobs:
   # Refresh the GitHub Pages WebFlasher so it serves the firmware just
   # released. Chained explicitly because releases handled with GITHUB_TOKEN
   # don't emit a `release` event capable of triggering the pages workflow.
-  deploy-flasher:
-    name: Refresh WebFlasher
+  pages:
     needs: [verify, publish]
     if: ${{ needs.verify.outputs.latest == 'true' }}
     permissions:

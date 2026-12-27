@@ -1,4 +1,4 @@
-name: Sign firmware
+name: Sign
 
 # Signs a branch's firmware with the release key, to test it on a device that trusts
 # that key. It publishes nothing.

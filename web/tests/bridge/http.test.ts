@@ -3,8 +3,8 @@ import { bridgeAccepts, setTransport } from '../../src/bridge/lib/http';
 import { forgetBridgeToken, heldToken, holdBridgeToken } from '../../src/bridge/lib/token';
 import {
   downloadRecording,
-  getBridgeStatus,
-  getRecordings,
+  getStatus,
+  listRecordings,
   setTransportMode,
 } from '../../src/generated/bridge';
 import { ApiError } from '../../src/shared/http';
@@ -33,8 +33,8 @@ afterEach(() => {
 describe('bridge requests', () => {
   it('carry the token on writes and the reads the contract gates, and nowhere else', async () => {
     answer(() => Response.json(bridgeStatus()));
-    await getBridgeStatus();
-    await getRecordings();
+    await getStatus();
+    await listRecordings();
     await setTransportMode({ mode: 'tls-psk' });
 
     expect(sent.map((request) => request.headers.get('Authorization'))).toEqual([
@@ -60,7 +60,7 @@ describe('bridge requests', () => {
   it('go to the bridge under the prefix the page is served at', async () => {
     window.history.replaceState(null, '', '/api/hassio_ingress/abc/');
     answer(() => Response.json(bridgeStatus()));
-    await getBridgeStatus();
+    await getStatus();
 
     expect(new URL(sent[0]?.url ?? '').pathname).toBe('/api/hassio_ingress/abc/status');
   });
@@ -72,7 +72,7 @@ describe('bridge requests', () => {
         { status: 400 },
       ),
     );
-    const refused = await getRecordings().catch((error: unknown) => error);
+    const refused = await listRecordings().catch((error: unknown) => error);
 
     expect(refused).toMatchObject({
       status: 400,
@@ -86,7 +86,7 @@ describe('bridge requests', () => {
     answer(() =>
       Response.json({ error: { code: 'unauthorized', message: 'no' } }, { status: 401 }),
     );
-    await expect(getRecordings()).rejects.toThrow('no');
+    await expect(listRecordings()).rejects.toThrow('no');
 
     expect(heldToken.value).toBe('');
   });
@@ -105,7 +105,7 @@ describe('bridge requests', () => {
         ),
     );
 
-    await expect(getBridgeStatus()).rejects.toThrow('the bridge did not answer in time');
+    await expect(getStatus()).rejects.toThrow('the bridge did not answer in time');
     expect(bounds).toEqual([5_000]);
   });
 });

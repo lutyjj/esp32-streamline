@@ -11,7 +11,7 @@ use utoipa::OpenApi;
 #[derive(OpenApi)]
 #[openapi(
     info(title = "StreamLine device API", version = "2.0.0"),
-    paths(get_status, get_health, get_metrics, get_logs, get_coredump, get_coredump_image, erase_coredump, get_settings, get_audio_profiles, get_boards, get_bridges, get_openapi, set_wifi, set_target, set_transport_mode, stage_transport_key, verify_transport_key, activate_transport_key, discard_transport_key, recover_transport, set_board, set_audio, set_analog_passthrough, set_led, set_button, set_audio_profiles, set_audio_profile, set_name, set_admin_key, set_firmware, set_stream, ota_check, ota_update, ota_rollback, unlock, restart, factory_reset),
+    paths(get_status, get_health, get_metrics, get_logs, get_coredump, download_coredump, erase_coredump, get_settings, get_audio_profiles, list_boards, list_bridges, get_openapi, set_wifi, set_target, set_transport_mode, stage_transport_key, verify_transport_key, activate_transport_key, discard_transport_key, recover_transport, set_board, set_audio, set_analog_passthrough, set_led, set_button, set_audio_profiles, activate_audio_profile, set_name, set_admin_key, set_firmware, set_stream, check_for_update, install_update, roll_back_update, unlock_device, restart_device, factory_reset_device),
     components(schemas(crate::board::Board, crate::profiles::AudioProfileCatalog)),
     modifiers(&Security, &Restarting)
 )]

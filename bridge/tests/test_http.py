@@ -89,11 +89,11 @@ class HttpContractTests(AppTestCase):
         document = self.client.get("/api/openapi.json").json()
 
         self.assertEqual(document["info"]["title"], "StreamLine bridge API")
-        self.assertEqual(document["paths"]["/status"]["get"]["operationId"], "getBridgeStatus")
-        self.assertEqual(document["paths"]["/api/recordings"]["post"]["operationId"], "startRecording")
-        self.assertEqual(document["paths"]["/api/transport/keys/{key_id}"]["put"]["operationId"], "putTransportKey")
-        self.assertEqual(document["paths"]["/api/unlock"]["post"]["operationId"], "unlockBridge")
-        self.assertEqual(document["paths"]["/api/transport/mode"]["put"]["operationId"], "setTransportMode")
+        self.assertEqual(document["paths"]["/status"]["get"]["operationId"], "get_status")
+        self.assertEqual(document["paths"]["/api/recordings"]["post"]["operationId"], "start_recording")
+        self.assertEqual(document["paths"]["/api/transport/keys/{key_id}"]["put"]["operationId"], "set_transport_key")
+        self.assertEqual(document["paths"]["/api/unlock"]["post"]["operationId"], "unlock_bridge")
+        self.assertEqual(document["paths"]["/api/transport/mode"]["put"]["operationId"], "set_transport_mode")
         self.assertEqual(
             document["paths"]["/api/transport/mode"]["put"]["security"],
             [{"bearer_auth": []}],

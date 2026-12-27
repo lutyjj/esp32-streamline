@@ -67,7 +67,7 @@ def download_recording(
 
 
 @control.get("/api/recordings", summary="List active and saved recordings")
-def get_recordings(services: ServicesDep) -> RecordingList:
+def list_recordings(services: ServicesDep) -> RecordingList:
     return services.recordings.list()
 
 

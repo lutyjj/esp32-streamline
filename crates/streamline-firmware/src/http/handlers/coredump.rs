@@ -34,7 +34,7 @@ pub(super) fn get_coredump(request: Request<'_, '_>, _: &Device) -> Result<()> {
     )
 }
 
-pub(super) fn get_coredump_image(request: Request<'_, '_>, _: &Device) -> Result<()> {
+pub(super) fn download_coredump(request: Request<'_, '_>, _: &Device) -> Result<()> {
     match coredump::state() {
         CoredumpState::Unavailable => unavailable(request, NO_PARTITION),
         CoredumpState::Empty => not_found(request, "no crash dump is stored"),

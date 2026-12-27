@@ -3,11 +3,11 @@ import { forgetAdminKey, isUnlocked, unlockSettings } from '../../src/device/lib
 import { digestResponse, parseDigestFields } from '../../src/device/lib/digest';
 import { ANSWER_WITHIN_MS, setTransport, verifyAdminKey } from '../../src/device/lib/http';
 import {
-  getBridges,
   getLogs,
   getSettings,
   getStatus,
-  restart,
+  listBridges,
+  restartDevice,
   setWifi,
 } from '../../src/generated/api';
 
@@ -71,7 +71,7 @@ describe('api transport', () => {
     const device = deviceTransport('secret-key', () => respond(200, '{"ok":true}'));
     setTransport(device.transport);
 
-    await restart();
+    await restartDevice();
 
     // One challenge, one authorized retry; the key itself never appears.
     expect(device.seen).toHaveLength(2);
@@ -86,8 +86,8 @@ describe('api transport', () => {
     const device = deviceTransport('secret-key', () => respond(200, '{"ok":true}'));
     setTransport(device.transport);
 
-    await restart();
-    await restart();
+    await restartDevice();
+    await restartDevice();
 
     // challenge + retry, then one straight-through authorized request.
     expect(device.seen).toHaveLength(3);
@@ -103,7 +103,7 @@ describe('api transport', () => {
     const device = deviceTransport('secret-key', () => respond(200, '{"ok":true}'));
     setTransport(device.transport);
 
-    await restart();
+    await restartDevice();
     await verifyAdminKey('secret-key');
 
     expect(device.seen.length).toBeGreaterThan(0);
@@ -155,7 +155,7 @@ describe('api transport', () => {
     const device = deviceTransport('the-real-key', () => respond(200, '{"ok":true}'));
     setTransport(device.transport);
 
-    await expect(restart()).rejects.toThrow(/unlock settings/);
+    await expect(restartDevice()).rejects.toThrow(/unlock settings/);
     expect(isUnlocked()).toBe(false);
   });
 
@@ -163,7 +163,7 @@ describe('api transport', () => {
     unlockSettings('stale-key', false);
     setTransport(async () => respond(401, '{"error":"unauthorized"}'));
 
-    await expect(restart()).rejects.toThrow(/unlock settings/);
+    await expect(restartDevice()).rejects.toThrow(/unlock settings/);
     expect(isUnlocked()).toBe(false);
   });
 
@@ -202,7 +202,7 @@ describe('api transport', () => {
       return respond(200, '{"bridges":[]}');
     });
 
-    const search = getBridges();
+    const search = listBridges();
     const settings = getSettings();
     await getStatus();
     // The console holds two connections: the search one, the poll the other.
@@ -224,7 +224,7 @@ describe('api transport', () => {
       return respond(200, '{"bridges":[]}');
     });
 
-    const search = getBridges();
+    const search = listBridges();
     const settings = getSettings();
     await new Promise((done) => setTimeout(done, 100));
     release();

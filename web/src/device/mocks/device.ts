@@ -22,11 +22,11 @@ import type {
   TransportKeyResponse,
 } from '../../generated/api';
 import {
-  getGetBoardsMockHandler,
   getGetCoredumpMockHandler,
   getGetHealthMockHandler,
   getGetMetricsMockHandler,
   getGetOpenapiMockHandler,
+  getListBoardsMockHandler,
   getStreamLineDeviceAPIMock,
 } from '../../generated/api.msw';
 import { AUTHENTICATED_READS, RESTARTING_WRITES } from '../../generated/facts';
@@ -213,7 +213,7 @@ export class FakeDevice {
         size_bytes: this.coredump?.byteLength ?? 0,
       })),
       getGetHealthMockHandler(() => this.status.health),
-      getGetBoardsMockHandler(() => this.boards()),
+      getListBoardsMockHandler(() => this.boards()),
       getGetMetricsMockHandler(() => this.metricsText()),
       getGetOpenapiMockHandler(contract as GetOpenapi200),
       this.write('/api/coredump/erase', null, () => {

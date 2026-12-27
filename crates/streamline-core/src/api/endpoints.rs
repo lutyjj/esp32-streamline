@@ -84,7 +84,7 @@ macro_rules! endpoint {
 }
 
 endpoint!(
-    STATUS,
+    GET_STATUS,
     get_status,
     get,
     "/api/status",
@@ -93,7 +93,7 @@ endpoint!(
     responses((status = 200, description = "Success", body = StatusResponse))
 );
 endpoint!(
-    HEALTH,
+    GET_HEALTH,
     get_health,
     get,
     "/api/health",
@@ -109,7 +109,7 @@ endpoint!(
     )
 );
 endpoint!(
-    METRICS,
+    GET_METRICS,
     get_metrics,
     get,
     "/api/metrics",
@@ -123,7 +123,7 @@ endpoint!(
     ))
 );
 endpoint!(
-    LOGS,
+    GET_LOGS,
     get_logs,
     get,
     "/api/logs",
@@ -144,7 +144,7 @@ endpoint!(
     )
 );
 endpoint!(
-    COREDUMP,
+    GET_COREDUMP,
     get_coredump,
     get,
     "/api/coredump",
@@ -169,8 +169,8 @@ endpoint!(
     )
 );
 endpoint!(
-    COREDUMP_IMAGE,
-    get_coredump_image,
+    DOWNLOAD_COREDUMP,
+    download_coredump,
     get,
     "/api/coredump/image",
     authenticated,
@@ -183,7 +183,7 @@ endpoint!(
     )
 );
 endpoint!(
-    COREDUMP_ERASE,
+    ERASE_COREDUMP,
     erase_coredump,
     post,
     "/api/coredump/erase",
@@ -191,7 +191,7 @@ endpoint!(
     summary = "Erase the stored crash dump"
 );
 endpoint!(
-    SETTINGS,
+    GET_SETTINGS,
     get_settings,
     get,
     "/api/settings",
@@ -204,7 +204,7 @@ endpoint!(
     ))
 );
 endpoint!(
-    AUDIO_PROFILES,
+    GET_AUDIO_PROFILES,
     get_audio_profiles,
     get,
     "/api/audio-profiles",
@@ -217,8 +217,8 @@ endpoint!(
     ))
 );
 endpoint!(
-    BOARDS,
-    get_boards,
+    LIST_BOARDS,
+    list_boards,
     get,
     "/api/boards",
     public,
@@ -230,8 +230,8 @@ endpoint!(
     ))
 );
 endpoint!(
-    BRIDGES,
-    get_bridges,
+    LIST_BRIDGES,
+    list_bridges,
     get,
     "/api/bridges",
     public,
@@ -251,7 +251,7 @@ endpoint!(
     )
 );
 endpoint!(
-    OPENAPI,
+    GET_OPENAPI,
     get_openapi,
     get,
     "/api/openapi.json",
@@ -284,7 +284,7 @@ endpoint!(
     )
 );
 endpoint!(
-    SET_TRANSPORT,
+    SET_TRANSPORT_MODE,
     set_transport_mode,
     post,
     "/api/settings/transport",
@@ -296,7 +296,7 @@ endpoint!(
     )
 );
 endpoint!(
-    TRANSPORT_KEY_STAGE,
+    STAGE_TRANSPORT_KEY,
     stage_transport_key,
     post,
     "/api/transport/keys/stage",
@@ -304,7 +304,7 @@ endpoint!(
     summary = "Generate and stage a per-device PCM transport key"
 );
 endpoint!(
-    TRANSPORT_KEY_VERIFY,
+    VERIFY_TRANSPORT_KEY,
     verify_transport_key,
     post,
     "/api/transport/keys/verify",
@@ -312,7 +312,7 @@ endpoint!(
     summary = "Verify the pending PCM transport key against the bridge"
 );
 endpoint!(
-    TRANSPORT_KEY_ACTIVATE,
+    ACTIVATE_TRANSPORT_KEY,
     activate_transport_key,
     post,
     "/api/transport/keys/activate",
@@ -320,7 +320,7 @@ endpoint!(
     summary = "Activate the verified PCM transport key"
 );
 endpoint!(
-    TRANSPORT_KEY_DISCARD,
+    DISCARD_TRANSPORT_KEY,
     discard_transport_key,
     post,
     "/api/transport/keys/discard",
@@ -328,7 +328,7 @@ endpoint!(
     summary = "Discard the pending PCM transport key"
 );
 endpoint!(
-    TRANSPORT_RECOVER,
+    RECOVER_TRANSPORT,
     recover_transport,
     post,
     "/api/transport/recover",
@@ -409,8 +409,8 @@ endpoint!(
     )
 );
 endpoint!(
-    SET_AUDIO_PROFILE,
-    set_audio_profile,
+    ACTIVATE_AUDIO_PROFILE,
+    activate_audio_profile,
     post,
     "/api/settings/audio-profile",
     mutation(200, Ack),
@@ -469,16 +469,16 @@ endpoint!(
     )
 );
 endpoint!(
-    OTA_CHECK,
-    ota_check,
+    CHECK_FOR_UPDATE,
+    check_for_update,
     post,
     "/api/ota/check",
     mutation(202, Ack),
     summary = "Check for a firmware update"
 );
 endpoint!(
-    OTA_UPDATE,
-    ota_update,
+    INSTALL_UPDATE,
+    install_update,
     post,
     "/api/ota/update",
     mutation(202, Ack),
@@ -490,8 +490,8 @@ endpoint!(
     )
 );
 endpoint!(
-    OTA_ROLLBACK,
-    ota_rollback,
+    ROLL_BACK_UPDATE,
+    roll_back_update,
     post,
     "/api/ota/rollback",
     mutation(200, Ack),
@@ -499,16 +499,16 @@ endpoint!(
     description = LOSES_STAGED_SETTINGS
 );
 endpoint!(
-    UNLOCK,
-    unlock,
+    UNLOCK_DEVICE,
+    unlock_device,
     post,
     "/api/unlock",
     mutation(200, Ack),
     summary = "Verify the admin key"
 );
 endpoint!(
-    RESTART,
-    restart,
+    RESTART_DEVICE,
+    restart_device,
     post,
     "/api/restart",
     mutation(200, Ack),
@@ -516,8 +516,8 @@ endpoint!(
     description = LOSES_STAGED_SETTINGS
 );
 endpoint!(
-    FACTORY_RESET,
-    factory_reset,
+    FACTORY_RESET_DEVICE,
+    factory_reset_device,
     post,
     "/api/factory-reset",
     mutation(200, FactoryResetResponse),
@@ -525,63 +525,63 @@ endpoint!(
 );
 
 pub const ENDPOINTS: &[Endpoint] = &[
-    STATUS,
-    HEALTH,
-    METRICS,
-    LOGS,
-    COREDUMP,
-    COREDUMP_IMAGE,
-    COREDUMP_ERASE,
-    SETTINGS,
-    AUDIO_PROFILES,
-    BOARDS,
-    BRIDGES,
-    OPENAPI,
+    GET_STATUS,
+    GET_HEALTH,
+    GET_METRICS,
+    GET_LOGS,
+    GET_COREDUMP,
+    DOWNLOAD_COREDUMP,
+    ERASE_COREDUMP,
+    GET_SETTINGS,
+    GET_AUDIO_PROFILES,
+    LIST_BOARDS,
+    LIST_BRIDGES,
+    GET_OPENAPI,
     SET_WIFI,
     SET_TARGET,
-    SET_TRANSPORT,
-    TRANSPORT_KEY_STAGE,
-    TRANSPORT_KEY_VERIFY,
-    TRANSPORT_KEY_ACTIVATE,
-    TRANSPORT_KEY_DISCARD,
-    TRANSPORT_RECOVER,
+    SET_TRANSPORT_MODE,
+    STAGE_TRANSPORT_KEY,
+    VERIFY_TRANSPORT_KEY,
+    ACTIVATE_TRANSPORT_KEY,
+    DISCARD_TRANSPORT_KEY,
+    RECOVER_TRANSPORT,
     SET_BOARD,
     SET_AUDIO,
     SET_ANALOG_PASSTHROUGH,
     SET_LED,
     SET_BUTTON,
     SET_AUDIO_PROFILES,
-    SET_AUDIO_PROFILE,
+    ACTIVATE_AUDIO_PROFILE,
     SET_NAME,
     SET_ADMIN_KEY,
     SET_FIRMWARE,
     SET_STREAM,
-    OTA_CHECK,
-    OTA_UPDATE,
-    OTA_ROLLBACK,
-    UNLOCK,
-    RESTART,
-    FACTORY_RESET,
+    CHECK_FOR_UPDATE,
+    INSTALL_UPDATE,
+    ROLL_BACK_UPDATE,
+    UNLOCK_DEVICE,
+    RESTART_DEVICE,
+    FACTORY_RESET_DEVICE,
 ];
 
 /// Reads that run without the control lock: they touch no device
 /// configuration and can block for seconds, which would hold up buttons and
 /// the main loop.
-pub const OUTSIDE_CONTROL: &[Endpoint] = &[BRIDGES];
+pub const OUTSIDE_CONTROL: &[Endpoint] = &[LIST_BRIDGES];
 
 /// Operations that can restart the device or select another boot slot. The
 /// route table refuses them with `409` while an update owns the boot slots.
 pub const RESTARTING: &[Endpoint] = &[
     SET_WIFI,
     SET_TARGET,
-    SET_TRANSPORT,
-    TRANSPORT_KEY_ACTIVATE,
+    SET_TRANSPORT_MODE,
+    ACTIVATE_TRANSPORT_KEY,
     SET_BOARD,
     SET_AUDIO,
-    SET_AUDIO_PROFILE,
-    OTA_ROLLBACK,
-    RESTART,
-    FACTORY_RESET,
+    ACTIVATE_AUDIO_PROFILE,
+    ROLL_BACK_UPDATE,
+    RESTART_DEVICE,
+    FACTORY_RESET_DEVICE,
 ];
 
 #[cfg(feature = "contract")]

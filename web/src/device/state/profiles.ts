@@ -8,7 +8,7 @@
 import {
   type Ack,
   type AudioProfileCatalog,
-  setAudioProfile,
+  activateAudioProfile,
   setAudioProfiles,
 } from '../../generated/api';
 import { queryClient, readAgain } from '../../shared/queries';
@@ -82,7 +82,9 @@ export function importProfiles(text: string): Promise<boolean> {
  * declines to unlock.
  */
 export async function switchProfile(id: string): Promise<Ack | null> {
-  const done = await withRestart('the profile change', () => setAudioProfile({ profile_id: id }));
+  const done = await withRestart('the profile change', () =>
+    activateAudioProfile({ profile_id: id }),
+  );
   if (done && !done.rebooting) await readAgain(audioProfilesQuery);
   return done;
 }

@@ -1545,7 +1545,7 @@
   "paths": {
     "/api/recordings": {
       "get": {
-        "operationId": "getRecordings",
+        "operationId": "list_recordings",
         "responses": {
           "200": {
             "content": {
@@ -1586,7 +1586,7 @@
         "summary": "List active and saved recordings"
       },
       "post": {
-        "operationId": "startRecording",
+        "operationId": "start_recording",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1675,7 +1675,7 @@
     },
     "/api/recordings/capabilities": {
       "get": {
-        "operationId": "getRecordingCapabilities",
+        "operationId": "get_recording_capabilities",
         "responses": {
           "200": {
             "content": {
@@ -1693,7 +1693,7 @@
     },
     "/api/recordings/{recording_id}": {
       "delete": {
-        "operationId": "deleteRecording",
+        "operationId": "delete_recording",
         "parameters": [
           {
             "in": "path",
@@ -1778,7 +1778,7 @@
     },
     "/api/recordings/{recording_id}/download-ticket": {
       "post": {
-        "operationId": "createRecordingDownloadTicket",
+        "operationId": "create_recording_download_ticket",
         "parameters": [
           {
             "in": "path",
@@ -1853,7 +1853,7 @@
     },
     "/api/recordings/{recording_id}/file": {
       "get": {
-        "operationId": "downloadRecording",
+        "operationId": "download_recording",
         "parameters": [
           {
             "in": "path",
@@ -1927,7 +1927,7 @@
     },
     "/api/recordings/{recording_id}/stop": {
       "post": {
-        "operationId": "stopRecording",
+        "operationId": "stop_recording",
         "parameters": [
           {
             "in": "path",
@@ -2002,7 +2002,7 @@
     },
     "/api/sendspin": {
       "get": {
-        "operationId": "getSendspin",
+        "operationId": "get_sendspin",
         "responses": {
           "200": {
             "content": {
@@ -2020,7 +2020,7 @@
     },
     "/api/sendspin/sources/{source}/pairing-token": {
       "post": {
-        "operationId": "createSendspinPairingToken",
+        "operationId": "create_sendspin_pairing_token",
         "parameters": [
           {
             "in": "path",
@@ -2103,7 +2103,7 @@
     },
     "/api/transport": {
       "get": {
-        "operationId": "getTransport",
+        "operationId": "get_transport",
         "responses": {
           "200": {
             "content": {
@@ -2121,7 +2121,7 @@
     },
     "/api/transport/keys/{key_id}": {
       "delete": {
-        "operationId": "deleteTransportKey",
+        "operationId": "delete_transport_key",
         "parameters": [
           {
             "in": "path",
@@ -2194,7 +2194,7 @@
         "summary": "Remove one device PCM transport key and close its live sessions"
       },
       "put": {
-        "operationId": "putTransportKey",
+        "operationId": "set_transport_key",
         "parameters": [
           {
             "in": "path",
@@ -2285,7 +2285,7 @@
     },
     "/api/transport/mode": {
       "put": {
-        "operationId": "setTransportMode",
+        "operationId": "set_transport_mode",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2354,7 +2354,7 @@
     },
     "/api/unlock": {
       "post": {
-        "operationId": "unlockBridge",
+        "operationId": "unlock_bridge",
         "responses": {
           "200": {
             "content": {
@@ -2397,7 +2397,7 @@
     },
     "/health": {
       "get": {
-        "operationId": "getBridgeHealth",
+        "operationId": "get_health",
         "responses": {
           "200": {
             "content": {
@@ -2421,7 +2421,7 @@
     },
     "/status": {
       "get": {
-        "operationId": "getBridgeStatus",
+        "operationId": "get_status",
         "responses": {
           "200": {
             "content": {
@@ -2439,7 +2439,7 @@
     },
     "/streamline.wav": {
       "get": {
-        "operationId": "streamWav",
+        "operationId": "stream_wav",
         "parameters": [
           {
             "in": "query",

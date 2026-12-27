@@ -16,7 +16,11 @@ import {
   useToast,
 } from 'linen';
 import { useEffect } from 'react';
-import { getSetAudioProfileUrl, setAnalogPassthrough, setStream } from '../../../generated/api';
+import {
+  getActivateAudioProfileUrl,
+  setAnalogPassthrough,
+  setStream,
+} from '../../../generated/api';
 import { errorMessage } from '../../../shared/errors';
 import { Link, replacePath, usePathname } from '../../../shared/navigation';
 import { queryClient } from '../../../shared/queries';
@@ -119,7 +123,7 @@ function ProfileRow() {
     queryClient,
   );
   // Switching can restart the device, which waits while an update runs.
-  const held = updateLock(getSetAudioProfileUrl());
+  const held = updateLock(getActivateAudioProfileUrl());
   if (!catalog) return null;
   const saved = catalog.profiles.length > 0;
   return (

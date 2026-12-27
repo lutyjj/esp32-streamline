@@ -4,7 +4,11 @@
  * the console's last word is where to go next and how to know it worked.
  */
 
-import { factoryReset, type SetupNetworkResponse, type StatusResponse } from '../../generated/api';
+import {
+  factoryResetDevice,
+  type SetupNetworkResponse,
+  type StatusResponse,
+} from '../../generated/api';
 import { SETUP_ADDRESS } from '../../shared/setupNetwork';
 import { withAccess } from './access';
 import type { Handoff } from './connection';
@@ -34,7 +38,7 @@ export function beginResetHandoff(setupNetwork?: SetupNetworkResponse): void {
  * owner declines to unlock.
  */
 export async function resetToSetup(): Promise<boolean> {
-  const answer = await withAccess(() => factoryReset());
+  const answer = await withAccess(() => factoryResetDevice());
   if (answer) beginResetHandoff(answer.setup_network);
   return answer !== null;
 }

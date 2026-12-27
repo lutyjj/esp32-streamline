@@ -4,10 +4,10 @@ import { forgetAdminKey, unlockSettings } from '../../src/device/lib/adminKey';
 import { setTransport } from '../../src/device/lib/http';
 import { type DeviceScenario, FakeDevice, MOCK_ADMIN_KEY } from '../../src/device/mocks/device';
 import {
+  activateAudioProfile,
   getAudioProfiles,
   getStatus,
   setAudio,
-  setAudioProfile,
   setAudioProfiles,
   setStream,
   setTarget,
@@ -86,7 +86,7 @@ describe('mock audio transport', () => {
 
     reach('steady');
     device.codecRunning = false;
-    await expect(setAudioProfile({ profile_id: '' })).resolves.toEqual({
+    await expect(activateAudioProfile({ profile_id: '' })).resolves.toEqual({
       ok: true,
       rebooting: true,
     });
@@ -99,7 +99,7 @@ describe('mock audio transport', () => {
     await setAudioProfiles({
       catalog: JSON.stringify({ ...catalog, profiles: [{ id: 'loud', name: 'Loud', audio }] }),
     });
-    await setAudioProfile({ profile_id: 'loud' });
+    await activateAudioProfile({ profile_id: 'loud' });
     expect((await getAudioProfiles()).active_profile_id).toBe('loud');
 
     await setAudio({ ...audio, input_gain: 16 });

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetAdminKey, unlockSettings } from '../../src/device/lib/adminKey';
 import { deviceFetch, setTransport } from '../../src/device/lib/http';
 import { FakeDevice, MOCK_ADMIN_KEY } from '../../src/device/mocks/device';
-import { getStatus, otaUpdate, restart, setName } from '../../src/generated/api';
+import { getStatus, installUpdate, restartDevice, setName } from '../../src/generated/api';
 
 /** The operations the device contract marks as refused while an update is busy. */
 function restartingOperations(): string[] {
@@ -40,7 +40,7 @@ describe('mock firmware update', () => {
     const restarting = restartingOperations();
     expect(restarting).toEqual(expect.arrayContaining(['/api/restart', '/api/factory-reset']));
 
-    await otaUpdate({ url: 'http://192.0.2.30/streamline-ota.bin' });
+    await installUpdate({ url: 'http://192.0.2.30/streamline-ota.bin' });
     for (const path of restarting) {
       await expect(deviceFetch(path, { method: 'POST' }), path).rejects.toMatchObject({
         status: 409,
@@ -51,6 +51,6 @@ describe('mock firmware update', () => {
 
     // Each status poll plays out one update phase.
     await vi.waitFor(async () => expect((await getStatus()).ota.busy).toBe(false));
-    await expect(restart()).resolves.toMatchObject({ rebooting: true });
+    await expect(restartDevice()).resolves.toMatchObject({ rebooting: true });
   });
 });

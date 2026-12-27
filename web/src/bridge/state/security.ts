@@ -3,11 +3,11 @@
 import * as v from 'valibot';
 import {
   deleteTransportKey,
-  putTransportKey,
+  setTransportKey,
   setTransportMode,
   type TransportModeRequestMode,
 } from '../../generated/bridge';
-import { PutTransportKeyParams, TransportKeyRequest } from '../../generated/bridgeRules';
+import { SetTransportKeyParams, TransportKeyRequest } from '../../generated/bridgeRules';
 import { readAgain } from '../../shared/queries';
 import { withToken } from './access';
 import { statusQuery } from './queries';
@@ -25,7 +25,7 @@ export function setListenerMode(mode: TransportModeRequestMode) {
 
 /** Replacing a key closes the sessions it authenticated. */
 export function enrollKey(keyId: string, psk: string) {
-  return changeSecurity(() => putTransportKey(keyId, { psk }));
+  return changeSecurity(() => setTransportKey(keyId, { psk }));
 }
 
 /** Removing a key closes the sessions it authenticated. */
@@ -35,7 +35,7 @@ export function removeKey(keyId: string) {
 
 /** Why the contract refuses `value` as a credential ID, or null. */
 export function keyIdProblem(value: string): string | null {
-  return v.is(PutTransportKeyParams.entries.key_id, value)
+  return v.is(SetTransportKeyParams.entries.key_id, value)
     ? null
     : 'A credential ID is eli1- and 32 lowercase hexadecimal digits, as the device console shows it.';
 }

@@ -19,7 +19,7 @@ import {
 import { useState } from 'react';
 import {
   type AutoUpdateScheduleRequest,
-  getOtaRollbackUrl,
+  getRollBackUpdateUrl,
   type StatusResponse,
 } from '../../../generated/api';
 import { FIELD_WIDTH } from '../../../shared/fieldWidth';
@@ -79,7 +79,7 @@ function FirmwareCard({ known }: { known: StatusResponse }) {
   const progress = installProgress(known);
   const lastInstall = INSTALL_RESULT_WORDS[ota.last_result];
   // A rollback restarts the device, which waits while an update runs.
-  const held = updateLock(getOtaRollbackUrl());
+  const held = updateLock(getRollBackUpdateUrl());
   return (
     <Card>
       <CardHead

@@ -1,7 +1,7 @@
 /** The device reads screens share, held in the shared query cache. */
 
 import { queryOptions } from '@tanstack/preact-query';
-import { getAudioProfiles, getBoards, getSettings } from '../../generated/api';
+import { getAudioProfiles, getSettings, listBoards } from '../../generated/api';
 
 /** The device's stored settings; forms copy them into their own drafts. */
 export const settingsQuery = queryOptions({
@@ -18,5 +18,5 @@ export const audioProfilesQuery = queryOptions({
 /** The boards this firmware knows and the one the device runs as. */
 export const boardsQuery = queryOptions({
   queryKey: ['boards'],
-  queryFn: () => getBoards(),
+  queryFn: () => listBoards(),
 });

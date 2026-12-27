@@ -17,14 +17,14 @@ pub(super) fn get_openapi(request: Request<'_, '_>, _: &Device) -> Result<()> {
 /// wrong key at unlock time instead of on the first settings write. The
 /// router's authentication gate does all the work.
 #[expect(clippy::unnecessary_wraps, reason = "every write has this signature")]
-pub(super) fn unlock(_: &mut Request<'_, '_>, _: &Device) -> Result<Answer, MutationError> {
+pub(super) fn unlock_device(_: &mut Request<'_, '_>, _: &Device) -> Result<Answer, MutationError> {
     Ok(Answer::Applied)
 }
 
 /// Plain reboot with settings intact; recovers a wedged stream without a trip
 /// to the power plug.
 #[expect(clippy::unnecessary_wraps, reason = "every write has this signature")]
-pub(super) fn restart(_: &mut Request<'_, '_>, _: &Device) -> Result<Answer, MutationError> {
+pub(super) fn restart_device(_: &mut Request<'_, '_>, _: &Device) -> Result<Answer, MutationError> {
     Ok(Answer::Restarting)
 }
 
@@ -32,7 +32,7 @@ pub(super) fn restart(_: &mut Request<'_, '_>, _: &Device) -> Result<Answer, Mut
 /// device identity, and a pre-flashed unit's label must stay true. The response
 /// shows the credentials before the device leaves the network, their only
 /// appearance in the API.
-pub(super) fn factory_reset(
+pub(super) fn factory_reset_device(
     _: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {

@@ -59,7 +59,7 @@ pub(super) fn set_audio_profiles(
 }
 
 /// A stable activation contract also serves external source selectors.
-pub(super) fn set_audio_profile(
+pub(super) fn activate_audio_profile(
     request: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {

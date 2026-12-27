@@ -9,7 +9,7 @@ use super::super::{
 };
 use crate::device::Device;
 
-pub(super) fn get_bridges(request: Request<'_, '_>, device: &Device) -> Result<()> {
+pub(super) fn list_bridges(request: Request<'_, '_>, device: &Device) -> Result<()> {
     let Some(mdns) = &device.mdns else {
         // mDNS runs only on the home network, where it can also fail to start.
         let reason = if device.mode == Mode::Provisioned {

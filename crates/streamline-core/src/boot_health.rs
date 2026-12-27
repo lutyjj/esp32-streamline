@@ -2,7 +2,7 @@
 
 use crate::{api, mode::Mode};
 
-pub const PROBES: [api::Endpoint; 2] = [api::STATUS, api::SETTINGS];
+pub const PROBES: [api::Endpoint; 2] = [api::GET_STATUS, api::GET_SETTINGS];
 
 pub fn start<T, E>(
     mode: Mode,

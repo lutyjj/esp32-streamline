@@ -1,11 +1,11 @@
 import { Button, Card, CardHead, Content, CopyValue, SectionNav, SettingRow } from 'linen';
 import { useEffect, useState } from 'react';
 import {
-  getFactoryResetUrl,
+  getFactoryResetDeviceUrl,
   getGetMetricsUrl,
   getGetOpenapiUrl,
-  getRestartUrl,
-  restart,
+  getRestartDeviceUrl,
+  restartDevice,
 } from '../../../generated/api';
 import { replacePath, usePathname } from '../../../shared/navigation';
 import { WriteConfirm } from '../../../shared/WriteConfirm';
@@ -68,7 +68,7 @@ function Api() {
       </SettingRow>
       <SettingRow title="A write from a terminal">
         <CopyValue
-          value={`curl --digest -u "admin:$STREAMLINE_ADMIN_KEY" -X POST ${origin}${getRestartUrl()}`}
+          value={`curl --digest -u "admin:$STREAMLINE_ADMIN_KEY" -X POST ${origin}${getRestartDeviceUrl()}`}
           label="Restart command"
         />
       </SettingRow>
@@ -78,8 +78,8 @@ function Api() {
 
 function RestartAndReset() {
   const [asked, setAsked] = useState<'restart' | 'reset' | null>(null);
-  const restartHeld = updateLock(getRestartUrl());
-  const resetHeld = updateLock(getFactoryResetUrl());
+  const restartHeld = updateLock(getRestartDeviceUrl());
+  const resetHeld = updateLock(getFactoryResetDeviceUrl());
   const closed = (open: boolean) => {
     if (!open) setAsked(null);
   };
@@ -116,7 +116,7 @@ function RestartAndReset() {
         description="Audio stops while it restarts, and the console reconnects once it answers."
         confirmLabel="Restart"
         failed="The device did not restart."
-        write={() => withRestart('the restart', () => restart())}
+        write={() => withRestart('the restart', () => restartDevice())}
       />
       <WriteConfirm
         open={asked === 'reset'}

@@ -9,10 +9,10 @@ import {
   type Ack,
   type AutoUpdateScheduleRequest,
   type InstallResult,
+  installUpdate,
   type OtaPhase,
-  otaCheck,
-  otaRollback,
-  otaUpdate,
+  checkForUpdate as requestCheck,
+  rollBackUpdate,
   type StatusResponse,
   setFirmware,
 } from '../../generated/api';
@@ -50,17 +50,17 @@ export function updateLock(path: string): string | null {
  * false when the owner declines to unlock.
  */
 export async function install(url?: string): Promise<boolean> {
-  return (await withAccess(() => otaUpdate({ url }))) !== null;
+  return (await withAccess(() => installUpdate({ url }))) !== null;
 }
 
 /** Ask the device whether a newer release exists; the status poll follows the check. */
 export async function checkForUpdate(): Promise<boolean> {
-  return (await withAccess(() => otaCheck())) !== null;
+  return (await withAccess(() => requestCheck())) !== null;
 }
 
 /** Restart into the previous image. */
 export function rollBack(): Promise<Ack | null> {
-  return withRestart('the rollback', () => otaRollback());
+  return withRestart('the rollback', () => rollBackUpdate());
 }
 
 /** How often the device checks for a release by itself. */

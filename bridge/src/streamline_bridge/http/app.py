@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
-from pydantic.alias_generators import to_camel
 from starlette.exceptions import HTTPException
 from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 
@@ -43,7 +42,7 @@ class BridgeApi(FastAPI):
 
 
 def operation_id(route: APIRoute) -> str:
-    return to_camel(route.name)
+    return route.name
 
 
 def make_app(services: Services) -> FastAPI:

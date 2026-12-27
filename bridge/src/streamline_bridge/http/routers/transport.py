@@ -39,7 +39,7 @@ def set_transport_mode(body: TransportModeRequest, services: ServicesDep) -> Tra
     summary="Provision or replace one device PCM transport key, closing a replaced key's live sessions",
     responses=error_responses(409) | BODY_TOO_LARGE,
 )
-def put_transport_key(key_id: TransportKeyId, body: TransportKeyRequest, services: ServicesDep) -> TransportKeyResult:
+def set_transport_key(key_id: TransportKeyId, body: TransportKeyRequest, services: ServicesDep) -> TransportKeyResult:
     try:
         services.transport.put_key(key_id, body.psk)
     except ValueError as exc:

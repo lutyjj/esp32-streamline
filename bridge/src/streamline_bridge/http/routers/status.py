@@ -13,7 +13,7 @@ router = APIRouter()
 
 
 @router.get("/status", summary="Read bridge and source status")
-def get_bridge_status(services: ServicesDep) -> BridgeStatus:
+def get_status(services: ServicesDep) -> BridgeStatus:
     return BridgeStatus(
         bridge_version=services.version,
         api_token_configured=services.api_token is not None,
@@ -30,7 +30,7 @@ def get_bridge_status(services: ServicesDep) -> BridgeStatus:
     response_class=PlainTextResponse,
     responses={503: {"content": {"text/plain": {}}}},
 )
-def get_bridge_health(services: ServicesDep) -> PlainTextResponse:
+def get_health(services: ServicesDep) -> PlainTextResponse:
     return PlainTextResponse("ok\n") if services.healthy() else PlainTextResponse("unhealthy\n", 503)
 
 

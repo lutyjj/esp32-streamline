@@ -10,7 +10,7 @@ use super::super::{
 };
 use crate::device::Device;
 
-pub(super) fn get_boards(request: Request<'_, '_>, device: &Device) -> Result<()> {
+pub(super) fn list_boards(request: Request<'_, '_>, device: &Device) -> Result<()> {
     let boards = device
         .board_catalog
         .iter()

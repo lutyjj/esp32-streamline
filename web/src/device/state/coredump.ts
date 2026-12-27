@@ -6,8 +6,8 @@
 import { queryOptions } from '@tanstack/preact-query';
 import {
   type Ack,
+  downloadCoredump,
   getCoredump,
-  getCoredumpImage,
   eraseCoredump as requestErase,
 } from '../../generated/api';
 import { readAgain } from '../../shared/queries';
@@ -20,7 +20,7 @@ export const coredumpQuery = queryOptions({
 
 /** The stored dump's bytes, or null when the owner declines to unlock. */
 export function coredumpImage(): Promise<Blob | null> {
-  return withAccess(() => getCoredumpImage());
+  return withAccess(() => downloadCoredump());
 }
 
 export async function eraseCoredump(): Promise<Ack | null> {

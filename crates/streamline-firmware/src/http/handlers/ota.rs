@@ -13,7 +13,10 @@ use crate::{
 /// Check GitHub for a newer release without installing it. The work runs on a
 /// background task; clients poll `/api/status` (the `ota` field) for the
 /// outcome (`up-to-date` or `update-available`).
-pub(super) fn ota_check(_: &mut Request<'_, '_>, device: &Device) -> Result<Answer, MutationError> {
+pub(super) fn check_for_update(
+    _: &mut Request<'_, '_>,
+    device: &Device,
+) -> Result<Answer, MutationError> {
     ota::spawn_check(&device.ota, device.stream.clone())?;
     Ok(Answer::Started)
 }
@@ -23,7 +26,7 @@ pub(super) fn ota_check(_: &mut Request<'_, '_>, device: &Device) -> Result<Answ
 /// (development installs, see docs/ota.md). The work runs on a background task;
 /// clients poll `/api/status` (the `ota` field) for progress, and the device
 /// reboots into the new image on success.
-pub(super) fn ota_update(
+pub(super) fn install_update(
     request: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {
@@ -42,7 +45,10 @@ pub(super) fn ota_update(
 /// Roll back to the previous firmware by booting the other slot. The boot
 /// selection comes first, so an unavailable rollback answers an error instead
 /// of a false "rebooting"; the previous image's boot path confirms it again.
-pub(super) fn ota_rollback(_: &mut Request<'_, '_>, _: &Device) -> Result<Answer, MutationError> {
+pub(super) fn roll_back_update(
+    _: &mut Request<'_, '_>,
+    _: &Device,
+) -> Result<Answer, MutationError> {
     // No stored previous image is a state conflict, not a bad request.
     ota::select_rollback_slot().map_err(|error| MutationError::Conflict(format!("{error:#}")))?;
     Ok(Answer::Restarting)

@@ -101,7 +101,6 @@ class SendspinPublisher:
         self._disconnected = asyncio.Event()
         self._runner: asyncio.Task[None] | None = None
         self._stream: asyncio.Task[None] | None = None
-        self._reported: SignalState | None = None
         self._closing = False
 
     @property
@@ -136,20 +135,13 @@ class SendspinPublisher:
             logger.warning("Sendspin source %s closed without a clean goodbye: %s", self.source, exc)
 
     async def report_signal(self, signal: SignalState) -> None:
-        """Report ``signal`` whenever it changes or the server re-enables the input."""
-        connection = self._connection()
-        if connection is None or not _source_input_enabled(connection):
-            # A server that enables the input again resets its signal state.
-            self._reported = None
+        """Report ``signal`` when it changes."""
+        if signal == self._client.source_signal:
             return
-        if signal == self._reported:
-            return
-        try:
+        # The client keeps the signal and reports it each time the server enables
+        # the input, so a connection that breaks here loses nothing.
+        with contextlib.suppress(RuntimeError, ConnectionError):
             await self._client.set_source_signal(signal)
-        except (RuntimeError, ConnectionError) as exc:
-            logger.debug("Sendspin source %s signal not reported: %s", self.source, exc)
-            return
-        self._reported = signal
 
     async def create_pairing_token(self) -> str:
         """Replace the pairing PSK and return the token that carries it."""
@@ -169,7 +161,7 @@ class SendspinPublisher:
             "paired": connection is not None and psk is not None and psk.category is PskCategory.LONG_TERM,
             "input_enabled": input_enabled,
             "streaming": self._stream is not None and not self._stream.done(),
-            "signal": self._reported.value if input_enabled and self._reported is not None else None,
+            "signal": self._client.source_signal.value if input_enabled else None,
         }
 
     def _connection(self) -> SendspinConnection | None:
@@ -185,7 +177,6 @@ class SendspinPublisher:
             logger.info("Sendspin source %s connected as %s", self.source, self.client_id)
             await self._disconnected.wait()
             logger.info("Sendspin source %s disconnected", self.source)
-            self._reported = None
             await self._end_stream()
             await asyncio.sleep(RECONNECT_INITIAL_SECONDS)
 

@@ -106,12 +106,6 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
         )
         await eventually(lambda: self.publisher.snapshot()["paired"])
 
-    async def _report(self, signal: SignalState) -> None:
-        async with asyncio.timeout(5):
-            while self.publisher.snapshot()["signal"] != signal.value:
-                await self.publisher.report_signal(signal)
-                await asyncio.sleep(0.05)
-
     def _source_role(self) -> tuple[Any, SourceV1Role]:
         client = self.server.get_client(self.publisher.client_id)
         assert client is not None
@@ -128,6 +122,15 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
             )
         )
         return handles
+
+    def _signals(self) -> list[SignalState]:
+        """Collect the signal changes the server sees from now on."""
+        client, _role = self._source_role()
+        signals: list[SignalState] = []
+        client.add_event_listener(
+            lambda _client, event: signals.append(event.signal) if isinstance(event, SourceSignalChangedEvent) else None
+        )
+        return signals
 
     @staticmethod
     async def _receive(handle: Any, size: int) -> bytes:
@@ -165,21 +168,20 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_pairing_token_enables_the_input_and_reports_the_line_signal(self) -> None:
         await self._pair()
-        await self._report(SignalState.ABSENT)
-        client, _role = self._source_role()
-        signals: list[SignalState] = []
-        client.add_event_listener(
-            lambda _client, event: signals.append(event.signal) if isinstance(event, SourceSignalChangedEvent) else None
-        )
+        signals = self._signals()
 
-        await self._report(SignalState.PRESENT)
+        await self.publisher.report_signal(SignalState.PRESENT)
+        await eventually(lambda: signals[-1:] == [SignalState.PRESENT])
+        await self.publisher.report_signal(SignalState.ABSENT)
+        await eventually(lambda: signals[-1:] == [SignalState.ABSENT])
 
-        await eventually(lambda: signals == [SignalState.PRESENT])
-        self.assertTrue(self.publisher.snapshot()["input_enabled"])
+        snapshot = self.publisher.snapshot()
+        self.assertTrue(snapshot["input_enabled"])
+        self.assertEqual(snapshot["signal"], "absent")
 
     async def test_server_start_streams_device_packets_and_silence_records(self) -> None:
         await self._pair()
-        await self._report(SignalState.PRESENT)
+        await self.publisher.report_signal(SignalState.PRESENT)
         client, role = self._source_role()
         started: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
         client.add_event_listener(
@@ -216,7 +218,7 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_start_right_after_a_stop_opens_a_new_stream(self) -> None:
         await self._pair()
-        await self._report(SignalState.PRESENT)
+        await self.publisher.report_signal(SignalState.PRESENT)
         client, role = self._source_role()
         handles = self._stream_starts(client)
         role.request_start()
@@ -239,25 +241,19 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_pairing_again_reports_the_signal_to_the_reactivated_input(self) -> None:
         await self._pair()
-        client, _role = self._source_role()
-        signals: list[SignalState] = []
-        client.add_event_listener(
-            lambda _client, event: signals.append(event.signal) if isinstance(event, SourceSignalChangedEvent) else None
-        )
-        await self._report(SignalState.PRESENT)
-        await eventually(lambda: signals == [SignalState.PRESENT])
+        signals = self._signals()
+        await self.publisher.report_signal(SignalState.PRESENT)
+        await eventually(lambda: signals[-1:] == [SignalState.PRESENT])
+        signals.clear()
 
         await self._pair_again()
-        async with asyncio.timeout(5):
-            while signals != [SignalState.PRESENT, SignalState.PRESENT]:
-                await self.publisher.report_signal(SignalState.PRESENT)
-                await asyncio.sleep(0.05)
 
+        await eventually(lambda: signals == [SignalState.PRESENT])
         self.assertTrue(self.publisher.snapshot()["input_enabled"])
 
     async def test_capture_older_than_the_backlog_bound_is_dropped_and_streaming_resumes(self) -> None:
         await self._pair()
-        await self._report(SignalState.PRESENT)
+        await self.publisher.report_signal(SignalState.PRESENT)
         client, role = self._source_role()
         handles = self._stream_starts(client)
         role.request_start()
@@ -278,30 +274,10 @@ class SendspinPublisherTests(unittest.IsolatedAsyncioTestCase):
 class FakeConnection:
     def __init__(self) -> None:
         self.connected = True
-        self.source_active = True
         self.stream_active = True
-        self.sent: list[SignalState] = []
-
-    def _is_role_active(self, family: str) -> bool:
-        return family == "source" and self.source_active
 
     def is_source_stream_active(self) -> bool:
         return self.stream_active
-
-
-class ConnectedClient:
-    def __init__(self, connection: FakeConnection) -> None:
-        self.identity = Identity.generate()
-        self.client_name = f"StreamLine {SOURCE}"
-        self.noise_psk = None
-        self._admitted_connection = connection
-
-    @property
-    def connected(self) -> bool:
-        return self._admitted_connection.connected
-
-    async def set_source_signal(self, signal: SignalState) -> None:
-        self._admitted_connection.sent.append(signal)
 
 
 class FakeCapture:
@@ -331,26 +307,7 @@ class StreamingClient:
         return self.capture
 
 
-class SendspinPublisherInputStateTests(unittest.IsolatedAsyncioTestCase):
-    async def test_input_state_and_signal_follow_the_source_role(self) -> None:
-        connection = FakeConnection()
-        publisher = SendspinPublisher(
-            SOURCE,
-            "ws://192.0.2.30:8927/sendspin",
-            cast("SendspinClient", ConnectedClient(connection)),
-            lambda _source: FakeFeed(),
-        )
-        await publisher.report_signal(SignalState.PRESENT)
-        self.assertEqual((publisher.snapshot()["input_enabled"], publisher.snapshot()["signal"]), (True, "present"))
-
-        connection.source_active = False
-        await publisher.report_signal(SignalState.PRESENT)
-        self.assertEqual((publisher.snapshot()["input_enabled"], publisher.snapshot()["signal"]), (False, None))
-
-        connection.source_active = True
-        await publisher.report_signal(SignalState.PRESENT)
-        self.assertEqual(connection.sent, [SignalState.PRESENT, SignalState.PRESENT])
-
+class SendspinPublisherStreamTests(unittest.IsolatedAsyncioTestCase):
     async def test_stream_ends_when_the_stream_activity_flag_drops(self) -> None:
         connection = FakeConnection()
         client = StreamingClient(connection)

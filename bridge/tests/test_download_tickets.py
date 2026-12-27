@@ -1,6 +1,6 @@
 import unittest
 
-from streamline_bridge.download_tickets import MAX_TICKETS, TICKET_SECONDS, DownloadTickets
+from streamline_bridge.http.download_tickets import MAX_TICKETS, TICKET_SECONDS, DownloadTickets
 
 
 class DownloadTicketTests(unittest.TestCase):

@@ -30,10 +30,12 @@ extend = "../ruff.toml"
 [tool.ruff.lint]
 extend-select = ["TC"]
 
-# FastAPI reads the annotations of a route when it registers it, and Pydantic those of a
-# model when it defines it.
+# FastAPI reads the annotations of routes and dependencies while it runs.
+[tool.ruff.lint.per-file-ignores]
+"src/streamline_bridge/http/*" = ["TC"]
+
+# Pydantic reads the annotations of a model when it defines it.
 [tool.ruff.lint.flake8-type-checking]
-runtime-evaluated-decorators = ["streamline_bridge.http.BridgeApi.get"]
 runtime-evaluated-base-classes = ["pydantic_settings.BaseSettings"]
 
 [tool.mypy]

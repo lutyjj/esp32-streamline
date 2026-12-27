@@ -12,5 +12,5 @@ runCommand "streamline-bridge-contract"
   }
   ''
     mkdir $out
-    python -m streamline_bridge.openapi $out/bridge-openapi.json
+    python -m streamline_bridge.http.openapi $out/bridge-openapi.json
   ''

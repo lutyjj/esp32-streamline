@@ -179,14 +179,15 @@ page calls the same authenticated API available to scripts. [Lossless
 recordings](recordings.md) owns the user flow, API, storage lifecycle, and
 integrity contract.
 
-`bridge/src/streamline_bridge/http.py` owns bridge routes through FastAPI.
-`api_models.py` owns every request and response shape as a Pydantic model. The
-parts of the bridge count in these models and return them, so a field of a model
-is a field of the API. `nix run .#generate` writes `docs/bridge-openapi.json`
-from that runtime app. The bridge serves the same contract at
-`GET /api/openapi.json`, and Orval generates the bridge console client from the
-checked artifact. The WAV route uses the same application but keeps media
-delivery behind a transport-neutral bounded client stream.
+`bridge/src/streamline_bridge/http/` serves the API, the live stream and the
+console through FastAPI, with one router for each feature. `api_models.py` owns
+every request and response shape as a Pydantic model. The parts of the bridge
+count in these models and return them, so a field of a model is a field of the
+API. `nix run .#generate` writes `docs/bridge-openapi.json` from that runtime
+app. The bridge serves the same contract at `GET /api/openapi.json`, and Orval
+generates the bridge console client from the checked artifact. The WAV route
+uses the same application but keeps media delivery behind a transport-neutral
+bounded client stream.
 
 The optional Sendspin service publishes a source to Music Assistant once a
 device has connected under it. It runs its own asyncio event loop on one

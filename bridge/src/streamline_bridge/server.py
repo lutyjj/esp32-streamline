@@ -6,8 +6,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pydantic import ValidationError
 
 from streamline_bridge.discovery import BridgeAdvertisement, advertise
-from streamline_bridge.http import make_app
-from streamline_bridge.http_server import make_server, serve
+from streamline_bridge.http import Services, make_app, make_server, serve
 from streamline_bridge.pipeline import AudioPipeline
 from streamline_bridge.recording import RecordingService, RecordingStore
 from streamline_bridge.sendspin import SendspinIdentityStore, SendspinService
@@ -75,14 +74,16 @@ def run(settings: Settings) -> int:
     transport.bind_producer_disconnect(pcm_server.close_producers)
     server = make_server(
         make_app(
-            sources,
-            bridge_version(),
-            recordings,
-            transport,
-            api_token=settings.api_token.get_secret_value() if settings.api_token else None,
-            healthy=lambda: pcm_server.healthy,
-            public_url=str(settings.public_url or "").rstrip("/"),
-            sendspin=sendspin,
+            Services(
+                version=bridge_version(),
+                sources=sources,
+                recordings=recordings,
+                transport=transport,
+                sendspin=sendspin,
+                api_token=settings.api_token.get_secret_value() if settings.api_token else None,
+                public_url=str(settings.public_url or "").rstrip("/"),
+                healthy=lambda: pcm_server.healthy,
+            )
         ),
         settings.http_bind,
         settings.http_port,

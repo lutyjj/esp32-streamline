@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING, Any
 
-from streamline_bridge.http import make_app
+from streamline_bridge.http import Services, make_app
 from streamline_bridge.recording import RecordingService, RecordingStore
 from streamline_bridge.transport import DEFAULT_PORT, TransportControl, TransportStateStore
 
@@ -16,8 +16,8 @@ if TYPE_CHECKING:
 
 
 def make_test_app(data: Path, sources: SourceRegistry[AudioPipeline], **options: Any) -> FastAPI:
-    """Build the app as the bridge does. The options are those of ``make_app``."""
+    """Build the app as the bridge does. The options are fields of ``Services``."""
     recordings = RecordingService(sources, RecordingStore(data / "recordings"))
     transport = TransportControl(TransportStateStore(data / "transport.json"), port=DEFAULT_PORT)
-    services: dict[str, Any] = {"recordings": recordings, "transport": transport}
-    return make_app(sources, "test", **services | options)
+    services: dict[str, Any] = {"version": "test", "sources": sources, "recordings": recordings, "transport": transport}
+    return make_app(Services(**services | options))

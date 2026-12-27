@@ -4,7 +4,7 @@ on:
   push:
     branches: ["mainline"]
     paths:
-      # What the page is built from, as the `web` filter in ci-paths.yml lists it.
+      # What the page is built from.
       - "web/**"
       - "package.json"
       - "pnpm-lock.yaml"

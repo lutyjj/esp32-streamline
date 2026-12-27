@@ -2,8 +2,8 @@
 
 Reads a serial-emitting process line by line until a boot-complete marker,
 end of stream, or a deadline. espflash selects and owns the serial port, the
-reset handshake, and panic decoding, exactly like `make firmware-capture`;
-opening the USB serial adapter resets the board.
+reset handshake, and panic decoding; opening the USB serial adapter resets the
+board.
 """
 
 import contextlib

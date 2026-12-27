@@ -4,8 +4,8 @@ let
   fs = lib.fileset;
   inherit (lib.importTOML ../Cargo.toml) workspace;
 
-  # The workspace's default member, the core. Cargo also reads the manifest and
-  # the entry point of the device program, which only its container image builds.
+  # Cargo also reads the manifest and the entry point of the device program, which
+  # firmware-crate.nix builds.
   args = {
     pname = "streamline-core";
     inherit (workspace.package) version;

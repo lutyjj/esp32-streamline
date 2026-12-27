@@ -95,7 +95,7 @@ makes the OTA path authenticity-against-forgery, not only
 integrity-against-corruption: a swapped release asset, a redirected
 custom-install URL, or a man-in-the-middle past TLS is rejected even when its
 SHA-256 matches. Release images are signed with the maintainer's key, held only
-in a CI secret; local developer builds use a key generated on demand into a gitignored
+in a CI secret; a developer signs local builds with a key of their own in a gitignored
 file, so no signing key lives in the repository. Without hardware Secure Boot
 the guarantee covers the network path, not boot-time or physical-flash tampering;
 Secure Boot v2 is the roadmap step that closes that gap.

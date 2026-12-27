@@ -18,10 +18,9 @@ CONFIG_FREERTOS_IDLE_TASK_STACKSIZE=2048
 CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT=4096
 
 # 4 MB flash, the common ESP32 module size; an 8 MB board runs this image and
-# leaves its upper half unused. The two-slot OTA table in partitions.csv is
-# applied at flash time (espflash --partition-table; see the Makefile),
-# which is how esp-idf-sys expects custom tables, so the PARTITION_TABLE_CUSTOM
-# keys stay unset here.
+# leaves its upper half unused. espflash.toml and `sign-firmware` apply the
+# two-slot OTA table in partitions.csv, which is how esp-idf-sys expects custom
+# tables, so the PARTITION_TABLE_CUSTOM keys stay unset here.
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
 
@@ -45,18 +44,15 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 # plus a SHA-256. This guards the network/OTA path; it is not boot-time or
 # physical-flash verification (that needs Secure Boot, roadmap #340), because
 # SECURE_SIGNED_ON_BOOT is unavailable for the RSA scheme without Secure Boot.
-# The image is built secure-padded but unsigned; the signature block is appended
-# after the build (Makefile), so the private key never touches the
-# build. The RSA (Secure Boot v2) scheme requires ESP32 chip revision 3.0
-# (ECO3); revisions 0-2 lack the v2 signature support and are not supported.
+# `sign-firmware` pads the image and appends the signature block after the
+# build, so the private key never touches the build. The RSA (Secure Boot v2)
+# scheme requires ESP32 chip revision 3.0 (ECO3); revisions 0-2 lack the v2
+# signature support and are not supported.
 CONFIG_ESP32_REV_MIN_3=y
 CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT=y
 CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME=y
 CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT=y
-# Build the image unsigned so the private key never reaches the build machine;
-# the Makefile appends the RSA signature block afterward with espsecure.py,
-# using a generated development key for dev/QEMU builds and the maintainer key in
-# release CI. Left on, the build would sign in-tree and demand a private key here.
+# Left on, the build would sign the image and demand a private key here.
 CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=n
 
 # Rebuilding one commit yields byte-identical images: the app and bootloader

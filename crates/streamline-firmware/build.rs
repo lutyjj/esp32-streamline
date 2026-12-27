@@ -16,14 +16,16 @@ fn main() {
 /// `Content-Encoding: gzip`.
 fn compress_embedded_assets() {
     let out_dir = std::env::var("OUT_DIR").expect("cargo sets OUT_DIR");
+    println!("cargo::rerun-if-env-changed=STREAMLINE_CONSOLE");
+    let console = std::env::var("STREAMLINE_CONSOLE")
+        .expect("STREAMLINE_CONSOLE names the console's page; `nix develop .#firmware` sets it");
     for (source, compressed) in [
-        ("console.html", "index.html.gz"),
+        (console.as_str(), "index.html.gz"),
         ("../../docs/openapi.json", "openapi.json.gz"),
     ] {
         println!("cargo::rerun-if-changed={source}");
-        let bytes = std::fs::read(source).unwrap_or_else(|error| {
-            panic!("cannot read {source}: {error}; build it with: make firmware-console-asset")
-        });
+        let bytes =
+            std::fs::read(source).unwrap_or_else(|error| panic!("cannot read {source}: {error}"));
         let target = Path::new(&out_dir).join(compressed);
         let file = std::fs::File::create(&target)
             .unwrap_or_else(|error| panic!("cannot create {}: {error}", target.display()));

@@ -69,9 +69,17 @@ or `weekly` without a reboot.
 image regardless of version. A custom install uses the same signature and
 checksum verification as a release install.
 
-1. Run `make firmware-artifacts`. It creates
-   `dist/firmware/streamline-dev-ota.bin` and `SHA256SUMS`.
-2. Serve the artifacts on the LAN using an HTTP server.
+1. Build and sign the image with the [key that the device trusts](#signing-keys-and-development-builds):
+
+   ```sh
+   nix build .#firmware
+   nix run .#sign-firmware -- result crates/streamline-firmware/.dev_signing_key.pem dist
+   ```
+
+   This writes `dist/streamline-<ver>-ota.bin` and `dist/SHA256SUMS`. In the
+   [firmware's development shell](../CONTRIBUTING.md#firmware), `sign-firmware` also takes
+   Cargo's `target/xtensa-esp32-espidf/release`.
+2. Serve the image on the LAN using an HTTP server.
 3. Submit the image URL and its digest through the API or Maintenance → Updates →
    Install a custom image.
 
@@ -82,22 +90,19 @@ remain in the request; status, logs, and diagnostics identify the source only as
 
 ### Signing keys and development builds
 
-For a device enrolled with the development key, build with
-`make firmware-artifacts VERSION=dev` and install
-`dist/firmware/streamline-dev-ota.bin` through the custom-image API. Keep the
-same development key between builds. This path needs no CI signing. Disable
-automatic release updates while the device trusts a development key.
+A device enrolled with a development key installs only what that key signed. Keep the
+same key between builds, and disable automatic release updates while the device
+trusts it.
 
-To test a revision on a release-key device, dispatch the **CI** workflow on its
-branch with **Sign this revision for testing on release-key devices** enabled:
+To test a revision on a release-key device, dispatch the **Sign firmware** workflow on its
+branch:
 
 ```sh
-gh workflow run ci.yml --ref <branch> -f sign_firmware=true
+gh workflow run sign.yml --ref <branch>
 ```
 
-The manual run builds and checks the firmware, signs the hardware image with the
-repository's signing key, and uploads `signed-firmware-<commit>` as a three-day
-workflow artifact. Download it with `gh run download <run-id> -n
+The run builds the firmware, signs it with the repository's signing key, and uploads
+`signed-firmware-<commit>` as a three-day workflow artifact. Download it with `gh run download <run-id> -n
 signed-firmware-<commit>`, then install its OTA image through the custom-image
 API. This does not publish a release or change automatic-update assets. Only
 maintainers who can dispatch workflows can request this signing operation;
@@ -108,8 +113,8 @@ For unattended transport tests, also set `test_source=true`. This build replaces
 captured PCM with a 1 kHz square wave while preserving real I2S read timing,
 Wi-Fi, and the selected transport. It reports `firmware_variant: test-source` in
 status and the console. The normal image reports `standard` and excludes the
-generator. Install the normal image after testing. Local builds select the same
-variant with `make firmware-artifacts FEATURES=test-source`.
+generator. Install the normal image after testing. `nix build .#firmware.test-source`
+builds the same variant.
 
 A device accepts only the key in **signature block 0 of its running image**.
 ESP-IDF signed-on-update mode compares only block 0 of the incoming image against
@@ -206,16 +211,22 @@ It requires ESP32 revision 3.0 or later. No eFuse is burned. Physical serial
 flashing can replace the trusted image, so this protects the OTA path rather than
 boot-time or physical-flash integrity.
 
-The build produces a secure-padded application; `espsecure.py sign_data --version 2`
-appends the signature. Release CI signs with `FIRMWARE_SIGNING_KEY`, held in its
-release secret and removed after signing. The private key never enters the build.
+`nix run .#sign-firmware` makes a secure-padded image from a build and appends the signature
+with `espsecure`. Release CI gives it `FIRMWARE_SIGNING_KEY`, a secret of the repository,
+through a pipe. The private key never enters the build. The images of the QEMU tests are
+signed with a key that their build makes and throws away.
 
-Development and QEMU builds use the gitignored
-`crates/streamline-firmware/.dev_signing_key.pem`, generated on first use. Keep this key
-for subsequent installs on devices enrolled with it. To supply a different key,
-run `make firmware-artifacts SIGNING_KEY=my_key.pem`. A missing explicit key
-fails the build; it does not generate a substitute. Serial-flash the resulting
-full image to enroll that key. See [signing-key constraints](#signing-keys-and-development-builds).
+A development key stays on your computer. Make it once, in the
+[firmware's development shell](../CONTRIBUTING.md#firmware) and the root of the repository,
+at the path that git ignores:
+
+```sh
+espsecure generate-signing-key --version 2 --scheme rsa3072 crates/streamline-firmware/.dev_signing_key.pem
+```
+
+To enroll a device with it, sign a build and write the full image over USB:
+`espflash write-bin --chip esp32 0x0 dist/streamline-<ver>-full.bin`. See
+[signing-key constraints](#signing-keys-and-development-builds).
 
 ## Security
 
@@ -247,7 +258,7 @@ flash time, not by OTA.
 
 ## Build artifacts
 
-`make firmware-artifacts` creates signed images and lists their digests in
+`nix run .#sign-firmware` creates signed images and lists their digests in
 `SHA256SUMS`:
 
 - `streamline-<ver>-full.bin`: partition table, rollback-enabled bootloader, and

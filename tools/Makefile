@@ -9,7 +9,6 @@ CAP ?=
 
 # Without DEVICE the hardware run skips the API suite. The admin key streams over
 # container stdin, so it never appears in output, arguments or container metadata.
-FLASH_IMAGE ?= $(REPO_ROOT)/dist/firmware/streamline-qemu-full.bin
 DEVICE ?= $(call dotenv,STREAMLINE_DEVICE)
 # A bridge advertising on the device's network, as host:port, for the discovery test.
 SMOKE_BRIDGE ?= $(call dotenv,STREAMLINE_SMOKE_BRIDGE)
@@ -26,7 +25,10 @@ LOCK_RUN := $(CONTAINER) run --rm --user "$(shell id -u):$(shell id -g)" \
 INPUT_DIRS = $(sort $(dir $(abspath $(REF))) $(dir $(abspath $(CAP))))
 INPUT_MOUNTS = $(foreach d,$(INPUT_DIRS),-v "$(d):$(d):ro")
 
-.PHONY: lock-image dev-image image qemu-image lint lock lock-upgrade lock-check test analyze pcap icons smoke-qemu smoke-device
+.PHONY: check lock-image dev-image image qemu-image lint lock lock-upgrade lock-check test analyze pcap icons smoke-qemu smoke-device
+
+# What CI runs, beside the QEMU smoke.
+check: lock-check lint test image qemu-image
 
 lock-image:
 	$(CONTAINER) build -f Dockerfile --target lock-tool -t $(LOCK_IMAGE) .
@@ -75,8 +77,6 @@ icons: image
 qemu-image:
 	$(CONTAINER) build -f Dockerfile --target qemu-runner -t $(QEMU_IMAGE) .
 
-OTA_IMAGE ?= $(REPO_ROOT)/dist/firmware/streamline-qemu-ota.bin
-FAILURE_IMAGE ?= $(REPO_ROOT)/dist/firmware/streamline-qemu-fail-management-ota.bin
 # Parallel pytest-xdist workers. `auto` sizes them to the CPUs the container
 # may use, by the per-worker budget in smoke/conftest.py; empty runs one test
 # at a time.
@@ -84,14 +84,12 @@ SMOKE_JOBS ?= auto
 API_CONTRACT := $(REPO_ROOT)/docs/openapi.json
 CONTRACT_MOUNT := -v "$(API_CONTRACT):/contract/openapi.json:ro" -e STREAMLINE_API_CONTRACT=/contract/openapi.json
 smoke-qemu: qemu-image
-	@test -f "$(FLASH_IMAGE)" || (echo "FLASH_IMAGE=$(FLASH_IMAGE) not found; build it with: make firmware-qemu-artifacts" >&2; exit 2)
-	@test -f "$(OTA_IMAGE)" || (echo "OTA_IMAGE=$(OTA_IMAGE) not found; build it with: make firmware-qemu-artifacts" >&2; exit 2)
-	@test -f "$(FAILURE_IMAGE)" || (echo "FAILURE_IMAGE=$(FAILURE_IMAGE) not found; build it with: make firmware-qemu-artifacts" >&2; exit 2)
 	mkdir -p .smoke-qemu
+	images=$$(nix build "$(REPO_ROOT)#test-images" --no-link --print-out-paths) && \
 	$(CONTAINER) run --rm --user "$(CONTAINER_HOST_USER)" -e HOME=/tmp \
-		-v "$(abspath $(FLASH_IMAGE)):/flash.bin:ro" \
-		-v "$(abspath $(OTA_IMAGE)):/ota.bin:ro" \
-		-v "$(abspath $(FAILURE_IMAGE)):/failure.bin:ro" \
+		-v "$$(echo $$images/qemu/*-full.bin):/flash.bin:ro" \
+		-v "$$(echo $$images/qemu/*-ota.bin):/ota.bin:ro" \
+		-v "$$(echo $$images/qemu-fail-management/*-ota.bin):/failure.bin:ro" \
 		-v "$(CURDIR)/.smoke-qemu:/evidence" \
 		-v "$(CURDIR):/workspace" -w /workspace $(CONTRACT_MOUNT) \
 		-e PYTHONPATH=/workspace/src -e STREAMLINE_QEMU_IMAGE=/flash.bin \

@@ -9,8 +9,8 @@ and [architecture](docs/architecture.md#document-ownership) maps the docs.
 You need [Nix](https://nixos.org/download/) with flakes, and Docker or Podman.
 `nix develop` opens a shell with every other tool.
 
-The flake builds everything but the firmware: the Rust core, which holds the device's
-logic and runs on any computer, the bridge with its container images, and the web pages:
+The flake builds the Rust core, which holds the device's logic and runs on any computer,
+the firmware around it, the bridge with its container images, and the web pages:
 
 ```sh
 nix flake check                        # every test, types, clippy, formatting, the contracts
@@ -24,36 +24,40 @@ pnpm --dir web test                    # only the pages' unit tests
 A check also runs alone, such as `nix build .#checks.x86_64-linux.bridge-tests`. The one
 that runs the container images, `containers`, starts virtual machines and needs KVM.
 
-The firmware and the developer tools run in containers, through `make`:
+The developer tools run in containers: `make tools-check` checks them, and the
+[tools guide](tools/README.md) lists their commands.
+
+### Firmware
+
+The firmware builds on Linux. Espressif's toolchain has a development shell of its own,
+where Cargo builds in place and compiles only what changed:
 
 ```sh
-make help                              # every target
-make lint && make test                 # device clippy, mypy --strict; tests
-make firmware-build                    # cross-compile the firmware
+nix develop .#firmware
+cd crates/streamline-firmware
+cargo build --release                  # add --features test-source for a test tone
+cargo run --release                    # also flash the board on USB and show its log
+espflash monitor --chip esp32          # only show the log
 ```
 
-### Flashing and serial
+`cargo run` also writes the bootloader and the partition table that updates over the air
+depend on, as `espflash.toml` and `.cargo/config.toml` tell espflash. The program it flashes is
+not signed, so the board then accepts no update over the air. To install a build over the
+air, or to flash a board that keeps updating, [sign it](docs/ota.md#custom-image-installs-development).
 
-Flashing (`make firmware-flash`), the serial monitor (`make firmware-monitor`),
-bounded capture (`make firmware-capture CAPTURE_SECS=30`), and the device smoke
-(`make tools-smoke-device`) run on the host, because Docker Desktop on macOS
-cannot reliably expose serial devices. The development shell has the `espflash`
-and Python they need. On Linux, your user also needs the serial device's group,
-usually `dialout`.
+To see where the flash goes, `nix run nixpkgs#bloaty -- -d sections,symbols
+target/xtensa-esp32-espidf/release/streamline-firmware` lists the largest symbols.
 
-Flash with `make firmware-flash`, not a bare `espflash flash`: the target also
-writes the rollback bootloader and the two-slot partition table that OTA
-updates depend on, with a flash-size header that matches the chip.
+### Serial port
 
-espflash selects the serial port. When exactly one USB serial adapter is
-attached and espflash recognizes it (CP210x, CH340) or remembers it, every
-serial target uses it. Otherwise set `ESPFLASH_PORT`, for example
-`ESPFLASH_PORT=/dev/ttyUSB0 make firmware-capture`; for a single unrecognized
-adapter, `make firmware-flash` offers to remember it. Without that setting,
-`firmware-capture` and `tools-smoke-device` fail when several adapters are
-attached. With one unrecognized adapter, `tools-smoke-device` fails, and
-`firmware-capture` fails too unless it runs in a terminal, where it waits at
-espflash's port prompt until its window ends.
+Your user needs the serial device's group, usually `dialout`. The device smoke
+(`make tools-smoke-device`) reads the port too, from the default development shell.
+
+espflash selects the port. When exactly one USB serial adapter is
+attached and espflash recognizes it (CP210x, CH340) or remembers it, espflash
+uses it. Otherwise set `ESPFLASH_PORT`, for example to `/dev/ttyUSB0`; for a single
+unrecognized adapter, `cargo run` offers to remember it. A script reads the log for a
+fixed time with `timeout 30 espflash monitor --chip esp32 --non-interactive`.
 
 A device on the network needs no serial port to be read: it serves its log at
 `GET /api/logs` and its last crash dump at `GET /api/coredump/image`. See
@@ -63,8 +67,7 @@ A device on the network needs no serial port to be read: it serves its log at
 
 `flake.lock` pins the shell. To load it on entering the checkout with direnv,
 run `echo 'use flake' > .envrc && direnv allow` once; git ignores `.envrc` and
-`.direnv/`. The device's toolchain stays in the firmware image, and the
-container runtime is the system's: on NixOS, enable
+`.direnv/`. The container runtime is the system's: on NixOS, enable
 `virtualisation.docker.enable` or `virtualisation.podman.enable`.
 
 ### Web pages
@@ -109,8 +112,8 @@ not guarantee availability for every image. Local Docker configuration is unchan
 - Branch from `mainline`; do not push to it directly.
 - Use [Conventional Commits](https://www.conventionalcommits.org)
   (`feat:`, `fix:`, `ci:`, `docs:`, `refactor:`, …).
-- `nix flake check` and `make lint && make test` must pass; CI runs the flake's
-  checks and the matching component checks.
+- `nix flake check` must pass, and `make tools-check` after a change to the tools. CI
+  runs both.
 - Follow the component contract in [AGENTS.md](AGENTS.md). It binds humans
   and AI agents alike.
 

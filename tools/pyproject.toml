@@ -22,7 +22,6 @@ dependencies = [
 
 [project.scripts]
 streamline-analyze = "streamline_tools.analysis.report:main"
-streamline-capture = "streamline_tools.serial_capture:main"
 streamline-pcm-source = "streamline_tools.pcm_source:main"
 streamline-smoke = "streamline_tools.smoke:main"
 

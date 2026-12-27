@@ -434,8 +434,7 @@ console's and linen's own classes.
 | Bridge console requests relative to its own page | A path prefix in front of the bridge, as Home Assistant's ingress puts one, keeps working without the bridge rewriting the page |
 | Two request lanes in the transport | The device's server keeps four sockets and closes the least recently used when another arrives; the console holds at most two, status reads in one lane and every other request in the other, so the poll never waits behind the console's own queue |
 
-`make firmware-artifacts` measures the embedded console against the OTA slot
-through `ota-size-check`.
+`nix flake check` fails when the image with the embedded console does not fit its OTA slot.
 
 ## QEMU Image Variant
 
@@ -445,8 +444,7 @@ the production image can boot under emulation only until Wi-Fi bring-up. The
 emulated OpenCores Ethernet MAC (`-nic user,model=open_eth`) and skips audio
 bring-up. It shares the hardware image's bootloader, partition table, NVS,
 board resolution, HTTP API, and embedded console.
-`make firmware-qemu-artifacts` builds it, and
-`make tools-smoke-qemu` runs the emulated-device test suite against it.
+`make tools-smoke-qemu` builds it and runs the emulated-device test suite against it.
 
 Two limits bound what emulation can prove. Radio, capture, and codec behavior
 exist only on hardware, so the device smoke stays the release gate. And a

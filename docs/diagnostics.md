@@ -54,7 +54,7 @@ Every line the firmware and ESP-IDF write once capture starts: Wi-Fi
 association and loss, the codec bring-up, TLS handshake failures, OTA progress
 and its verdict, and each warning any component raises, apart from the HTTP
 warnings and PCM connection errors below. The capture does not change serial
-output: `make firmware-monitor` shows the same lines, and the exceptions below
+output: [the serial port](../CONTRIBUTING.md#serial-port) shows the same lines, and the exceptions below
 are off at their source, so serial lacks them too.
 
 Wi-Fi disconnects include the SDK reason code and signal level. Connection
@@ -211,7 +211,7 @@ need the admin key, for the same reason their endpoints do.
 
 ## When serial is still the answer
 
-Reach for [`make firmware-monitor`](../CONTRIBUTING.md#flashing-and-serial) when the device
+Reach for [the serial port](../CONTRIBUTING.md#serial-port) when the device
 does not reach the network at all or when the earliest boot lines matter.
 Everything else is readable over the API.
 

@@ -5,8 +5,9 @@
 }:
 
 # What the flake offers for one system. A file in packages/ is a package of the
-# flake and a file in checks/ is one of its checks; each names what it needs, from
-# nixpkgs or from this scope, as an argument.
+# flake, a file in checks/ is one of its checks and a file in devshells/ is one of its
+# development shells; each names what it needs, from nixpkgs or from this scope, as an
+# argument.
 let
   load =
     callPackage: directory: lib.packagesFromDirectoryRecursive { inherit callPackage directory; };
@@ -17,8 +18,8 @@ let
     self:
     load self.callPackage ./packages
     // {
-      # The latest stable release the lock file knows. The device program needs
-      # Espressif's own toolchain, which its container image holds.
+      # The latest stable release the lock file knows. The device program builds with
+      # Espressif's own.
       toolchain = pkgs.rust-bin.stable.latest.minimal.override {
         extensions = [
           "clippy"
@@ -36,8 +37,13 @@ let
         withWebkit = false;
       };
 
-      # What the builds of the Rust workspace share, and those of the web pages.
-      cargoWorkspace = self.callPackage ./cargo-workspace.nix { };
+      esp-idf = self.callPackage ./esp-idf.nix { };
+      esp-rust = self.callPackage ./esp-rust.nix { };
+
+      # What the builds of the core share, those of the device program, and those of the
+      # web pages.
+      coreCrate = self.callPackage ./core-crate.nix { };
+      firmwareCrate = self.callPackage ./firmware-crate.nix { };
       pnpmWorkspace = self.callPackage ./pnpm-workspace.nix { };
 
       formatter = self.callPackage ./formatter.nix { };
@@ -56,5 +62,5 @@ in
     // {
       formatting = scope.formatter.check ../.;
     };
-  devShells.default = scope.callPackage ./devshell.nix { };
+  devShells = available (load scope.callPackage ./devshells);
 }

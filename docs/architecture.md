@@ -38,11 +38,11 @@ The PCM path is one-way. The control path is API-first: the embedded console cal
 | `bridge` | PCM producer admission, per-source playout, loss concealment, HTTP WAV delivery, Sendspin publishing to Music Assistant, optional lossless recordings, bridge status | Device configuration, source detection, playback, multiroom sync, media-library management |
 | `ha-addon` | Home Assistant Supervisor metadata and options, the app's documentation and AppArmor profile | Bridge runtime behavior |
 | `tools` | Developer-only capture analysis, bounded serial capture, the Home Assistant app's icon renders, and the boot/API smoke harness for QEMU-emulated and USB-connected devices | Product runtime behavior |
-| `flake.nix`, `nix` | The builds and checks of the Rust core, the bridge, its container images and the web pages, the generated contracts and API clients, the checks of the whole repository, formatting, the development shell | The device image, component behavior |
-| `.github`, Makefiles | Change selection, the firmware and tools checks, release assembly, publishing | Component behavior |
+| `flake.nix`, `nix` | The builds and checks of the Rust core, the firmware, the bridge, its container images and the web pages, firmware signing, the generated contracts and API clients, the checks of the whole repository, formatting, the development shells | Component behavior |
+| `.github`, Makefiles | Change selection, the tools checks, release assembly, publishing | Component behavior |
 
-The flake builds the Rust core, the bridge and the web pages. The firmware and the
-tools build from public base images and own their dependency and tool configuration.
+The flake builds the firmware, the bridge and the web pages. The tools build from
+public base images and own their dependency and tool configuration.
 The firmware embeds the device console that `nix build .#web` makes, and the bridge
 package holds the bridge console. Two container images hold that package: the
 standalone bridge, and the Home Assistant app, which starts the bridge with the
@@ -54,8 +54,8 @@ same change:
 
 | Group | Cadence | Carries | Proof |
 |---|---|---|---|
-| `host` | Weekly | The Nix flake's inputs, which carry the bridge's Python and its packages, the tools' uv lockfile, and every Dockerfile outside the firmware | CI without a device; only the advisory QEMU smoke exercises the tools image's QEMU runner |
-| `firmware` | Monthly | Cargo and the firmware image | The QEMU smoke, plus a device for network, TLS, or audio changes |
+| `host` | Weekly | The Nix flake's inputs, which carry the bridge's Python and its packages, the tools' uv lockfile, and the tools' Dockerfile | CI without a device; only the advisory QEMU smoke exercises the tools image's QEMU runner |
+| `firmware` | Monthly | Cargo | The QEMU smoke, plus a device for network, TLS, or audio changes |
 | `github-actions` | Weekly | Workflow and composite action pins | CI itself, so these stay apart from the updates CI judges |
 
 `nix run .#audit` looks up the lock files of Cargo, pnpm and uv, and the bridge's Python
@@ -71,9 +71,11 @@ and the audit reports their advisories. `@playwright/test` follows the
 flake's `playwright-driver`, so an update of the flake's inputs can need both to
 move; `nix flake check` fails while they differ.
 
-The firmware Dockerfile pins the official ESP-IDF source and provides it through
-`IDF_PATH`. Cargo pins the Rust bindings for that SDK. Validate these pins
-together with the firmware build and QEMU smoke; network, TLS, and audio
+Two pins of the firmware are updated by hand. `nix/esp-idf.nix` pins ESP-IDF, whose own
+list of tools names the compiler for the C code and its hash, and the components that the
+firmware takes from Espressif's registry. `nix/esp-rust.nix` pins Espressif's build of Rust, the only
+one that compiles for the ESP32. Cargo pins the Rust bindings for ESP-IDF. Validate
+these pins together with `nix flake check` and the QEMU smoke; network, TLS, and audio
 changes also need the hardware proof in `AGENTS.md`.
 
 ## Firmware boundaries
@@ -277,29 +279,26 @@ downstream systems.
 
 ## Build, CI, and release
 
-The flake is the command interface of the Rust core, the bridge and the web pages: `nix flake check`, `nix fmt` and `nix run .#generate`. Make is that of the firmware and the tools, which build in containers. Each component Makefile exposes the verbs that apply to it, and the root Makefile forwards `make <component>-<verb>`. Keep build mechanics behind these commands so local runs and CI execute the same ones.
+The flake is the command interface of the firmware, the bridge and the web pages: `nix flake check`, `nix fmt` and `nix run .#generate`. Make is that of the tools, which build in containers: `make tools-<verb>`. Keep build mechanics behind these commands so local runs and CI execute the same ones.
 
-The Check workflow runs `nix flake check` on every change: the tests and clippy of the Rust core, the tests and types of the bridge and the web pages, the pages' journeys in a browser beside a real bridge, formatting, the links between the documents, secrets in tracked files, one version across the release's files, and whether `docs/` holds the contracts the core and the bridge generate. It also runs both container images in virtual machines: the bridge from its Compose file, and the Home Assistant app confined by its AppArmor profile. A second job builds the images, starts the bridge and runs its tests on aarch64. The CI workflow reads component ownership from `.github/ci-paths.yml` and runs `make tools-check` and the firmware job for the changes that reach them. The firmware job also runs for console changes, because the image embeds the console, and it fails when the packaged image exceeds its OTA slot minus a safety margin. The shared `firmware-cache` action owns cache restore, ownership handoff, and reclaim for verification and publishing. CI alone saves cache entries. `CI complete` aggregates change detection, the tools check and the firmware build. It does not wait for advisory jobs.
+The Check workflow runs `nix flake check` on every change: the tests of the Rust core, clippy over the core and over each variant of the firmware, signed images of the firmware that fit their partition, the tests and types of the bridge and the web pages, the pages' journeys in a browser beside a real bridge, formatting, the links between the documents, secrets in tracked files, one version across the release's files, and whether `docs/` holds the contracts the core and the bridge generate. It also runs both container images in virtual machines: the bridge from its Compose file, and the Home Assistant app confined by its AppArmor profile. A second job builds the images and the firmware, starts the bridge and runs its tests on aarch64. The CI workflow runs `make tools-check` and the QEMU smoke for the changes that reach them.
 
-`QEMU device smoke (advisory)` runs automatically for device-contract,
-smoke-harness, QEMU helper, tools-image, and firmware changes, using images
-built from the tested commit. Its failures remain visible and retain
+`QEMU device smoke (advisory)` runs the firmware of the tested commit in an
+emulator. Its failures remain visible and retain
 [failure artifacts](../tools/README.md#debug-a-failed-emulated-run), but do not block merging.
 Intermittent emulator crashes and boot failures make this suite unsuitable as
 a required check. Host tests do not replace its ESP-IDF, NVS, and OTA
-integration coverage; a passing `CI complete` does not prove those paths work.
-QEMU image compilation remains required. Reassess the advisory policy when
+integration coverage. Reassess the advisory policy when
 the [tracked emulator failures](https://github.com/lutyjj/esp32-streamline/issues/430)
 are resolved and repeated runs are reliable.
 
 To request the suite regardless of changed paths, run the **CI** workflow
-manually with `run_qemu` enabled, or use `make smoke-qemu` to build and test
-the images in containers. The QEMU job reports failures without automatic
+manually, or use `make tools-smoke-qemu`. The QEMU job reports failures without automatic
 retries or expected-failure markers.
 
 release-please owns the release lifecycle: `release-please-config.json` declares every version owner and lockfile, a generated release PR carries the version bump and changelog, and merging it creates the tag and a draft GitHub release. Publication verifies that exact commit and that its firmware rebuilds byte-for-byte, pushes write-once versioned images of the bridge and the Home Assistant app for each architecture, joins them into one multi-architecture image each, attaches the Compose file and the firmware artifacts with an SPDX SBOM, and binds provenance attestations to every asset and image digest and SBOM attestations to the firmware and each single-platform image. It verifies those attestations before it publishes the release, and only then moves the `latest` image aliases and the WebFlasher site. The [OTA reference](ota.md) owns image layout and rollback behavior. [CONTRIBUTING](../CONTRIBUTING.md#releases) owns the operator steps.
 
-The Makefiles remain routing and reproducibility boundaries. Keep component logic in language-native code and split reusable GitHub workflow mechanics into actions when more than one workflow owns the same lifecycle.
+Keep component logic in language-native code and split reusable GitHub workflow mechanics into actions when more than one workflow owns the same lifecycle.
 
 ## Naming
 

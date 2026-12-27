@@ -1,7 +1,7 @@
-{ craneLib, cargoWorkspace }:
+{ craneLib, coreCrate }:
 
 craneLib.cargoClippy (
-  cargoWorkspace.args
+  coreCrate.args
   // {
     cargoClippyExtraArgs = "--all-targets -- --deny warnings";
   }

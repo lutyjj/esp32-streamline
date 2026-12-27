@@ -39,12 +39,6 @@ updates:
       - dependency-type: all
     multi-ecosystem-group: firmware
 
-  - package-ecosystem: docker
-    directory: /crates/streamline-firmware
-    patterns:
-      - "*"
-    multi-ecosystem-group: firmware
-
   - package-ecosystem: uv
     directory: /tools
     patterns:

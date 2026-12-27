@@ -12,8 +12,8 @@ test = false
 
 [features]
 # QEMU image variant: network over the emulated OpenCores Ethernet MAC
-# instead of Wi-Fi, audio bring-up skipped. Built by `make firmware-qemu-artifacts`;
-# never part of a hardware release image.
+# instead of Wi-Fi, audio bring-up skipped. Never part of a hardware release
+# image.
 qemu = []
 qemu-fail-management = ["qemu"]
 test-source = ["streamline-core/test-source"]
@@ -37,14 +37,8 @@ flate2 = "1"
 [package.metadata.esp-idf-sys]
 # Relative to the workspace, unlike the paths below.
 esp_idf_sdkconfig_defaults = ["crates/streamline-firmware/sdkconfig.defaults"]
-
-[[package.metadata.esp-idf-sys.extra_components]]
-remote_component = { name = "espressif/mdns", version = "1.15.0" }
-
-# ESP-IDF 6 ships Ethernet PHY drivers as components; esp-idf-svc's OpenETH
-# driver for the QEMU image needs DP83848. Hardware images do not link it.
-[[package.metadata.esp-idf-sys.extra_components]]
-remote_component = { name = "espressif/dp83848", version = "1.1.0" }
+# nix/esp-idf.nix holds every component.
+esp_idf_component_manager = false
 
 [[package.metadata.esp-idf-sys.extra_components]]
 bindings_header = "bindings.h"

@@ -180,10 +180,6 @@ jobs:
       TAG: ${{ inputs.tag }}
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.verify.outputs.version }}
-      CONTAINER_USER: 0:0
-      CONTAINER_CARGO_HOME: /cargo-cache
-      FIRMWARE_CARGO_CACHE_PATH: .cargo-home
-      FIRMWARE_EMBUILD_CACHE_PATH: .embuild
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -191,9 +187,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Runner setup must happen before switching to the release tree so a
-      # recovery run can use current infrastructure with the original sources.
-      - uses: ./.github/actions/docker-mirror
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
 
       - name: Check out the verified release commit
@@ -201,53 +194,18 @@ jobs:
           SHA: ${{ needs.verify.outputs.sha }}
         run: git switch --detach "$SHA"
 
-      # CI owns cache writes. Publishing restores the same cache lifecycle and
-      # leaves its contents reusable by the next firmware verification.
-      - name: Restore firmware caches
-        uses: ./.github/actions/firmware-cache
-        with:
-          operation: restore
-          container-user: ${{ env.CONTAINER_USER }}
-          cargo-cache-path: ${{ env.FIRMWARE_CARGO_CACHE_PATH }}
-          embuild-cache-path: ${{ env.FIRMWARE_EMBUILD_CACHE_PATH }}
-
-      - name: Build firmware and prove reproducibility
+      - name: Build the firmware two times and compare the files
         run: |
-          make firmware-build \
-            CONTAINER_EXTRA_FLAGS="-v $PWD/$FIRMWARE_CARGO_CACHE_PATH:$CONTAINER_CARGO_HOME"
-          make firmware-repro-check VERSION="$VERSION" \
-            CONTAINER_EXTRA_FLAGS="-v $PWD/$FIRMWARE_CARGO_CACHE_PATH:$CONTAINER_CARGO_HOME"
+          nix build .#firmware
+          nix build .#firmware.from-scratch --out-link result-from-scratch
+          diff --recursive result result-from-scratch
 
-      # The maintainer's RSA-3072 key signs the release images so the firmware
-      # accepts them over the air (issue #337); the device rejects any image the
-      # key did not sign. The private key exists only in the FIRMWARE_SIGNING_KEY
-      # secret — written to a gitignored file for the containerized signer and
-      # shredded right after, so it never lands in target/, dist/, or a layer.
-      - name: Materialize the firmware signing key
+      # Devices accept only images that this key signed (docs/ota.md#firmware-signing). It
+      # reaches the signer through a pipe, so no file holds it.
+      - name: Sign the firmware
         env:
           FIRMWARE_SIGNING_KEY: ${{ secrets.FIRMWARE_SIGNING_KEY }}
-        run: |
-          umask 077
-          test -n "$FIRMWARE_SIGNING_KEY" || { echo "FIRMWARE_SIGNING_KEY secret is not set" >&2; exit 1; }
-          printf '%s\n' "$FIRMWARE_SIGNING_KEY" > crates/streamline-firmware/.release_signing_key.pem
-
-      - name: Package signed firmware
-        run: |
-          make firmware-package VERSION="$VERSION" \
-            SIGNING_KEY=.release_signing_key.pem \
-            CONTAINER_EXTRA_FLAGS="-v $PWD/$FIRMWARE_CARGO_CACHE_PATH:$CONTAINER_CARGO_HOME"
-
-      - name: Shred the firmware signing key
-        if: always()
-        run: shred -u crates/streamline-firmware/.release_signing_key.pem 2>/dev/null || rm -f crates/streamline-firmware/.release_signing_key.pem
-
-      - name: Reclaim firmware caches
-        if: always()
-        uses: ./.github/actions/firmware-cache
-        with:
-          operation: reclaim
-          cargo-cache-path: ${{ env.FIRMWARE_CARGO_CACHE_PATH }}
-          embuild-cache-path: ${{ env.FIRMWARE_EMBUILD_CACHE_PATH }}
+        run: nix run .#sign-firmware -- result <(printf '%s\n' "$FIRMWARE_SIGNING_KEY") dist/firmware
 
       # One SPDX SBOM from the locked cargo graph, published beside the
       # binaries and bound to each of them by an SBOM attestation.

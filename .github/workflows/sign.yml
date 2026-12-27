@@ -1,0 +1,36 @@
+name: Sign firmware
+
+# Signs a branch's firmware with the release key, to test it on a device that trusts
+# that key. It publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      test_source:
+        description: Send a test tone in place of the captured audio
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # checks out the repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - run: nix build .#firmware${{ inputs.test_source && '.test-source' || '' }}
+      - name: Sign
+        env:
+          FIRMWARE_SIGNING_KEY: ${{ secrets.FIRMWARE_SIGNING_KEY }}
+        run: nix run .#sign-firmware -- result <(printf '%s\n' "$FIRMWARE_SIGNING_KEY") dist/firmware
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-firmware-${{ github.sha }}
+          path: dist/firmware/
+          retention-days: 3
+          if-no-files-found: error
+          overwrite: true # a second run of the same commit replaces it

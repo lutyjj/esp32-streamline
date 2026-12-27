@@ -1,184 +1,66 @@
 name: CI
 
-# The components that build in containers. check.yml runs the flake's checks.
+# The tools and the emulated device, which run in containers. check.yml runs the rest.
 on:
   push:
     branches: [mainline]
+    paths: &paths
+      - .github/actions/docker-mirror/**
+      - .github/workflows/ci.yml
+      - Cargo.*
+      - Makefile
+      - crates/**
+      - docs/openapi.json
+      - docs/pcm-frame-vectors.json
+      - flake.*
+      - mk/**
+      - nix/**
+      - tools/**
   pull_request:
     branches: [mainline]
+    paths: *paths
+  # The release PR's run, which release-please.yml starts.
   workflow_dispatch:
-    inputs:
-      run_qemu:
-        description: Run the advisory QEMU device smoke suite regardless of changed paths
-        type: boolean
-        default: false
-      sign_firmware:
-        description: Sign this revision for testing on release-key devices (no release publication)
-        type: boolean
-        default: false
-      test_source:
-        description: Replace captured PCM with a test tone in the signed hardware image
-        type: boolean
-        default: false
 
-permissions:
-  contents: read
+permissions: {}
 
 # A newer push replaces a pull request's older run. Each push to mainline keeps
-# its own, since change detection sees only the files of that push.
+# its own.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
-  # `.github/ci-paths.yml` maps paths to the jobs below.
-  changes:
-    name: Detect changed areas
+  tools:
+    name: Tools
     runs-on: ubuntu-latest
     permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      firmware: ${{ steps.filter.outputs.firmware }}
-      tools: ${{ steps.filter.outputs.tools }}
-      qemu_smoke: ${{ steps.filter.outputs.qemu_smoke }}
+      contents: read # checks out the repository
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
-        id: filter
-        with:
-          filters: .github/ci-paths.yml
-
-  tools:
-    name: Tools
-    needs: changes
-    if: ${{ needs.changes.outputs.tools == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/docker-mirror
       - run: make tools-check
 
-  firmware:
-    name: Firmware (clippy · release build)
-    needs: changes
-    if: ${{ needs.changes.outputs.firmware == 'true' || needs.changes.outputs.qemu_smoke == 'true' || inputs.run_qemu || inputs.sign_firmware }}
-    runs-on: ubuntu-latest
-    env:
-      CONTAINER_USER: 0:0
-      CONTAINER_CARGO_HOME: /cargo-cache
-      FIRMWARE_CARGO_CACHE_PATH: .cargo-home
-      FIRMWARE_EMBUILD_CACHE_PATH: .embuild
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: ./.github/actions/docker-mirror
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-
-      - name: Restore firmware caches
-        id: firmware-cache
-        uses: ./.github/actions/firmware-cache
-        with:
-          operation: restore
-          container-user: ${{ env.CONTAINER_USER }}
-          cargo-cache-path: ${{ env.FIRMWARE_CARGO_CACHE_PATH }}
-          embuild-cache-path: ${{ env.FIRMWARE_EMBUILD_CACHE_PATH }}
-
-      - name: Check
-        if: ${{ needs.changes.outputs.firmware == 'true' || inputs.sign_firmware }}
-        run: |
-          make firmware-check \
-            CONTAINER_EXTRA_FLAGS="-v $PWD/$FIRMWARE_CARGO_CACHE_PATH:$CONTAINER_CARGO_HOME"
-
-      - name: Build hardware image for manual signing
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_firmware }}
-        run: |
-          make firmware-build FEATURES="${{ inputs.test_source && 'test-source' || '' }}" \
-            CONTAINER_EXTRA_FLAGS="-v $PWD/$FIRMWARE_CARGO_CACHE_PATH:$CONTAINER_CARGO_HOME"
-
-      - name: Sign the requested test image
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_firmware }}
-        env:
-          FIRMWARE_SIGNING_KEY: ${{ secrets.FIRMWARE_SIGNING_KEY }}
-        run: |
-          umask 077
-          key=crates/streamline-firmware/.release_signing_key.pem
-          trap 'shred -u "$key" 2>/dev/null || rm -f "$key"' EXIT
-          test -n "$FIRMWARE_SIGNING_KEY"
-          printf '%s\n' "$FIRMWARE_SIGNING_KEY" > "$key"
-          unset FIRMWARE_SIGNING_KEY
-          make firmware-package VERSION=dev SIGNING_KEY=.release_signing_key.pem \
-            CONTAINER_EXTRA_FLAGS="-v $PWD/$FIRMWARE_CARGO_CACHE_PATH:$CONTAINER_CARGO_HOME"
-
-      - name: Upload signed test image
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_firmware }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: signed-firmware-${{ github.sha }}
-          overwrite: true
-          path: |
-            dist/firmware/streamline-dev-ota.bin
-            dist/firmware/streamline-dev-full.bin
-            dist/firmware/streamline-dev.elf
-            dist/firmware/SHA256SUMS
-          retention-days: 3
-          if-no-files-found: error
-
-      # Built here because this job owns the warm toolchain caches.
-      - name: Build QEMU variant images
-        run: |
-          make firmware-qemu-artifacts \
-            CONTAINER_EXTRA_FLAGS="-v $PWD/$FIRMWARE_CARGO_CACHE_PATH:$CONTAINER_CARGO_HOME"
-
-      # `overwrite` lets both full and failed-jobs-only reruns find the images.
-      - name: Upload QEMU variant images
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: qemu-firmware-images-${{ github.sha }}
-          overwrite: true
-          path: |
-            dist/firmware/streamline-qemu-full.bin
-            dist/firmware/streamline-qemu-ota.bin
-            dist/firmware/streamline-qemu-fail-management-ota.bin
-            dist/firmware/streamline-qemu.elf
-            dist/firmware/streamline-qemu-fail-management.elf
-          retention-days: 3
-          if-no-files-found: error
-
-      - name: Reclaim firmware caches
-        if: always()
-        uses: ./.github/actions/firmware-cache
-        with:
-          operation: reclaim
-          cargo-cache-path: ${{ env.FIRMWARE_CARGO_CACHE_PATH }}
-          embuild-cache-path: ${{ env.FIRMWARE_EMBUILD_CACHE_PATH }}
-
-      - name: Save firmware caches
-        if: ${{ success() }}
-        uses: ./.github/actions/firmware-cache
-        with:
-          operation: save
-          cargo-cache-path: ${{ env.FIRMWARE_CARGO_CACHE_PATH }}
-          embuild-cache-path: ${{ env.FIRMWARE_EMBUILD_CACHE_PATH }}
-          embuild-cache-hit: ${{ steps.firmware-cache.outputs.embuild-cache-hit }}
-          cargo-cache-hit: ${{ steps.firmware-cache.outputs.cargo-cache-hit }}
-
-  # Advisory: failures stay visible but outside the CI complete result.
+  # Advisory: its failures stay visible, and block nothing.
   qemu-smoke:
     name: QEMU device smoke (advisory)
-    needs: [changes, firmware]
-    if: ${{ needs.changes.outputs.qemu_smoke == 'true' || inputs.run_qemu }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read # checks out the repository
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: ./.github/actions/docker-mirror
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: qemu-firmware-images-${{ github.sha }}
-          path: dist/firmware
+          persist-credentials: false
+      - uses: ./.github/actions/docker-mirror
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       - run: make tools-smoke-qemu
-      - name: Preserve failed QEMU state
+      # The failed device's flash and serial log, and the programs that explain a crash.
+      - name: Collect the failed QEMU state
+        if: failure()
+        run: cp --recursive --dereference "$(nix build .#test-images --no-link --print-out-paths)" tools/.smoke-qemu/images
+      - name: Preserve the failed QEMU state
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -187,25 +69,3 @@ jobs:
           include-hidden-files: true
           retention-days: 3
           if-no-files-found: warn
-
-  # One result for all of the above. Skipped components count as passed.
-  ci-complete:
-    name: CI complete
-    if: ${{ always() }}
-    needs: [changes, tools, firmware]
-    runs-on: ubuntu-latest
-    permissions: {}
-    steps:
-      - name: Verify no required job failed
-        run: |
-          echo "changes=${{ needs.changes.result }} tools=${{ needs.tools.result }} firmware=${{ needs.firmware.result }}"
-          if [ "${{ needs.changes.result }}" != "success" ]; then
-            echo "::error::change detection failed"; exit 1
-          fi
-          for r in "${{ needs.tools.result }}" "${{ needs.firmware.result }}"; do
-            case "$r" in
-              success|skipped) ;;
-              *) echo "::error::a required job did not pass ($r)"; exit 1 ;;
-            esac
-          done
-          echo "All required checks passed."

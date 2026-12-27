@@ -1,0 +1,10 @@
+# How `cargo run` flashes a device over USB. espflash reads this from its working directory.
+baudrate = 921600
+
+[idf]
+bootloader = "../../target/xtensa-esp32-espidf/release/bootloader.bin"
+partition_table = "partitions.csv"
+
+# The chip does not boot from an image that states another size.
+[flash]
+size = "4MB"

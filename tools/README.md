@@ -23,8 +23,6 @@ plus run targets. `nix fmt` formats it.
   reads files into frames, `align` recovers the lag, `transform` scores channel
   mappings, `measure` reports level and spectral stats, and `report` renders
   those typed results behind the `streamline-analyze` CLI.
-- `src/streamline_tools/serial_capture.py`: standalone serial capture tool
-  with its own entry point.
 
 ## Commands
 
@@ -36,9 +34,6 @@ plus run targets. `nix fmt` formats it.
   for capture placement and interpretation.
 - `make tools-icons` renders the Home Assistant app's PNG icons from the
   [icon's one drawing](../docs/icon.md).
-- `streamline-capture`: bounded serial capture. Stdlib-only
-  so `make firmware-capture` can run it with the system `python3`; the serial
-  port is a host resource containers cannot reach.
 - `streamline-pcm-source`: streams the firmware's conformance frames
   (`docs/pcm-frame-vectors.json`) to a bridge in real time and reconnects
   when the bridge drops it. Stdlib-only, so the flake's demo bridge and image
@@ -52,7 +47,7 @@ plus run targets. `nix fmt` formats it.
 
 The tests in `smoke/` see the device through its API, so the same tests run
 on both targets: `make tools-smoke-qemu` boots the QEMU image variant
-(`make firmware-qemu-artifacts`) per test; `make tools-smoke-device` runs
+per test; `make tools-smoke-device` runs
 the suite against the real board's URL after the serial check. Tests that
 need a fresh flash image, serial boot expectations, or destructive lifecycle
 transitions (commissioning persistence, key gating, factory reset, the OTA
@@ -79,16 +74,13 @@ logs in `tools/.smoke-qemu/serial/`. The next run replaces the pytest
 directory, so copy a failed run before running again.
 
 CI uploads this state as `qemu-failure-<commit>-<attempt>` when the smoke job
-fails. Its `qemu-firmware-images-<commit>` artifact includes the matching
-`streamline-qemu.elf` and `streamline-qemu-fail-management.elf`. Both artifacts
-expire after three days.
+fails, with the images of the run and their ELF files in `images/`. The artifact
+expires after three days. `nix build .#test-images` builds the images of a local run.
 
 For a guest panic, extract the core dump from the flash image's `coredump`
-partition, defined in `crates/streamline-firmware/partitions.csv`. Decode it with
-ESP-IDF's `esp-coredump info_corefile -t raw -c crash.bin <matching.elf>` in
-the firmware container. Match the executable to the crashed image, including
-its variant: the panic's ELF digest identifies it. The shared Cargo target
-directory can hold a different variant after packaging.
+partition, defined in `crates/streamline-firmware/partitions.csv`, and decode it as
+[a dump of a device](../docs/diagnostics.md#crash-dumps). Match the ELF file to the crashed
+image, including its variant: the panic's ELF digest identifies it.
 
 These artifacts contain synthetic emulated-device state. Hardware credentials
 and captures remain local; `make tools-smoke-device` does not use this output

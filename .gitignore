@@ -3,14 +3,9 @@
 .ruff_cache/
 __pycache__/
 *.py[cod]
-/.embuild/
-/.cargo-home/
 /target/
-# Firmware signing keys never enter the repository. `make firmware-artifacts`
-# generates the development key on demand; CI materializes the maintainer key
-# from the FIRMWARE_SIGNING_KEY secret and shreds it after signing.
+# The key that signs development builds (docs/ota.md#firmware-signing).
 crates/streamline-firmware/.dev_signing_key.pem
-crates/streamline-firmware/.release_signing_key.pem
 captures/
 .private/
 tools/.smoke-qemu/
@@ -22,8 +17,6 @@ node_modules/
 web/src/generated/
 # What Playwright writes.
 web/test-results/
-# The page the firmware embeds, which its Makefile copies from the flake.
-crates/streamline-firmware/console.html
 # Links to what `nix build` made.
 result
 result-*

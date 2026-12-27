@@ -1,9 +1,9 @@
-{ craneLib, cargoWorkspace }:
+{ craneLib, coreCrate }:
 
 # The device API's OpenAPI document and the PCM frame vectors, as the core
 # generates them.
 craneLib.mkCargoDerivation (
-  cargoWorkspace.args
+  coreCrate.args
   // {
     pnameSuffix = "-contract";
     buildPhaseCargoCommand = ''

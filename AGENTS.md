@@ -119,26 +119,18 @@ until that protocol has generation tooling.
 
 ## The flake builds and checks
 
-The flake builds, formats, lints and tests `crates/streamline-core`, `web/` and
-`bridge/`, builds the container images, and generates the contracts in `docs/`
+The flake builds, formats, lints and tests `crates/`, `web/` and `bridge/`, builds
+the container images, signs the firmware, and generates the contracts in `docs/`
 and the pages' API clients. Each package and check is one file in
 `nix/packages` or `nix/checks`, and a new component starts there.
 
-The firmware (`crates/streamline-firmware/`) and `tools/` build in containers.
-Each owns its Makefile, Dockerfile, dependency pins and tool config, exposes the
-same verbs where they apply (`lint`, `test`, `image`), and includes
-`mk/common.mk` for cross-cutting values. The Rust pins are the workspace's, in the
-root `Cargo.toml` and `Cargo.lock`. `make <component>-<verb>` in the root forwards to
-the component. Prefer these targets over ad-hoc docker invocations.
-
-A Dockerfile starts `FROM` a public image and its pins live in its own files.
-Dependabot refreshes them according to the dependency boundary in
-[`docs/architecture.md`](docs/architecture.md#components). The firmware embeds
-the `device.html` of `nix build .#web`, which its Makefile builds first.
+`tools/` builds in containers, through `make tools-<verb>`. Prefer its targets over
+ad-hoc docker invocations. Its Dockerfile starts `FROM` public images.
+[`docs/architecture.md`](docs/architecture.md#components) says who updates which pin.
 
 ## No unchecked code
 
-Every language passes a strict, pinned check in `nix flake check` or `make lint`:
+Every language passes a strict, pinned check in `nix flake check` or `make tools-check`:
 Rust through rustfmt and `clippy -D warnings`, Python through ruff and
 `mypy --strict` (tests included), the web pages through Biome and `tsc`. Host-side
 Python lives in `tools/`, never as loose scripts. If you add a file type,
@@ -147,10 +139,7 @@ add its check to the flake.
 ## A change is ready only when it is clean
 
 A change is ready to commit only when the changed components build, pass tests,
-and pass formatting and lint. Run `nix flake check`, and for the firmware and the
-tools the matching `make <component>-lint`, `make <component>-test`, and build target. Run `make lint && make test` only for cross-component, CI, release,
-or integration changes, or when explicitly requested. A console-only change needs no local firmware build
-or test: CI runs them, because the image embeds the console.
+and pass formatting and lint. Run `nix flake check`, and for the tools `make tools-check`.
 
 A change also updates any documentation it makes stale, in the same change. If
 the diff alters behavior a doc, comment, or example describes, correct that
@@ -190,10 +179,9 @@ hostnames in examples. Check the artifact before publishing, not after.
 
 ## Keep tools out of the host
 
-Tools come from the flake or from a component's container image, never from the
-host. `nix develop` has the ones that run outside a container, such as cargo for
-the core and `espflash` for the serial port, which containers cannot reach on
-macOS.
+Tools come from the flake or from the tools' container image, never from the
+host. `nix develop` has cargo for the core, and `nix develop .#firmware` has
+Espressif's toolchain and `espflash`.
 
 ## Use branches and pull requests
 
@@ -206,7 +194,7 @@ Use **Conventional Commits** (`feat:`, `fix:`, `ci:`, `docs:`, `refactor:`, …)
 
 ## Do not commit generated or local-only files
 
-Build outputs (`dist/`, `target/`, `.embuild/`), captures
+Build outputs (`dist/`, `target/`), captures
 (`captures/`, `analysis-data/`), and secrets (`.env`) stay out of git. See `.gitignore`; extend it if needed.
 
 ## Releases are release-please's job

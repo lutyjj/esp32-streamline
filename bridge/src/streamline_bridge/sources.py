@@ -1,7 +1,5 @@
 """Source admission, selection, connection ownership, and eviction lifecycle."""
 
-from __future__ import annotations
-
 import contextlib
 import socket
 import threading

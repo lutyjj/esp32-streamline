@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import socket
 import unittest
 from tempfile import TemporaryDirectory

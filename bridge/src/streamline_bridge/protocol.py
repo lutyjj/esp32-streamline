@@ -1,7 +1,5 @@
 """ESP32 StreamLine packet protocol — shared constants and parsing."""
 
-from __future__ import annotations
-
 import struct
 from dataclasses import dataclass
 

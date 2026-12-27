@@ -1,7 +1,5 @@
 """Non-blocking observers of accepted source packets."""
 
-from __future__ import annotations
-
 import logging
 import threading
 from typing import TYPE_CHECKING, Protocol

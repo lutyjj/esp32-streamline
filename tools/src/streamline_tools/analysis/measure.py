@@ -1,7 +1,5 @@
 """Level and spectral statistics for one aligned window."""
 
-from __future__ import annotations
-
 import math
 from dataclasses import dataclass
 from typing import cast

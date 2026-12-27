@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import unittest
 
 from streamline_bridge.sendspin.capture_clock import CaptureClock

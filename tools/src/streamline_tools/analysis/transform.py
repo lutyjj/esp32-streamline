@@ -1,7 +1,5 @@
 """Score simple channel transforms of the capture against the reference."""
 
-from __future__ import annotations
-
 import math
 from dataclasses import dataclass
 from typing import cast

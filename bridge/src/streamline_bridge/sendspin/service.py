@@ -1,7 +1,5 @@
 """Publish each device's bridge source to Music Assistant from a dedicated event loop."""
 
-from __future__ import annotations
-
 import asyncio
 import logging
 import threading

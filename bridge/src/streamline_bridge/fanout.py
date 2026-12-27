@@ -1,7 +1,5 @@
 """HTTP client queues for one playout pipeline."""
 
-from __future__ import annotations
-
 import asyncio
 import contextlib
 import itertools

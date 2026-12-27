@@ -1,7 +1,5 @@
 """TLS 1.3 PSK authentication and persistent transport state (mode + keys)."""
 
-from __future__ import annotations
-
 import json
 import re
 import ssl

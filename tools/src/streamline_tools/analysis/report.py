@@ -1,7 +1,5 @@
 """Compare an ESP32 StreamLine capture against a known reference track."""
 
-from __future__ import annotations
-
 import argparse
 import pathlib
 

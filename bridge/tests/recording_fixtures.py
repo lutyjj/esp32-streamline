@@ -1,7 +1,5 @@
 """Shared fixtures for the recording test modules."""
 
-from __future__ import annotations
-
 import socket
 import tempfile
 import time

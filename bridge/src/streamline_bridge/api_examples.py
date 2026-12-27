@@ -1,7 +1,5 @@
 """Example payloads the contract publishes, which client fixtures derive from."""
 
-from __future__ import annotations
-
 from typing import Any, Final
 
 SOURCE: Final = "192.0.2.10"

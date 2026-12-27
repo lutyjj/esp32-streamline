@@ -1,7 +1,5 @@
 """Packet ordering, loss concealment, and paced playout."""
 
-from __future__ import annotations
-
 import struct
 import threading
 import time

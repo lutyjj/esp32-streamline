@@ -1,7 +1,5 @@
 """Map StreamLine packet sequence numbers onto a receiver capture timeline."""
 
-from __future__ import annotations
-
 from streamline_bridge.protocol import DEFAULT_FORMAT, PcmFormat
 
 SEQUENCE_MODULUS = 1 << 32

@@ -1,7 +1,5 @@
 """Recover the capture-to-reference lag and slice matched windows."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import cast
 

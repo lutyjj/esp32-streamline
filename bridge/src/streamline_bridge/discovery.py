@@ -1,7 +1,5 @@
 """Advertise the PCM listener over DNS-SD so devices can offer this bridge during setup."""
 
-from __future__ import annotations
-
 import ipaddress
 import logging
 import socket

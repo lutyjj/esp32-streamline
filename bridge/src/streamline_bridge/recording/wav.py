@@ -1,7 +1,5 @@
 """Stream PCM into a repairable WAV part file and publish it atomically."""
 
-from __future__ import annotations
-
 import os
 import struct
 from typing import TYPE_CHECKING

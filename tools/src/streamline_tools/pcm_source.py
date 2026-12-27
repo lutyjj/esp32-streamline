@@ -6,8 +6,6 @@ implementation of the frame. Stdlib-only, so any `python3` runs it, the
 bridge image's included.
 """
 
-from __future__ import annotations
-
 import argparse
 import json
 import socket

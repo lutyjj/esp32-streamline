@@ -1,7 +1,5 @@
 """Composition of one source's playout and HTTP client fan-out."""
 
-from __future__ import annotations
-
 import threading
 from dataclasses import asdict
 from typing import Literal

@@ -1,7 +1,5 @@
 """Deliver one leased source's accepted packets to an asyncio consumer."""
 
-from __future__ import annotations
-
 import asyncio
 from typing import TYPE_CHECKING, NamedTuple
 

@@ -1,7 +1,5 @@
 """Persist one Sendspin client identity and pairing store per StreamLine source."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from aiosendspin.noise.keys import X25519_KEY_SIZE, Identity

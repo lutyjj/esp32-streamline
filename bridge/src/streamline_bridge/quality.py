@@ -1,7 +1,5 @@
 """Bounded one-minute playout observations, independent of status polling."""
 
-from __future__ import annotations
-
 from collections import Counter, deque
 from typing import Literal
 

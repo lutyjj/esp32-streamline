@@ -1,7 +1,5 @@
 """Recording operations and download-ticket policy."""
 
-from __future__ import annotations
-
 import secrets
 import threading
 import time

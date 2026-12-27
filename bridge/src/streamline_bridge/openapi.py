@@ -1,7 +1,5 @@
 """Generate the checked bridge OpenAPI artifact from the runtime app."""
 
-from __future__ import annotations
-
 import json
 import sys
 from pathlib import Path

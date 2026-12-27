@@ -1,7 +1,5 @@
 """Turn audio files into 48 kHz stereo float frames."""
 
-from __future__ import annotations
-
 import pathlib
 import subprocess
 import tempfile

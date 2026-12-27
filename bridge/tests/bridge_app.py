@@ -1,7 +1,5 @@
 """The bridge's HTTP app on an empty data directory, for the tests that call it."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, Any
 
 from streamline_bridge.http import make_app

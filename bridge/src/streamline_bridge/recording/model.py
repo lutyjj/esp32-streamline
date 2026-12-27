@@ -1,7 +1,5 @@
 """Recording domain contract: states, limits, snapshots, and manifests."""
 
-from __future__ import annotations
-
 import re
 import unicodedata
 from dataclasses import asdict, dataclass

@@ -1,7 +1,5 @@
 """Own one pinned recording directory and its untrusted artifact lifecycle."""
 
-from __future__ import annotations
-
 import contextlib
 import json
 import os

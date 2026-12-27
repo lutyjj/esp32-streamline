@@ -1,7 +1,5 @@
 """Publish one StreamLine source to Music Assistant as a Sendspin source client."""
 
-from __future__ import annotations
-
 import asyncio
 import contextlib
 import logging

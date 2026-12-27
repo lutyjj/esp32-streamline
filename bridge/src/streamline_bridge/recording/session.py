@@ -1,7 +1,5 @@
 """Reconstruct one source's packet timeline on a bounded writer thread."""
 
-from __future__ import annotations
-
 import contextlib
 import queue
 import threading

@@ -1,7 +1,5 @@
 """Owner-only reads and atomic writes for private bridge state files."""
 
-from __future__ import annotations
-
 import contextlib
 import os
 import stat

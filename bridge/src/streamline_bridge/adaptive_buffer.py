@@ -1,7 +1,5 @@
 """Bounded playout targets from relative arrival delay and clean streaming time."""
 
-from __future__ import annotations
-
 import math
 from collections import deque
 

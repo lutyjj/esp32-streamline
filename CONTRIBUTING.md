@@ -11,7 +11,7 @@ every other tool.
 
 The flake builds the Rust core, which holds the device's logic and runs on any computer,
 the firmware around it, the bridge with its container images, the web pages and the
-[tools](tools/README.md):
+[tools](tools/README.md). The firmware and the bridge need Linux:
 
 ```sh
 nix flake check                        # every test, types, clippy, formatting, the contracts
@@ -27,8 +27,8 @@ that runs the container images, `containers`, starts virtual machines and needs 
 
 ### Firmware
 
-The firmware builds on Linux. Espressif's toolchain has a development shell of its own,
-where Cargo builds in place and compiles only what changed:
+Espressif's toolchain has a development shell of its own, where Cargo builds in place
+and compiles only what changed:
 
 ```sh
 nix develop .#firmware

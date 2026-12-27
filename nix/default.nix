@@ -11,7 +11,7 @@
 let
   load =
     callPackage: directory: lib.packagesFromDirectoryRecursive { inherit callPackage directory; };
-  # The container images and the test that runs them exist for Linux only.
+  # The bridge, its container images and what runs them exist for Linux only.
   available = lib.filterAttrs (_: lib.meta.availableOn pkgs.stdenv.hostPlatform);
 
   scope = lib.makeScope pkgs.newScope (

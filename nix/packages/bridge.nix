@@ -38,5 +38,9 @@ python3Packages.buildPythonApplication {
   # checks/bridge-tests.nix runs them.
   doCheck = false;
 
-  meta.mainProgram = "streamline-bridge";
+  meta = {
+    mainProgram = "streamline-bridge";
+    # The kernel of Linux ends the connections of clients and devices that are gone.
+    platforms = lib.platforms.linux;
+  };
 }

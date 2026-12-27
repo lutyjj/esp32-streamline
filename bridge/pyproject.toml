@@ -37,6 +37,7 @@ runtime-evaluated-decorators = ["streamline_bridge.http.BridgeApi.get"]
 runtime-evaluated-base-classes = ["pydantic_settings.BaseSettings"]
 
 [tool.mypy]
+platform = "linux"
 strict = true
 warn_unreachable = true
 files = ["src/streamline_bridge", "tests"]

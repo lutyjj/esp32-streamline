@@ -34,6 +34,7 @@ runCommand "streamline-bridge-tests"
         ]
       ))
     ];
+    meta = { inherit (bridge.meta) platforms; };
   }
   ''
     cd ${source}/bridge

@@ -19,5 +19,8 @@ writeShellApplication {
       ${../..} \
       < ${closureInfo { rootPaths = [ bridge ]; }}/store-paths
   '';
-  meta.description = "Look up the dependencies in the vulnerability database";
+  meta = {
+    description = "Look up the dependencies in the vulnerability database";
+    inherit (bridge.meta) platforms;
+  };
 }

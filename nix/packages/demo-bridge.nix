@@ -24,5 +24,8 @@ writeShellApplication {
     export STREAMLINE_SENDSPIN_SERVER_URL=ws://127.0.0.1:9/sendspin
     streamline-bridge
   '';
-  meta.description = "Run a bridge with a source that streams to it";
+  meta = {
+    description = "Run a bridge with a source that streams to it";
+    inherit (bridge.meta) platforms;
+  };
 }

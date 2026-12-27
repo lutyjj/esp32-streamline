@@ -7,30 +7,9 @@ import {
   removeProfile,
   updateProfile,
 } from '../../src/device/lib/profiles';
-import type { AudioProfileCatalog, SettingsResponse } from '../../src/generated/api';
+import type { AudioProfileCatalog, AudioSettings } from '../../src/generated/api';
 
-const config: SettingsResponse = {
-  device_name: '',
-  ssid: 'home',
-  open_network: false,
-  target_host: '',
-  target_port: 39000,
-  transport: {
-    contract_version: 1,
-    mode: 'cleartext',
-    active_key_id: null,
-    pending_key_id: null,
-    pending_verified: false,
-  },
-  auto_update_schedule: 'daily',
-  input_line: 2,
-  input_gain: 7,
-  adc_attenuation_db: 12,
-  analog_passthrough_enabled: false,
-  led_roles: [],
-  button_actions: [],
-  config_source: 'nvs',
-};
+const levels: AudioSettings = { input_line: 2, input_gain: 7, adc_attenuation_db: 12 };
 
 describe('audio profile model', () => {
   it('creates stable unique ids from display names', () => {
@@ -47,7 +26,7 @@ describe('audio profile model', () => {
   });
 
   it('snapshots the applied device settings', () => {
-    expect(profileFromAudio('vinyl', 'Vinyl', config)).toEqual({
+    expect(profileFromAudio('vinyl', 'Vinyl', levels)).toEqual({
       id: 'vinyl',
       name: 'Vinyl',
       audio: { input_line: 2, input_gain: 7, adc_attenuation_db: 12 },
@@ -59,7 +38,7 @@ describe('audio profile model', () => {
       schema_version: 1,
       board_id: 'board-a',
       active_profile_id: 'vinyl',
-      profiles: [profileFromAudio('vinyl', 'Vinyl', config)],
+      profiles: [profileFromAudio('vinyl', 'Vinyl', levels)],
     };
     expect(JSON.parse(exportAudioProfileCatalog(catalog)).active_profile_id).toBeNull();
   });
@@ -75,7 +54,7 @@ describe('audio profile edits', () => {
   };
 
   it('adds a profile that snapshots the applied settings and yields its id', () => {
-    const { catalog, id } = addProfile(empty, ' Vinyl ', config);
+    const { catalog, id } = addProfile(empty, ' Vinyl ', levels);
     expect(id).toBe('vinyl');
     expect(catalog.profiles).toEqual([
       {
@@ -89,8 +68,8 @@ describe('audio profile edits', () => {
   });
 
   it('re-snapshots the selected profile from the current applied settings', () => {
-    const seeded = addProfile(empty, 'Vinyl', config).catalog;
-    const louder: SettingsResponse = { ...config, adc_attenuation_db: 24 };
+    const seeded = addProfile(empty, 'Vinyl', levels).catalog;
+    const louder: AudioSettings = { ...levels, adc_attenuation_db: 24 };
     const next = updateProfile(seeded, 'vinyl', ' Vinyl HD ', louder);
     expect(next.profiles).toEqual([
       {
@@ -105,7 +84,7 @@ describe('audio profile edits', () => {
     const two: AudioProfileCatalog = {
       ...empty,
       active_profile_id: 'vinyl',
-      profiles: [profileFromAudio('vinyl', 'Vinyl', config), profileFromAudio('cd', 'CD', config)],
+      profiles: [profileFromAudio('vinyl', 'Vinyl', levels), profileFromAudio('cd', 'CD', levels)],
     };
     const afterActive = removeProfile(two, 'vinyl');
     expect(afterActive.profiles.map((p) => p.id)).toEqual(['cd']);

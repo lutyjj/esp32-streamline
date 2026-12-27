@@ -65,7 +65,7 @@ export function ProfilesScreen() {
 
 function Profiles({ catalog, known }: { catalog: AudioProfileCatalog; known: StatusResponse }) {
   const [ask, setAsk] = useState<Ask | null>(null);
-  const lines = known.capabilities.input_lines;
+  const lines = known.board.input_lines;
   const applied = levelsWords(known.audio, lines);
   const saveLevels = (
     <Button variant="primary" onClick={() => setAsk({ kind: 'save' })}>

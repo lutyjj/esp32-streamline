@@ -38,10 +38,11 @@ def test_the_setup_network_leads_every_name_and_page_to_the_console(shared_new_d
 def test_settings_of_a_device_in_setup_wait_for_its_commissioning(boot_device: BootDevice) -> None:
     device = boot_device(SETUP)
 
+    levels = {"input_line": 1, "input_gain": 0, "adc_attenuation_db": 9}
     # A restart would lose what these staged, so none of them restarts the device.
     for path, body in {
         "/api/settings/name": {"name": "staged-name"},
-        "/api/settings/audio": {"input_line": 1, "input_gain": 0, "adc_attenuation_db": 9},
+        "/api/settings/audio": levels,
         "/api/settings/target": {"target_host": "192.0.2.20", "target_port": 39001},
         "/api/settings/analog-passthrough": {"enabled": True},
         "/api/settings/firmware": {"auto_update_schedule": "disabled"},
@@ -49,8 +50,7 @@ def test_settings_of_a_device_in_setup_wait_for_its_commissioning(boot_device: B
         assert device.api.put(path, body).json() == {"ok": True}, path
     staged = {
         "device_name": "staged-name",
-        "input_line": 1,
-        "adc_attenuation_db": 9,
+        "audio": levels,
         "target_host": "192.0.2.20",
         "target_port": 39001,
         "analog_passthrough_enabled": True,

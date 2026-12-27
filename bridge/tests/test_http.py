@@ -44,7 +44,6 @@ class HttpContractTests(AppTestCase):
         self.assertEqual(
             status.json()["transport"],
             {
-                "contract_version": 1,
                 "mode": "cleartext",
                 "port": 39000,
                 "key_ids": [],

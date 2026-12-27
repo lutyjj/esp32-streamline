@@ -11,18 +11,11 @@ use super::super::{
 use crate::device::Device;
 
 pub(super) fn list_boards(request: Request<'_, '_>, device: &Device) -> Result<()> {
-    let boards = device
-        .board_catalog
-        .iter()
-        .map(api::CapabilitiesStatus::from_board)
-        .collect();
     json_response(
         request,
         200,
         &api::BoardCatalogResponse {
-            selected_board_id: device.board.id.as_str(),
-            selected_board: api::CapabilitiesStatus::from_board(&device.board),
-            boards,
+            boards: &device.board_catalog,
         },
     )
 }

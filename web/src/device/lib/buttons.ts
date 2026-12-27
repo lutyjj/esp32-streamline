@@ -1,4 +1,4 @@
-import type { ButtonAction, ButtonActionStatus, ButtonCapabilityStatus } from '../../generated/api';
+import type { Button, ButtonAction, ButtonActionStatus } from '../../generated/api';
 
 export interface ButtonRow {
   id: string;
@@ -12,10 +12,7 @@ export interface ButtonRow {
  * change can leave a read apart, so a button the settings do not name yet
  * shows its descriptor default.
  */
-export function buttonRows(
-  buttons: ButtonCapabilityStatus[],
-  actions: ButtonActionStatus[],
-): ButtonRow[] {
+export function buttonRows(buttons: Button[], actions: ButtonActionStatus[]): ButtonRow[] {
   const actionById = new Map(actions.map((entry) => [entry.id, entry.action]));
   return buttons.map((button) => ({
     id: button.id,

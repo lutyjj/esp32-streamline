@@ -91,7 +91,7 @@ impl AutoUpdateSchedule {
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct AudioSettings {
-    /// Selected input, one of the resolved board's advertised lines.
+    /// Selected input, one of the board's input lines.
     pub input_line: u8,
     pub input_gain: u8,
     pub adc_attenuation_db: u8,

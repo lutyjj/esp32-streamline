@@ -45,19 +45,22 @@
       "id": "key3",
       "label": "Key 3",
       "gpio": 19,
-      "active_low": true
+      "active_low": true,
+      "default_action": "none"
     },
     {
       "id": "key4",
       "label": "Key 4",
       "gpio": 23,
-      "active_low": true
+      "active_low": true,
+      "default_action": "none"
     },
     {
       "id": "key5",
       "label": "Key 5",
       "gpio": 18,
-      "active_low": true
+      "active_low": true,
+      "default_action": "none"
     },
     {
       "id": "key6",

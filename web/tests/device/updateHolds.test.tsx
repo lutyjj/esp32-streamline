@@ -32,7 +32,7 @@ describe('during a firmware update', () => {
   beforeEach(() => {
     queryClient.setQueryData(audioProfilesQuery.queryKey, {
       schema_version: 1,
-      board_id: deviceStatus().capabilities.board_id,
+      board_id: deviceStatus().board.id,
       active_profile_id: null,
       profiles: [
         {

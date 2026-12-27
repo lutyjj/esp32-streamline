@@ -21,12 +21,8 @@ pub(super) fn set_audio(
     request: &mut Request<'_, '_>,
     device: &Device,
 ) -> Result<Answer, MutationError> {
-    let body: api::AudioSettingsRequest = json(request)?;
-    device.apply_custom_audio(AudioSettings {
-        input_line: body.input_line,
-        input_gain: body.input_gain,
-        adc_attenuation_db: body.adc_attenuation_db,
-    })?;
+    let audio: AudioSettings = json(request)?;
+    device.apply_custom_audio(audio)?;
     Ok(audio_answer(device))
 }
 

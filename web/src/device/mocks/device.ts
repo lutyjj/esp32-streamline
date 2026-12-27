@@ -77,7 +77,7 @@ const SILENT_METRICS = {
 };
 
 /** The setup network's Wi-Fi fields, as the firmware reports them. */
-const SETUP_NETWORK_WIFI = { status: 'ap', sta_ip: '', ap_ip: '192.168.71.1', rssi_dbm: 0 };
+const SETUP_NETWORK_WIFI = { sta_ip: '', ap_ip: '192.168.71.1', rssi_dbm: 0 };
 
 /** Deterministic peak-level sweep, one step per status poll. */
 const PEAK_STEPS = [30800, 24500, 28100, 21900, 26400, 31200];
@@ -173,8 +173,7 @@ export class FakeDevice {
   private otaSteps: Array<() => void> = [];
   /** The stored crash dump's bytes; null while none is stored. */
   private coredump: ArrayBuffer | null = null;
-  /** The id of the board file that the device runs as, in place of its built-in board. */
-  private boardFileId: string | null = null;
+  private readonly builtInBoard = deviceStatus().board;
   /** The setup network's credentials, stable for the device's life. */
   private setupNetwork = setupNetwork();
   /** The live digest nonce and its accepted count, as the firmware tracks. */
@@ -230,8 +229,8 @@ export class FakeDevice {
         this.status.device_name = this.config.device_name;
         return { ok: true };
       }),
-      this.write('put', '/api/settings/audio', rules.AudioSettingsRequest, (audio) => {
-        Object.assign(this.config, audio);
+      this.write('put', '/api/settings/audio', rules.AudioSettings, (audio) => {
+        this.config.audio = audio;
         Object.assign(this.status.audio, audio);
         // Like the firmware: levels set by hand are no profile's.
         this.profiles.active_profile_id = null;
@@ -333,7 +332,6 @@ export class FakeDevice {
     const boot = this.status ? this.status.system.boot : null;
     // A device in use has panicked once; a reset erases the dump with the rest.
     this.coredump = scenario === 'steady' ? elfImage(MOCK_COREDUMP_BYTES) : null;
-    this.boardFileId = null;
     if (scenario === 'steady') {
       this.status = deviceStatus({ metrics: { playing: true } });
       this.config = deviceConfig();
@@ -373,8 +371,13 @@ export class FakeDevice {
     this.status.ota.rollback_available = false;
     this.config.led_roles = [{ id: 'status', role: 'status' }];
     this.resetLog(scenario);
+    this.forgetProfiles();
+  }
+
+  /** Profiles belong to one board, so another board starts without any. */
+  private forgetProfiles(): void {
     this.profiles = {
-      board_id: this.status.capabilities.board_id,
+      board_id: this.status.board.id,
       schema_version: 1,
       profiles: [],
       active_profile_id: null,
@@ -619,7 +622,6 @@ export class FakeDevice {
     this.status.mode = 'provisioned';
     Object.assign(this.status.wifi, {
       ssid: this.config.ssid,
-      status: 'connected',
       sta_ip: '192.0.2.10',
       ap_ip: '',
       rssi_dbm: -55,
@@ -650,7 +652,6 @@ export class FakeDevice {
     transport.pending_key_id = `eli1-${serial.padStart(32, '0')}`;
     transport.pending_verified = false;
     return {
-      contract_version: 1,
       key_id: transport.pending_key_id,
       psk: serial.padStart(64, '0'),
     };
@@ -671,28 +672,24 @@ export class FakeDevice {
   }
 
   private boards(): BoardCatalogResponse {
-    return {
-      boards: [this.status.capabilities],
-      selected_board: this.status.capabilities,
-      selected_board_id: this.boardFileId ?? this.status.capabilities.board_id,
-    };
+    return { boards: [this.builtInBoard] };
   }
 
   private selectBoard(
     body: v.InferOutput<typeof rules.BoardSettingsRequest>,
   ): JsonBodyType | Response {
-    if (body.board_id && body.board_id !== this.status.capabilities.board_id) {
+    if (body.board_id && body.board_id !== this.builtInBoard.id) {
       return reject(400, `unknown board descriptor '${body.board_id}'`, 'board_id');
     }
-    const id = body.descriptor?.id ?? null;
-    if (id === this.status.capabilities.board_id) {
+    if (body.descriptor?.id === this.builtInBoard.id) {
       return reject(
         400,
-        `board descriptor id '${id}' is a built-in; choose a different id for a custom board`,
+        `board descriptor id '${body.descriptor.id}' is a built-in; choose a different id for a custom board`,
         'descriptor',
       );
     }
-    this.boardFileId = id;
+    this.status.board = body.descriptor ?? this.builtInBoard;
+    this.forgetProfiles();
     return { ok: true, rebooting: true };
   }
 
@@ -701,7 +698,7 @@ export class FakeDevice {
    * profile is ignored, and the one in use stays while the catalog keeps it.
    */
   private replaceProfiles(catalog: AudioProfileCatalog): JsonBodyType | Response {
-    if (catalog.board_id !== this.status.capabilities.board_id) {
+    if (catalog.board_id !== this.status.board.id) {
       return reject(400, 'These profiles are for another board.', 'board_id');
     }
     const active = this.profiles.active_profile_id;

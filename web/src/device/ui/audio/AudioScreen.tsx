@@ -79,7 +79,7 @@ function InputCard() {
     <Card>
       <CardHead
         title="Input"
-        description={known ? levelsWords(known.audio, known.capabilities.input_lines) : undefined}
+        description={known ? levelsWords(known.audio, known.board.input_lines) : undefined}
       >
         <Link href="/audio/levels" className={buttonClass()}>
           Adjust input
@@ -161,7 +161,7 @@ function ProfileRow() {
 function PassthroughRow() {
   const toast = useToast();
   const known = status.value;
-  const output = known?.capabilities.analog_passthrough;
+  const output = known?.board.analog_passthrough;
   const turn = useMutation(
     {
       mutationFn: (enabled: boolean) => withAccess(() => setAnalogPassthrough({ enabled })),

@@ -75,11 +75,9 @@ pub struct Led {
     pub label: String,
     pub gpio: u8,
     /// `true` when driving the GPIO low lights the LED.
-    #[serde(default)]
     pub active_low: bool,
     /// Role applied until the user assigns another, so a board author can wire a
     /// status light while leaving decorative LEDs dark.
-    #[serde(default)]
     pub default_role: LedRole,
 }
 
@@ -98,11 +96,9 @@ pub struct Button {
     /// `true` when the GPIO reads low while the button is held. The firmware
     /// enables the matching internal pull where the pin has one; input-only
     /// pins (GPIO 34–39) rely on the board's own resistor.
-    #[serde(default)]
     pub active_low: bool,
     /// Action fired until the user assigns another, so a board author can ship
     /// useful presses while leaving spare buttons inert.
-    #[serde(default)]
     pub default_action: ButtonAction,
 }
 
@@ -134,7 +130,7 @@ pub struct Board {
     /// Stable descriptor id. Official presets and custom boards share this
     /// identity shape.
     pub id: String,
-    /// Human-readable board name, advertised in `/api/status`.
+    /// Human-readable board name.
     pub name: String,
     /// Codec driver and bus address needed to control line-in capture.
     pub codec: CodecSpec,
@@ -142,15 +138,12 @@ pub struct Board {
     pub pins: PinMap,
     /// Board LEDs the user can assign roles to, in console order. Empty when the
     /// board wires none.
-    #[serde(default)]
     pub leds: Vec<Led>,
     /// Board buttons the user can assign actions to, in console order. Empty
     /// when the board wires none.
-    #[serde(default)]
     pub buttons: Vec<Button>,
     /// Local analog monitoring output, absent when the board has no supported
     /// route.
-    #[serde(default)]
     pub analog_passthrough: Option<AnalogPassthroughCapability>,
     /// Selectable inputs in console order, never empty; the first entry is
     /// the factory default.
@@ -413,12 +406,12 @@ mod tests {
                     "i2s":{"mclk":12,"bclk":13,"ws":14,"din":35}
                 },
                 "leds":[
-                    {"id":"status","label":"Status light","gpio":22,"default_role":"status"},
-                    {"id":"aux","label":"Aux","gpio":21}
+                    {"id":"status","label":"Status light","gpio":22,"active_low":false,"default_role":"status"},
+                    {"id":"aux","label":"Aux","gpio":21,"active_low":false,"default_role":"off"}
                 ],
                 "buttons":[
                     {"id":"key1","label":"Key 1","gpio":36,"active_low":true,"default_action":"toggle_stream"},
-                    {"id":"key2","label":"Key 2","gpio":18,"active_low":true}
+                    {"id":"key2","label":"Key 2","gpio":18,"active_low":true,"default_action":"none"}
                 ],
                 "input_lines":[{"line":2,"label":"only input"}],
                 "input_gain_max":10,
@@ -436,7 +429,6 @@ mod tests {
             board.led("status").map(|led| led.default_role),
             Some(LedRole::Status)
         );
-        // An omitted role defaults to Off, so a decorative LED stays dark.
         assert_eq!(
             board.led("aux").map(|led| led.default_role),
             Some(LedRole::Off)
@@ -447,12 +439,39 @@ mod tests {
             board.button("key1").map(|button| button.default_action),
             Some(ButtonAction::ToggleStream)
         );
-        // An omitted action defaults to None, so a spare button stays inert.
         assert_eq!(
             board.button("key2").map(|button| button.default_action),
             Some(ButtonAction::None)
         );
         assert!(!board.has_button("missing"));
+    }
+
+    #[test]
+    fn rejects_a_descriptor_that_leaves_a_fact_out() {
+        let complete = serde_json::to_value(&builtin_catalog().expect("catalog")[0]).unwrap();
+        for (parent, field) in [
+            ("", "leds"),
+            ("", "buttons"),
+            ("/leds/0", "active_low"),
+            ("/leds/0", "default_role"),
+            ("/buttons/0", "active_low"),
+            ("/buttons/0", "default_action"),
+        ] {
+            let mut partial = complete.clone();
+            let object = partial
+                .pointer_mut(parent)
+                .unwrap()
+                .as_object_mut()
+                .unwrap();
+            assert!(object.remove(field).is_some(), "{field}");
+            assert!(
+                matches!(
+                    parse_descriptor(&partial.to_string()),
+                    Err(BoardLoadError::Json(_))
+                ),
+                "{field}"
+            );
+        }
     }
 
     #[test]
@@ -467,6 +486,8 @@ mod tests {
                         "i2c":{"sda":4,"scl":5},
                         "i2s":{"mclk":12,"bclk":13,"ws":14,"din":35}
                     },
+                    "leds":[],
+                    "buttons":[],
                     "input_lines":[{"line":7,"label":"only input"}],
                     "input_gain_max":10,
                     "adc_atten_max_db":6,
@@ -488,6 +509,8 @@ mod tests {
                     "i2c":{"sda":4,"scl":5},
                     "i2s":{"mclk":12,"bclk":13,"ws":14,"din":35}
                 },
+                "leds":[],
+                "buttons":[],
                 "input_lines":[{"line":3,"label":"unsupported"}],
                 "input_gain_max":100,
                 "adc_atten_max_db":48

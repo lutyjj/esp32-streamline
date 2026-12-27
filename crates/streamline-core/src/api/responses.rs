@@ -4,12 +4,8 @@
 use serde::Serialize;
 
 use crate::{
-    board::{AnalogPassthroughCapability, Board, CodecSpec, InputOption, PinMap},
-    bridge_discovery::DiscoveredBridge,
-    health::HealthReport,
-    indicator::IndicatorState,
-    mode::Mode,
-    stream::StreamMetrics,
+    board::Board, bridge_discovery::DiscoveredBridge, config::AudioSettings, health::HealthReport,
+    indicator::IndicatorState, mode::Mode, stream::StreamMetrics,
 };
 
 use super::requests::AutoUpdateScheduleRequest;
@@ -111,16 +107,13 @@ pub struct SettingsResponse<'a> {
     pub target_host: &'a str,
     pub target_port: u16,
     pub transport: TransportStatus<'a>,
-    pub input_line: u8,
-    pub input_gain: u8,
-    pub adc_attenuation_db: u8,
+    pub audio: AudioSettings,
     pub analog_passthrough_enabled: bool,
     /// The effective role of every board LED, in descriptor order.
     pub led_roles: Vec<LedRoleStatus<'a>>,
     /// The effective action of every board button, in descriptor order.
     pub button_actions: Vec<ButtonActionStatus<'a>>,
     pub auto_update_schedule: AutoUpdateScheduleRequest,
-    pub config_source: &'a str,
 }
 
 #[derive(Serialize)]
@@ -140,7 +133,6 @@ pub struct ButtonActionStatus<'a> {
 #[derive(Serialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct TransportStatus<'a> {
-    pub contract_version: u8,
     pub mode: crate::transport::TransportMode,
     pub active_key_id: Option<&'a str>,
     pub pending_key_id: Option<&'a str>,
@@ -150,19 +142,17 @@ pub struct TransportStatus<'a> {
 #[derive(Debug, Serialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct TransportKeyResponse {
-    pub contract_version: u8,
     pub key_id: String,
     /// Shown once. The device never returns this PSK through a read endpoint.
     #[cfg_attr(feature = "contract", schema(pattern = r"^[0-9a-f]{64}$"))]
     pub psk: String,
 }
 
+/// The boards built into the firmware. `/api/status` reports the one in use.
 #[derive(Serialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 pub struct BoardCatalogResponse<'a> {
-    pub selected_board_id: &'a str,
-    pub selected_board: CapabilitiesStatus<'a>,
-    pub boards: Vec<CapabilitiesStatus<'a>>,
+    pub boards: &'a [Board],
 }
 
 #[derive(Serialize)]
@@ -174,11 +164,9 @@ pub struct StatusResponse<'a> {
     /// Friendly device name; empty when unnamed.
     pub device_name: String,
     pub mode: Mode,
-    pub config_source: &'static str,
-    pub web_server: bool,
-    pub configuration_writable: bool,
     pub auth_required: bool,
-    pub capabilities: CapabilitiesStatus<'a>,
+    /// The board that this boot runs on.
+    pub board: &'a Board,
     pub wifi: WifiStatus<'a>,
     pub target: TargetStatus,
     pub audio: AudioStatus,
@@ -199,78 +187,6 @@ pub enum FirmwareVariant {
     Standard,
     Qemu,
     TestSource,
-}
-
-#[derive(Serialize)]
-#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-pub struct CapabilitiesStatus<'a> {
-    pub board_id: &'a str,
-    pub board: &'a str,
-    pub codec: &'a CodecSpec,
-    pub pins: PinMap,
-    pub leds: Vec<LedCapabilityStatus<'a>>,
-    pub buttons: Vec<ButtonCapabilityStatus<'a>>,
-    pub analog_passthrough: Option<&'a AnalogPassthroughCapability>,
-    pub input_lines: &'a [InputOption],
-    pub input_gain_max: u8,
-    pub adc_atten_max_db: u8,
-}
-
-#[derive(Serialize)]
-#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-pub struct LedCapabilityStatus<'a> {
-    pub id: &'a str,
-    pub label: &'a str,
-    pub gpio: u8,
-    pub active_low: bool,
-    pub default_role: crate::led::LedRole,
-}
-
-#[derive(Serialize)]
-#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-pub struct ButtonCapabilityStatus<'a> {
-    pub id: &'a str,
-    pub label: &'a str,
-    pub gpio: u8,
-    pub active_low: bool,
-    pub default_action: crate::button::ButtonAction,
-}
-
-impl<'a> CapabilitiesStatus<'a> {
-    pub fn from_board(board: &'a Board) -> Self {
-        Self {
-            board_id: board.id.as_str(),
-            board: board.name.as_str(),
-            codec: &board.codec,
-            pins: board.pins,
-            leds: board
-                .leds
-                .iter()
-                .map(|led| LedCapabilityStatus {
-                    id: led.id.as_str(),
-                    label: led.label.as_str(),
-                    gpio: led.gpio,
-                    active_low: led.active_low,
-                    default_role: led.default_role,
-                })
-                .collect(),
-            buttons: board
-                .buttons
-                .iter()
-                .map(|button| ButtonCapabilityStatus {
-                    id: button.id.as_str(),
-                    label: button.label.as_str(),
-                    gpio: button.gpio,
-                    active_low: button.active_low,
-                    default_action: button.default_action,
-                })
-                .collect(),
-            analog_passthrough: board.analog_passthrough.as_ref(),
-            input_lines: &board.input_lines,
-            input_gain_max: board.input_gain_max,
-            adc_atten_max_db: board.adc_atten_max_db,
-        }
-    }
 }
 
 #[derive(Serialize)]
@@ -324,7 +240,6 @@ pub struct NvsStatus {
 pub struct WifiStatus<'a> {
     pub hostname: &'a str,
     pub ssid: String,
-    pub status: &'static str,
     pub sta_ip: String,
     pub ap_ip: String,
     pub rssi_dbm: i32,
@@ -484,50 +399,6 @@ impl BootLog {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn capabilities_report_a_resolved_board_descriptor() {
-        let catalog = crate::board::builtin_catalog().expect("valid catalog");
-        let board = crate::board::resolve(&catalog, None).expect("default board");
-        let json = serde_json::to_string(&CapabilitiesStatus::from_board(board))
-            .expect("serializable capabilities");
-        assert!(json.contains(r#""board_id":"ai-thinker-esp32-audio-kit-v2-2-es8388""#));
-        assert!(json.contains(r#""codec":{"driver":"es8388","i2c_address":16}"#));
-        assert!(json.contains(
-            r#""pins":{"i2c":{"sda":33,"scl":32},"i2s":{"mclk":0,"bclk":27,"ws":25,"din":35}}"#
-        ));
-        assert!(json.contains(
-            r#""leds":[{"id":"status","label":"Status light (D4)","gpio":22,"active_low":true,"default_role":"status"}]"#
-        ));
-        assert!(json.contains(
-            r#""buttons":[{"id":"key1","label":"Key 1","gpio":36,"active_low":true,"default_action":"toggle_stream"}"#
-        ));
-        assert!(json.contains(
-            r#"{"id":"key6","label":"Key 6","gpio":5,"active_low":true,"default_action":"restart"}]"#
-        ));
-        assert!(json.contains(r#""analog_passthrough":{"output_line":2,"label":"3.5 mm output"}"#));
-    }
-
-    #[test]
-    fn board_catalog_reports_the_active_preset_and_built_ins() {
-        let catalog = crate::board::builtin_catalog().expect("valid catalog");
-        let selected_board = crate::board::resolve(&catalog, None).expect("default board");
-        let boards = catalog.iter().map(CapabilitiesStatus::from_board).collect();
-        let json = serde_json::to_string(&BoardCatalogResponse {
-            selected_board_id: selected_board.id.as_str(),
-            selected_board: CapabilitiesStatus::from_board(selected_board),
-            boards,
-        })
-        .expect("serializable board catalog");
-
-        assert!(json.contains(r#""selected_board_id":"ai-thinker-esp32-audio-kit-v2-2-es8388""#));
-        assert!(
-            json.contains(
-                r#""selected_board":{"board_id":"ai-thinker-esp32-audio-kit-v2-2-es8388""#
-            )
-        );
-        assert!(json.contains(r#""boards":[{"board_id":"ai-thinker-esp32-audio-kit-v2-2-es8388""#));
-    }
 
     #[test]
     fn acknowledgement_variants_serialize_through_one_dto() {

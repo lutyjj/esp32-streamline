@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ledRows } from '../../src/device/lib/leds';
-import type { LedCapabilityStatus, LedRoleStatus } from '../../src/generated/api';
+import type { Led, LedRoleStatus } from '../../src/generated/api';
 
-const led = (id: string, extra: Partial<LedCapabilityStatus> = {}): LedCapabilityStatus => ({
+const led = (id: string, extra: Partial<Led> = {}): Led => ({
   id,
   label: id.toUpperCase(),
   gpio: 22,

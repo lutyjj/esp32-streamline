@@ -196,8 +196,8 @@ StreamLine targets ESP32 boards that can feed 48 kHz stereo PCM into I2S.
 The application treats board facts as data: a board descriptor names the
 descriptor id, display name, codec driver id, codec address, ESP32 audio pin
 map, input labels, audio limits, and an optional local analog output. Settings
-validation, status capabilities, audio hardware initialization, and console
-controls read that descriptor.
+validation, `/api/status`, audio hardware initialization, and console controls
+read that descriptor.
 
 Board support has three tiers:
 
@@ -208,7 +208,9 @@ Board support has three tiers:
   codec selection are boot-time hardware wiring. A preset name is concrete:
   vendor, board family or revision, and codec variant when that affects
   behavior.
-- **Custom descriptors** use the same JSON contract as official presets. A
+- **Custom descriptors** use the same JSON contract as official presets, which
+  is also the `board` that `/api/status` reports. Every field is required, except
+  `analog_passthrough` on a board without that output. A
   user-supplied descriptor is sent to `/api/settings/board`, stored in NVS,
   resolved at boot, and accepted only when its compiled codec driver supports
   its I2C address, input lines, gain range, and attenuation range. The
@@ -319,7 +321,7 @@ A LED with no assignment uses its descriptor `default_role`, so a board author
 can wire a status light and leave decorative LEDs dark without any user action.
 `PUT /api/settings/led` takes an `id` and a `role`; the render task reads the
 live configuration, so a change applies without a reboot. `/api/status` reports
-each LED under `capabilities.leds`, the effective role under `led_roles`, and
+each LED under `board.leds`, the effective role under `led_roles`, and
 whether any LED currently renders status under `indicator.available`.
 
 The role set is forward-looking: a new signal such as an available update adds
@@ -358,7 +360,7 @@ what a client cannot:
 A button with no assignment fires its descriptor `default_action`.
 `PUT /api/settings/button` takes an `id` and an `action`; a press reads
 the live configuration, so a change applies without a reboot. `/api/status`
-reports each button under `capabilities.buttons` and the effective action under
+reports each button under `board.buttons` and the effective action under
 `button_actions` in `/api/settings`.
 
 An edge detector debounces every button, fires once per released-to-pressed

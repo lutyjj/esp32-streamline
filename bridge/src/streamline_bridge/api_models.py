@@ -171,7 +171,6 @@ class SourceSnapshot(PipelineSnapshot):
 
 
 class TransportSnapshot(ContractModel):
-    contract_version: Literal[1]
     mode: TransportMode
     port: int = Field(ge=1, le=65535)
     key_ids: list[str]

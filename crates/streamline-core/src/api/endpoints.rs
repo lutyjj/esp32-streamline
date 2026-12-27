@@ -9,9 +9,9 @@
 use super::{
     requests::{
         ActiveAudioProfileRequest, AdminKeySettingsRequest, AnalogPassthroughSettingsRequest,
-        AudioSettingsRequest, BoardSettingsRequest, ButtonSettingsRequest, FirmwareSettingsRequest,
-        InstallUpdateRequest, LedSettingsRequest, NameSettingsRequest, StreamRequest,
-        TargetSettingsRequest, TransportModeRequest, WifiSettingsRequest,
+        BoardSettingsRequest, ButtonSettingsRequest, FirmwareSettingsRequest, InstallUpdateRequest,
+        LedSettingsRequest, NameSettingsRequest, StreamRequest, TargetSettingsRequest,
+        TransportModeRequest, WifiSettingsRequest,
     },
     responses::{
         Ack, BoardCatalogResponse, BridgesResponse, CoredumpResponse, ErrorResponse,
@@ -19,9 +19,7 @@ use super::{
     },
 };
 #[cfg(feature = "contract")]
-use crate::health::HealthReport;
-#[cfg(feature = "contract")]
-use crate::profiles::AudioProfileCatalog;
+use crate::{config::AudioSettings, health::HealthReport, profiles::AudioProfileCatalog};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum HttpMethod {
@@ -245,7 +243,7 @@ endpoint!(
     get,
     "/api/boards",
     public,
-    summary = "List board capabilities",
+    summary = "List the built-in boards",
     responses((
         status = 200,
         description = "Success",
@@ -366,7 +364,7 @@ endpoint!(
     "/api/settings/audio",
     mutation(200, Ack),
     summary = "Set audio levels",
-    request_body = AudioSettingsRequest
+    request_body = AudioSettings
 );
 endpoint!(
     SET_ANALOG_PASSTHROUGH,

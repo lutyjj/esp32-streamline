@@ -110,7 +110,7 @@ describe('saving the levels', () => {
   it('reads the catalog again, since the device drops its active profile on a level save', async () => {
     const catalog = {
       schema_version: 1,
-      board_id: device.capabilities.board_id,
+      board_id: device.board.id,
       active_profile_id: 'loud',
       profiles: [{ id: 'loud', name: 'Loud', audio: device.audio }],
     };

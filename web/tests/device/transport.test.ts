@@ -22,7 +22,6 @@ const keyId = 'eli1-0123456789abcdef0123456789abcdef';
 
 function keys(overrides: Partial<TransportStatus> = {}): TransportStatus {
   return {
-    contract_version: 1,
     mode: 'cleartext',
     active_key_id: null,
     pending_key_id: null,

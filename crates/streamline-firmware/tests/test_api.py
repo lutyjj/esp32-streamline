@@ -141,7 +141,7 @@ def test_health_status_code_tracks_the_verdict(device_api: DeviceApi) -> None:
 
 def test_local_output_status_matches_the_advertised_capability(device_api: DeviceApi) -> None:
     status = device_api.get("/api/status").json()
-    capability = status["capabilities"]["analog_passthrough"]
+    capability = status["board"]["analog_passthrough"]
     output = status["analog_passthrough"]
 
     assert isinstance(output["enabled"], bool)
@@ -160,11 +160,11 @@ def test_local_output_status_matches_the_advertised_capability(device_api: Devic
     assert capability["label"]
 
 
-def test_led_capabilities_and_roles_are_coherent(device_api: DeviceApi) -> None:
+def test_leds_and_their_roles_are_coherent(device_api: DeviceApi) -> None:
     # The board advertises its LEDs; settings reports an effective role for each,
     # and the indicator is available exactly when one LED renders the status role.
     status = device_api.get("/api/status").json()
-    leds = status["capabilities"]["leds"]
+    leds = status["board"]["leds"]
     assert isinstance(leds, list)
 
     ids = []
@@ -187,11 +187,11 @@ def test_led_capabilities_and_roles_are_coherent(device_api: DeviceApi) -> None:
     assert indicator["available"] == any(role == "status" for role in effective.values())
 
 
-def test_button_capabilities_and_actions_are_coherent(device_api: DeviceApi) -> None:
+def test_buttons_and_their_actions_are_coherent(device_api: DeviceApi) -> None:
     # The board advertises its buttons; settings reports an effective action
     # for each, and streaming control state rides status for every client.
     status = device_api.get("/api/status").json()
-    buttons = status["capabilities"]["buttons"]
+    buttons = status["board"]["buttons"]
     assert isinstance(buttons, list)
 
     ids = []

@@ -109,7 +109,6 @@
             "transport": {
               "auth_failures": 0,
               "auth_successes": 0,
-              "contract_version": 1,
               "key_ids": [],
               "mode": "cleartext",
               "port": 39000
@@ -1431,11 +1430,6 @@
             "title": "Auth Successes",
             "type": "integer"
           },
-          "contract_version": {
-            "const": 1,
-            "title": "Contract Version",
-            "type": "integer"
-          },
           "key_ids": {
             "items": {
               "type": "string"
@@ -1459,7 +1453,6 @@
           }
         },
         "required": [
-          "contract_version",
           "mode",
           "port",
           "key_ids",

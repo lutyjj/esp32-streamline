@@ -251,7 +251,7 @@ compatibility reader or migration runs at boot.
 | Contract | Source of truth | Derived or checked consumers |
 |---|---|---|
 | Device HTTP API | Rust `api` module | OpenAPI artifact, device registration check, console types |
-| Board descriptor | Rust `board` model and descriptor validation | Built-in JSON catalog, NVS custom descriptor, API capabilities, console controls |
+| Board descriptor | Rust `board` model and descriptor validation | Built-in JSON catalog, NVS custom descriptor, `board` in `/api/status`, console controls |
 | Audio profile catalog | Rust `profiles` model | NVS records, HTTP JSON, generated console shape |
 | PCM frame | [PCM protocol](pcm-protocol.md) | Rust encoder and Python parser, checked byte-for-byte against [conformance vectors](pcm-frame-vectors.json) by the flake and the bridge's tests |
 | PCM transport constants | [Machine contract](pcm-transport.json) | Rust and Python constants, mechanically checked by both component tests |

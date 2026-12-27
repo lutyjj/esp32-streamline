@@ -103,7 +103,6 @@ fn update_keys(
 
 fn key_answer(key: &transport::TransportKey) -> Result<Answer, MutationError> {
     Answer::json(&api::TransportKeyResponse {
-        contract_version: transport::CONTRACT_VERSION,
         key_id: key.id().to_owned(),
         psk: key.psk().hex(),
     })

@@ -24,7 +24,6 @@ pub(super) fn get_settings(request: Request<'_, '_>, device: &Device) -> Result<
             target_host: &config.target_host,
             target_port: config.target_port,
             transport: api::TransportStatus {
-                contract_version: config.transport.contract_version,
                 mode: config.transport.mode,
                 active_key_id: config
                     .transport
@@ -38,9 +37,7 @@ pub(super) fn get_settings(request: Request<'_, '_>, device: &Device) -> Result<
                     .map(streamline_core::transport::TransportKey::id),
                 pending_verified: config.transport.keys.pending_verified(),
             },
-            input_line: config.audio.input_line,
-            input_gain: config.audio.input_gain,
-            adc_attenuation_db: config.audio.adc_attenuation_db,
+            audio: config.audio,
             analog_passthrough_enabled: config.analog_passthrough_enabled,
             led_roles: device
                 .board
@@ -61,7 +58,6 @@ pub(super) fn get_settings(request: Request<'_, '_>, device: &Device) -> Result<
                 })
                 .collect(),
             auto_update_schedule: config.auto_update_schedule.into(),
-            config_source: "nvs",
         },
     )
 }

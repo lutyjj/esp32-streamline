@@ -81,7 +81,6 @@ impl<W: Write> PrometheusWriter<W> {
             &[
                 ("hostname", status.wifi.hostname),
                 ("ssid", &status.wifi.ssid),
-                ("status", status.wifi.status),
                 ("sta_ip", &status.wifi.sta_ip),
                 ("ap_ip", &status.wifi.ap_ip),
             ],
@@ -436,7 +435,7 @@ streamline_nvs_available_entries 355\n\
 streamline_nvs_total_entries 756\n\
 # HELP streamline_wifi_info Wi-Fi identity and address labels.\n\
 # TYPE streamline_wifi_info gauge\n\
-streamline_wifi_info{hostname=\"streamline-0000.local\",ssid=\"home\",status=\"connected\",sta_ip=\"192.0.2.10\",ap_ip=\"\"} 1\n\
+streamline_wifi_info{hostname=\"streamline-0000.local\",ssid=\"home\",sta_ip=\"192.0.2.10\",ap_ip=\"\"} 1\n\
 # HELP streamline_wifi_rssi_dbm Station RSSI in dBm.\n\
 # TYPE streamline_wifi_rssi_dbm gauge\n\
 streamline_wifi_rssi_dbm -55\n\

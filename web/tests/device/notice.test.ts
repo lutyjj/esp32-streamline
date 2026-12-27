@@ -10,7 +10,7 @@ const home = { status: deviceStatus(), at: 0 };
 const recovering = {
   status: deviceStatus({
     mode: 'recovery',
-    wifi: { ssid: 'Study Wi-Fi', status: 'ap', join_failure: 'network-not-found' },
+    wifi: { ssid: 'Study Wi-Fi', join_failure: 'network-not-found' },
   }),
   at: 0,
 };

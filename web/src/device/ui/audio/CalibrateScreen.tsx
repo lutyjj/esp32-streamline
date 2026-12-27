@@ -61,7 +61,7 @@ function Guide({ known }: { known: StatusResponse }) {
   const [{ guide, entry }] = useState(() => {
     const { input_line, input_gain, adc_attenuation_db } = known.audio;
     const entry = { input_line, input_gain, adc_attenuation_db };
-    const ceiling = known.capabilities.adc_atten_max_db || CAL_ATTEN_MAX;
+    const ceiling = known.board.adc_atten_max_db || CAL_ATTEN_MAX;
     return { guide: new CalibrationGuide(entry, ceiling, deviceCalibration(entry)), entry };
   });
   const state = guide.state.value;

@@ -3,9 +3,8 @@
 use anyhow::Result;
 use streamline_core::{
     api::{
-        AnalogPassthroughStatus, AudioStatus, CapabilitiesStatus, DiagnosticsStatus,
-        FirmwareVariant, IndicatorStatus, OtaStatus, StatusResponse, StreamControlStatus,
-        TargetStatus, WifiStatus,
+        AnalogPassthroughStatus, AudioStatus, DiagnosticsStatus, FirmwareVariant, IndicatorStatus,
+        OtaStatus, StatusResponse, StreamControlStatus, TargetStatus, WifiStatus,
     },
     health::Severity,
     metrics, protocol,
@@ -81,19 +80,11 @@ fn status(device: &Device) -> StatusResponse<'_> {
         firmware_variant: FIRMWARE_VARIANT,
         device_name: config.device_name.clone(),
         mode: device.mode,
-        config_source: "nvs",
-        web_server: true,
-        configuration_writable: true,
         auth_required: !config.admin_key.is_empty(),
-        capabilities: CapabilitiesStatus::from_board(&device.board),
+        board: &device.board,
         wifi: WifiStatus {
             hostname: &device.hostname,
             ssid: config.ssid.clone(),
-            status: if device.mode.setup_network_active() {
-                "ap"
-            } else {
-                "connected"
-            },
             sta_ip: wifi::station_ip().unwrap_or_default(),
             ap_ip: wifi::access_point_ip().unwrap_or_default(),
             rssi_dbm: wifi::rssi().unwrap_or(0),

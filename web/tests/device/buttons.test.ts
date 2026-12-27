@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buttonRows } from '../../src/device/lib/buttons';
-import type { ButtonActionStatus, ButtonCapabilityStatus } from '../../src/generated/api';
+import type { Button, ButtonActionStatus } from '../../src/generated/api';
 
-const button = (
-  id: string,
-  extra: Partial<ButtonCapabilityStatus> = {},
-): ButtonCapabilityStatus => ({
+const button = (id: string, extra: Partial<Button> = {}): Button => ({
   id,
   label: id.toUpperCase(),
   gpio: 36,

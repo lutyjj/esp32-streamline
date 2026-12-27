@@ -15,7 +15,7 @@ export const audioProfilesQuery = queryOptions({
   queryFn: () => getAudioProfiles(),
 });
 
-/** The boards this firmware knows and the one the device runs as. */
+/** The boards built into this firmware. */
 export const boardsQuery = queryOptions({
   queryKey: ['boards'],
   queryFn: () => listBoards(),

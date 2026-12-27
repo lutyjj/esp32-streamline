@@ -71,7 +71,7 @@ function LevelsEditor({ known }: { known: StatusResponse }) {
   // Saving can restart the device, which waits while an update runs.
   const held = updateLock(getSetAudioUrl());
   useUnsavedChanges(unsaved, { name: 'the input levels', pending: saving });
-  const { input_lines: lines, input_gain_max, adc_atten_max_db } = known.capabilities;
+  const { input_lines: lines, input_gain_max, adc_atten_max_db } = known.board;
   const edit = (level: Level) => (value: number | null) => {
     if (value !== null) setDraft((current) => editLevel(current, level, value));
   };

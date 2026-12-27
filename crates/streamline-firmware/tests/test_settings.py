@@ -7,8 +7,6 @@ from concurrent.futures import ThreadPoolExecutor
 from conftest import PROVISIONED, BootDevice
 from emulator import Emulator
 
-_REQUIRED_BOARD_FIELDS = ("codec", "pins", "input_lines", "input_gain_max", "adc_atten_max_db")
-
 
 def test_only_the_admin_key_changes_a_setting(provisioned_device: Emulator) -> None:
     device = provisioned_device.api
@@ -22,8 +20,7 @@ def test_profiles_survive_more_changes_than_the_storage_holds(
     provisioned_device: Emulator, boot_device: BootDevice
 ) -> None:
     device = provisioned_device.api
-    settings = device.get("/api/settings").json()
-    audio = {key: settings[key] for key in ("input_line", "input_gain", "adc_attenuation_db")}
+    audio = device.get("/api/settings").json()["audio"]
     catalog = device.get("/api/audio-profiles").json()
     catalog["profiles"] = [{"id": f"{index}" + "x" * 31, "name": "🎵" * 32, "audio": audio} for index in range(8)]
     # Together larger than the partition, so its pages are erased and used again.
@@ -39,12 +36,11 @@ def test_profiles_survive_more_changes_than_the_storage_holds(
 
 def test_a_board_that_the_storage_cannot_hold_is_refused(provisioned_device: Emulator) -> None:
     device = provisioned_device.api
-    boards = device.get("/api/boards").json()
-    board = {key: boards["selected_board"][key] for key in _REQUIRED_BOARD_FIELDS}
-    board |= {"id": "large", "name": "x" * 4000}
-    refusal = device.put("/api/settings/board", {"descriptor": board}, status=400)
+    board = device.get("/api/status").json()["board"]
+    large = board | {"id": "large", "name": "x" * 4000}
+    refusal = device.put("/api/settings/board", {"descriptor": large}, status=400)
     assert "storage" in refusal.json()["error"]
-    assert device.get("/api/boards").json() == boards
+    assert device.get("/api/status").json()["board"] == board
 
 
 def test_the_role_of_a_led_survives_a_restart(provisioned_device: Emulator, boot_device: BootDevice) -> None:
@@ -52,7 +48,7 @@ def test_the_role_of_a_led_survives_a_restart(provisioned_device: Emulator, boot
         [role] = [led["role"] for led in device.api.get("/api/settings").json()["led_roles"] if led["id"] == status_led]
         return role, device.api.get("/api/status").json()["indicator"]["available"]
 
-    leds = provisioned_device.api.get("/api/status").json()["capabilities"]["leds"]
+    leds = provisioned_device.api.get("/api/status").json()["board"]["leds"]
     [status_led] = [led["id"] for led in leds if led["default_role"] == "status"]
     provisioned_device.api.put("/api/settings/led", {"id": "no-such-led", "role": "on"}, status=400)
     provisioned_device.api.put("/api/settings/led", {"id": status_led, "role": "off"})
@@ -75,7 +71,7 @@ def test_the_action_of_a_button_survives_a_restart(provisioned_device: Emulator,
         ]
         return action
 
-    buttons = provisioned_device.api.get("/api/status").json()["capabilities"]["buttons"]
+    buttons = provisioned_device.api.get("/api/status").json()["board"]["buttons"]
     spare = next(button["id"] for button in buttons if button["default_action"] == "none")
     provisioned_device.api.put("/api/settings/button", {"id": "no-such-button", "action": "restart"}, status=400)
     provisioned_device.api.put("/api/settings/button", {"id": spare, "action": "toggle_stream"})

@@ -9,6 +9,7 @@ import {
   getStatus,
   setAudio,
   setAudioProfiles,
+  setBoard,
   setStream,
   setTarget,
 } from '../../src/generated/api';
@@ -45,6 +46,18 @@ describe('mock audio transport', () => {
     const stillPaused = await getStatus();
     expect(stillPaused.metrics.packets_total).toBe(paused.metrics.packets_total);
     expect(stillPaused.metrics.sequence).toBeGreaterThan(paused.metrics.sequence);
+  });
+
+  it('starts another board without profiles, and takes new ones for it', async () => {
+    reach('steady');
+    const { board } = await getStatus();
+    await setBoard({ descriptor: { ...board, id: 'own-board' } });
+    // The device restarts to run as the board.
+    await expect(getStatus()).rejects.toThrow();
+    await getStatus();
+    const catalog = await getAudioProfiles();
+    expect(catalog).toMatchObject({ board_id: 'own-board', profiles: [] });
+    await expect(setAudioProfiles(catalog)).resolves.toMatchObject({ ok: true });
   });
 
   it('gates a quiet input to silence records while capture continues', async () => {

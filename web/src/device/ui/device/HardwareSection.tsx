@@ -18,7 +18,12 @@ import {
   useUnsavedChanges,
 } from 'linen';
 import { useRef, useState } from 'react';
-import { type ButtonAction, getSetBoardUrl, type LedRole } from '../../../generated/api';
+import {
+  type Board,
+  type ButtonAction,
+  getSetBoardUrl,
+  type LedRole,
+} from '../../../generated/api';
 import { FIELD_WIDTH } from '../../../shared/fieldWidth';
 import { fieldErrors } from '../../../shared/http';
 import { queryClient } from '../../../shared/queries';
@@ -57,11 +62,11 @@ export function HardwareSection() {
   const known = status.value;
   const settings = useQuery(settingsQuery, queryClient);
   if (!known) return null;
-  const { buttons, leds } = known.capabilities;
+  const { buttons, leds } = known.board;
   return (
     <>
       <NameCard saved={known.device_name} />
-      <BoardCard />
+      <BoardCard running={known.board} />
       <ReadNotice read={settings} name="device settings" />
       {settings.data && buttons.length > 0 && (
         <ButtonsCard rows={buttonRows(buttons, settings.data.button_actions)} />
@@ -130,15 +135,15 @@ interface BoardChoice {
   name: string;
 }
 
-function BoardCard() {
+function BoardCard({ running }: { running: Board }) {
   const catalog = useQuery(boardsQuery, queryClient);
   const [asked, setAsked] = useState<BoardChoice | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   // A board takes effect at a start, which waits while an update runs.
   const held = updateLock(getSetBoardUrl());
   if (!catalog.data) return <ReadNotice read={catalog} name="boards" />;
-  const { boards, selected_board: selected, selected_board_id: selectedId } = catalog.data;
-  const builtIn = boards.some((board) => board.board_id === selectedId);
+  const { boards } = catalog.data;
+  const builtIn = boards.some((board) => board.id === running.id);
   return (
     <Card>
       <CardHead
@@ -147,10 +152,10 @@ function BoardCard() {
       />
       <CardBody>
         <Facts>
-          <Fact name="Model">{selected.board}</Fact>
+          <Fact name="Model">{running.name}</Fact>
           <Fact name="From">{builtIn ? 'This firmware' : 'A board file'}</Fact>
           <Fact name="Codec" mono>
-            {selected.codec.driver}
+            {running.codec.driver}
           </Fact>
         </Facts>
       </CardBody>
@@ -162,12 +167,12 @@ function BoardCard() {
           <CellSelect
             aria-label="Built-in board"
             placeholder="Choose a built-in board"
-            choices={boards.map((board) => ({ value: board.board_id, label: board.board }))}
-            value={builtIn ? selectedId : ''}
+            choices={boards.map((board) => ({ value: board.id, label: board.name }))}
+            value={builtIn ? running.id : ''}
             disabled={held !== null}
             onValueChange={(id) => {
-              const board = boards.find((entry) => entry.board_id === id);
-              if (board) setAsked({ run: () => selectBoard(id), name: board.board });
+              const board = boards.find((entry) => entry.id === id);
+              if (board) setAsked({ run: () => selectBoard(id), name: board.name });
             }}
           />
         </SettingRow>

@@ -18,7 +18,7 @@ function said(story: { title: string; description?: string } | null | undefined)
 function recovering(joinFailure: StatusResponse['wifi']['join_failure']): StatusResponse {
   return deviceStatus({
     mode: 'recovery',
-    wifi: { ssid: 'Study Wi-Fi', status: 'ap', ap_ip: '192.168.71.1', join_failure: joinFailure },
+    wifi: { ssid: 'Study Wi-Fi', ap_ip: '192.168.71.1', join_failure: joinFailure },
   });
 }
 

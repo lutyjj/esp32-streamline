@@ -78,16 +78,6 @@ pub struct BoardSettingsRequest {
 #[derive(Debug, Deserialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
-/// Audio values are validated against `/api/status.capabilities`.
-pub struct AudioSettingsRequest {
-    pub input_line: u8,
-    pub input_gain: u8,
-    pub adc_attenuation_db: u8,
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-#[serde(deny_unknown_fields)]
 pub struct AnalogPassthroughSettingsRequest {
     pub enabled: bool,
 }
@@ -95,7 +85,7 @@ pub struct AnalogPassthroughSettingsRequest {
 #[derive(Debug, Deserialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
-/// Assign one board LED, named by its capabilities id, a new role.
+/// Assign one LED of the board, named by its id, a new role.
 pub struct LedSettingsRequest {
     pub id: String,
     pub role: crate::led::LedRole,
@@ -104,7 +94,7 @@ pub struct LedSettingsRequest {
 #[derive(Debug, Deserialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
-/// Assign one board button, named by its capabilities id, a new action.
+/// Assign one button of the board, named by its id, a new action.
 pub struct ButtonSettingsRequest {
     pub id: String,
     pub action: crate::button::ButtonAction,
@@ -196,9 +186,7 @@ mod tests {
 
     #[test]
     fn request_dtos_reject_fields_outside_the_contract() {
-        let result = serde_json::from_str::<AudioSettingsRequest>(
-            r#"{"input_line":2,"input_gain":0,"adc_attenuation_db":0,"unexpected":true}"#,
-        );
+        let result = serde_json::from_str::<StreamRequest>(r#"{"enabled":true,"unexpected":true}"#);
         assert!(result.is_err());
     }
 

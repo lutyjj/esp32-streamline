@@ -21,10 +21,9 @@ use crate::{
 
 use super::requests::AutoUpdateScheduleRequest;
 use super::responses::{
-    AnalogPassthroughStatus, AudioStatus, ButtonActionStatus, CapabilitiesStatus,
-    DiagnosticsStatus, FirmwareVariant, HeapStatus, IndicatorStatus, LedRoleStatus, NvsStatus,
-    OtaStatus, SettingsResponse, StatusResponse, StreamControlStatus, SystemStatus, TargetStatus,
-    TransportStatus, WifiStatus,
+    AnalogPassthroughStatus, AudioStatus, ButtonActionStatus, DiagnosticsStatus, FirmwareVariant,
+    HeapStatus, IndicatorStatus, LedRoleStatus, NvsStatus, OtaStatus, SettingsResponse,
+    StatusResponse, StreamControlStatus, SystemStatus, TargetStatus, TransportStatus, WifiStatus,
 };
 
 const FIRMWARE_VERSION: &str = "0.4.0";
@@ -52,15 +51,11 @@ pub(crate) fn status_of<'a>(board: &'a Board, health: &'a HealthReport) -> Statu
         firmware_variant: FirmwareVariant::Standard,
         device_name: String::new(),
         mode: crate::mode::Mode::Provisioned,
-        config_source: "nvs",
-        web_server: true,
-        configuration_writable: true,
         auth_required: true,
-        capabilities: CapabilitiesStatus::from_board(board),
+        board,
         wifi: WifiStatus {
             hostname: HOSTNAME,
             ssid: SSID.to_owned(),
-            status: "connected",
             sta_ip: DEVICE_IP.to_owned(),
             ap_ip: String::new(),
             rssi_dbm: -55,
@@ -152,15 +147,16 @@ pub fn settings() -> Value {
         target_host: BRIDGE_HOST,
         target_port: BRIDGE_PORT,
         transport: TransportStatus {
-            contract_version: 1,
             mode: crate::transport::TransportMode::Cleartext,
             active_key_id: None,
             pending_key_id: None,
             pending_verified: false,
         },
-        input_line: 2,
-        input_gain: 0,
-        adc_attenuation_db: 9,
+        audio: crate::config::AudioSettings {
+            input_line: 2,
+            input_gain: 0,
+            adc_attenuation_db: 9,
+        },
         analog_passthrough_enabled: false,
         led_roles: board
             .leds
@@ -179,7 +175,6 @@ pub fn settings() -> Value {
             })
             .collect(),
         auto_update_schedule: AutoUpdateScheduleRequest::Daily,
-        config_source: "nvs",
     };
     serde_json::to_value(&settings).expect("serializable settings example")
 }

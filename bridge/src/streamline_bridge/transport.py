@@ -204,7 +204,6 @@ class TransportControl:
     def snapshot(self) -> TransportSnapshot:
         successes, failures = self._tls_psk.snapshot()
         return TransportSnapshot(
-            contract_version=CONTRACT_VERSION,
             mode="tls-psk" if self.tls_enabled else "cleartext",
             port=self._port,
             key_ids=list(self.store.ids()),

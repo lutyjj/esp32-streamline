@@ -1,4 +1,4 @@
-import type { LedCapabilityStatus, LedRole, LedRoleStatus } from '../../generated/api';
+import type { Led, LedRole, LedRoleStatus } from '../../generated/api';
 
 export interface LedRow {
   id: string;
@@ -12,7 +12,7 @@ export interface LedRow {
  * leave a read apart, so a LED the settings do not name yet shows its
  * descriptor default.
  */
-export function ledRows(leds: LedCapabilityStatus[], roles: LedRoleStatus[]): LedRow[] {
+export function ledRows(leds: Led[], roles: LedRoleStatus[]): LedRow[] {
   const roleById = new Map(roles.map((entry) => [entry.id, entry.role]));
   return leds.map((led) => ({
     id: led.id,

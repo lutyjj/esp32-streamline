@@ -1,32 +1,23 @@
 //! Board button action assignment handler.
 
-use anyhow::Result;
 use streamline_core::{api, config::ConfigError, mutation::MutationError};
 
 use super::super::{
-    ContractServer,
-    requests::form,
-    responses::{json_response, mutation_error},
-    writes::update_configuration,
+    ApiState, Request, requests::form, responses::Answer, writes::update_configuration,
 };
 
-pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
-    server.handler(api::SET_BUTTON, move |mut request, state| {
-        // A press reads the live configuration, so a new assignment fires
-        // without a reboot whether it persisted or was staged.
-        let result = (|| -> Result<(), MutationError> {
-            let form: api::ButtonSettingsRequest = form(&mut request)?;
-            if !state.board.has_button(&form.id) {
-                return Err(ConfigError::UnknownButton.into());
-            }
-            update_configuration(state, |next| {
-                next.button_actions.insert(form.id, form.action);
-                Ok(())
-            })
-        })();
-        match result {
-            Ok(()) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, &error),
-        }
+/// A press reads the live configuration, so a new assignment fires without a
+/// reboot whether it persisted or was staged.
+pub(super) fn set_button(
+    request: &mut Request<'_, '_>,
+    state: &ApiState,
+) -> Result<Answer, MutationError> {
+    let form: api::ButtonSettingsRequest = form(request)?;
+    if !state.board.has_button(&form.id) {
+        return Err(ConfigError::UnknownButton.into());
+    }
+    update_configuration(state, |next| {
+        next.button_actions.insert(form.id, form.action);
+        Ok(Answer::Applied)
     })
 }

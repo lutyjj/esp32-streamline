@@ -1,6 +1,5 @@
 //! PCM transport policy, key replacement, and recovery handlers.
 
-use anyhow::Result;
 use streamline_core::{
     api,
     config::RuntimeConfig,
@@ -9,132 +8,108 @@ use streamline_core::{
 };
 
 use super::super::{
-    ApiState, ContractServer,
-    requests::form,
-    responses::{json_response, mutation_error, reboot_response, unavailable},
-    writes::update_configuration,
+    ApiState, Request, requests::form, responses::Answer, writes::update_configuration,
 };
 use crate::random::EspRandom;
 
-pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
-    register_settings(server)?;
-    register_stage(server)?;
-    register_verify(server)?;
-    register_activate(server)?;
-    register_discard(server)?;
-    register_recovery(server)
-}
-
-fn register_settings(server: &mut ContractServer<'_>) -> Result<()> {
-    server.handler(api::SET_TRANSPORT, move |mut request, state| {
-        let result = form(&mut request).and_then(|form: api::TransportSettingsRequest| {
-            update_configuration(state, |next| {
-                let previous = next.transport.clone();
-                next.transport.contract_version = form.contract_version;
-                next.transport.mode = form.mode;
-                next.transport.validate()?;
-                Ok(previous.requires_restart_to(&next.transport))
-            })
-        });
-        match result {
-            Ok(true) => reboot_response(request, &state.restart),
-            Ok(false) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, &error),
-        }
+pub(super) fn set_transport_mode(
+    request: &mut Request<'_, '_>,
+    state: &ApiState,
+) -> Result<Answer, MutationError> {
+    let form: api::TransportSettingsRequest = form(request)?;
+    update_configuration(state, |next| {
+        let previous = next.transport.clone();
+        next.transport.contract_version = form.contract_version;
+        next.transport.mode = form.mode;
+        next.transport.validate()?;
+        Ok(if previous.requires_restart_to(&next.transport) {
+            Answer::Restarting
+        } else {
+            Answer::Applied
+        })
     })
 }
 
-fn register_stage(server: &mut ContractServer<'_>) -> Result<()> {
-    server.handler(
-        api::TRANSPORT_KEY_STAGE,
-        move |request, state| match mutate_keys(state, |next| {
-            Ok(key_response(&next.transport.keys.stage(&mut EspRandom)?))
-        }) {
-            Ok(response) => json_response(request, 200, &response),
-            Err(error) => mutation_error(request, &error),
-        },
-    )
-}
-
-fn register_verify(server: &mut ContractServer<'_>) -> Result<()> {
-    server.handler(api::TRANSPORT_KEY_VERIFY, move |request, state| {
-        let Some(verifier) = state.key_verifier.as_deref() else {
-            return unavailable(
-                request,
-                "secure PCM verification is unavailable in this mode",
-            );
-        };
-        match mutate_keys(state, |next| {
-            let target_host = next.target_host.clone();
-            let target_port = next.target_port;
-            transport::verify_pending(&mut next.transport, &target_host, target_port, verifier)?;
-            Ok(())
-        }) {
-            Ok(()) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, &error),
-        }
+pub(super) fn stage_transport_key(
+    _: &mut Request<'_, '_>,
+    state: &ApiState,
+) -> Result<Answer, MutationError> {
+    update_keys(state, |next| {
+        key_answer(&next.transport.keys.stage(&mut EspRandom)?)
     })
 }
 
-fn register_activate(server: &mut ContractServer<'_>) -> Result<()> {
-    server.handler(
-        api::TRANSPORT_KEY_ACTIVATE,
-        move |request, state| match mutate_keys(state, |next| {
-            next.transport.keys.activate()?;
-            next.transport.mode = TransportMode::TlsPsk;
-            Ok(())
-        }) {
-            Ok(()) => reboot_response(request, &state.restart),
-            Err(error) => mutation_error(request, &error),
-        },
-    )
+pub(super) fn verify_transport_key(
+    _: &mut Request<'_, '_>,
+    state: &ApiState,
+) -> Result<Answer, MutationError> {
+    let Some(verifier) = state.key_verifier.as_deref() else {
+        return Err(MutationError::Unavailable(
+            "secure PCM verification is unavailable in this mode".to_owned(),
+        ));
+    };
+    update_keys(state, |next| {
+        transport::verify_pending(
+            &mut next.transport,
+            &next.target_host,
+            next.target_port,
+            verifier,
+        )?;
+        Ok(Answer::Applied)
+    })
 }
 
-fn register_discard(server: &mut ContractServer<'_>) -> Result<()> {
-    server.handler(
-        api::TRANSPORT_KEY_DISCARD,
-        move |request, state| match mutate_keys(state, |next| {
-            Ok(next.transport.keys.discard_pending()?)
-        }) {
-            Ok(()) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, &error),
-        },
-    )
+pub(super) fn activate_transport_key(
+    _: &mut Request<'_, '_>,
+    state: &ApiState,
+) -> Result<Answer, MutationError> {
+    update_keys(state, |next| {
+        next.transport.keys.activate()?;
+        next.transport.mode = TransportMode::TlsPsk;
+        Ok(Answer::Restarting)
+    })
 }
 
-fn register_recovery(server: &mut ContractServer<'_>) -> Result<()> {
-    server.handler(
-        api::TRANSPORT_RECOVER,
-        move |request, state| match mutate_keys(state, |next| {
-            next.transport.mode = TransportMode::Cleartext;
-            Ok(key_response(&next.transport.keys.recover(&mut EspRandom)?))
-        }) {
-            Ok(response) => json_response(request, 200, &response),
-            Err(error) => mutation_error(request, &error),
-        },
-    )
+pub(super) fn discard_transport_key(
+    _: &mut Request<'_, '_>,
+    state: &ApiState,
+) -> Result<Answer, MutationError> {
+    update_keys(state, |next| {
+        next.transport.keys.discard_pending()?;
+        Ok(Answer::Applied)
+    })
 }
 
-/// Apply one key-lifecycle step and expose its result only after the change
+pub(super) fn recover_transport(
+    _: &mut Request<'_, '_>,
+    state: &ApiState,
+) -> Result<Answer, MutationError> {
+    update_keys(state, |next| {
+        next.transport.mode = TransportMode::Cleartext;
+        key_answer(&next.transport.keys.recover(&mut EspRandom)?)
+    })
+}
+
+/// Apply one key-lifecycle step and expose its answer only after the change
 /// persisted as a complete state generation.
 ///
 /// A transport key is a credential shared with one bridge and it must survive
 /// the reboot that activates it, so the lifecycle needs a durable
 /// configuration rather than a staged one.
-fn mutate_keys<T>(
+fn update_keys(
     state: &ApiState,
-    change: impl FnOnce(&mut RuntimeConfig) -> Result<T, MutationError>,
-) -> Result<T, MutationError> {
+    change: impl FnOnce(&mut RuntimeConfig) -> Result<Answer, MutationError>,
+) -> Result<Answer, MutationError> {
     state
         .mode
         .require_commissioned("the transport key lifecycle")?;
     update_configuration(state, change)
 }
 
-fn key_response(key: &transport::TransportKey) -> api::TransportKeyResponse {
-    api::TransportKeyResponse {
+fn key_answer(key: &transport::TransportKey) -> Result<Answer, MutationError> {
+    Answer::json(&api::TransportKeyResponse {
         contract_version: transport::CONTRACT_VERSION,
         key_id: key.id().to_owned(),
         psk: key.psk().hex(),
-    }
+    })
 }

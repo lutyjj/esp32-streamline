@@ -5,7 +5,7 @@ use streamline_core::{
     auth::Verdict,
 };
 
-use super::ApiState;
+use super::{ApiState, Request};
 use crate::random::EspRandom;
 
 /// Authorize a request against the configured admin key, RFC 7616 digest.
@@ -17,14 +17,11 @@ use crate::random::EspRandom;
 /// header is set by script, not by ambient browser credentials, so the API
 /// stays CSRF-safe: a cross-origin request triggers a CORS preflight this
 /// server never approves.
-pub(super) fn authorized_for<C>(
-    request: &embedded_svc::http::server::Request<C>,
+pub(super) fn authorized_for(
+    request: &Request<'_, '_>,
     state: &ApiState,
     endpoint: Endpoint,
-) -> Result<(), String>
-where
-    C: embedded_svc::http::server::Connection,
-{
+) -> Result<(), String> {
     if !endpoint.auth {
         return Ok(());
     }

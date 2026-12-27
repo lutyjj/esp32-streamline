@@ -156,7 +156,7 @@ fn execute(state: &ApiState, action: ButtonAction) {
             state.restart.request();
         }
         ButtonAction::FactoryReset => {
-            if let Err(error) = http::factory_reset(state) {
+            if let Err(error) = http::erase_settings(state) {
                 log::error!("factory reset failed: {}", error.message());
                 return;
             }
@@ -181,7 +181,7 @@ fn change_audio(
         log::info!("{}: already at the limit", action.as_str());
         return;
     }
-    match http::set_audio(state, audio) {
+    match http::apply_audio(state, audio) {
         Ok(_) => log::info!(
             "{}: audio now line {} gain {} attenuation {} dB",
             action.as_str(),

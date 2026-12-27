@@ -35,75 +35,31 @@ pub struct Endpoint {
     pub method: HttpMethod,
     pub path: &'static str,
     pub auth: bool,
-    pub contract: ResponseContract,
-}
-
-/// How an endpoint declares its response set in the generated spec.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ResponseContract {
-    /// Endpoint-specific responses, written out in the declaration.
-    Custom,
-    /// A device-configuration mutation: one success status plus the complete
-    /// [`crate::mutation::MutationError`] taxonomy and the auth failure. The
-    /// `mutation` macro arm declares the set once; a test pins the generated
-    /// artifact to the runtime taxonomy.
-    Mutation { success: u16 },
 }
 
 /// What a restart costs before commissioning, on each operation that restarts then.
 #[cfg(feature = "contract")]
 const LOSES_STAGED_SETTINGS: &str = "Before Wi-Fi is set up, the restart loses every setting except the board and the saved profiles.";
 
+/// Declares one operation for the router and for the generated contract. Every
+/// `post` changes the device, so all of them need the admin key and answer the
+/// complete [`crate::mutation::MutationError`] taxonomy.
 macro_rules! endpoint {
-    ($name:ident, $operation:ident, $method:ident, $verb:ident, $path:literal, public, $($contract:tt)*) => {
-        pub const $name: Endpoint = Endpoint {
-            method: HttpMethod::$method,
-            path: $path,
-            auth: false,
-            contract: ResponseContract::Custom,
-        };
-        #[cfg(feature = "contract")]
-        #[allow(dead_code)]
-        #[utoipa::path($verb, path = $path, $($contract)*)]
-        fn $operation() {}
+    ($name:ident, $operation:ident, get, $path:literal, public, $($contract:tt)*) => {
+        endpoint!(@declare $name, $operation, Get, get, $path, false, $($contract)*);
     };
-    ($name:ident, $operation:ident, $method:ident, $verb:ident, $path:literal, authenticated, $($contract:tt)*) => {
-        pub const $name: Endpoint = Endpoint {
-            method: HttpMethod::$method,
-            path: $path,
-            auth: true,
-            contract: ResponseContract::Custom,
-        };
-        #[cfg(feature = "contract")]
-        #[allow(dead_code)]
-        #[utoipa::path(
-            $verb,
-            path = $path,
+    ($name:ident, $operation:ident, get, $path:literal, authenticated, $($contract:tt)*) => {
+        endpoint!(
+            @declare $name, $operation, Get, get, $path, true,
             security(("digest_auth" = [])),
             $($contract)*
-        )]
-        fn $operation() {}
+        );
     };
-    ($name:ident, $operation:ident, $method:ident, $verb:ident, $path:literal, mutation($success:literal, $body:ty) $(,)?) => {
-        endpoint!(@mutation $name, $operation, $method, $verb, $path, ($success, $body),);
-    };
-    ($name:ident, $operation:ident, $method:ident, $verb:ident, $path:literal, mutation($success:literal, $body:ty), $($contract:tt)+) => {
-        endpoint!(@mutation $name, $operation, $method, $verb, $path, ($success, $body), $($contract)+,);
-    };
-    (@mutation $name:ident, $operation:ident, $method:ident, $verb:ident, $path:literal, ($success:literal, $body:ty), $($contract:tt)*) => {
-        pub const $name: Endpoint = Endpoint {
-            method: HttpMethod::$method,
-            path: $path,
-            auth: true,
-            contract: ResponseContract::Mutation { success: $success },
-        };
-        #[cfg(feature = "contract")]
-        #[allow(dead_code)]
-        #[utoipa::path(
-            $verb,
-            path = $path,
+    ($name:ident, $operation:ident, post, $path:literal, mutation($success:literal, $body:ty) $(, $($contract:tt)+)?) => {
+        endpoint!(
+            @declare $name, $operation, Post, post, $path, true,
             security(("digest_auth" = [])),
-            $($contract)*
+            $($($contract)+,)?
             responses(
                 (status = $success, description = "Success", body = $body),
                 (status = 400, description = "Bad request", body = ErrorResponse),
@@ -112,7 +68,17 @@ macro_rules! endpoint {
                 (status = 503, description = "Service unavailable", body = ErrorResponse),
                 (status = 500, description = "Internal server error", body = ErrorResponse)
             )
-        )]
+        );
+    };
+    (@declare $name:ident, $operation:ident, $method:ident, $verb:ident, $path:literal, $auth:literal, $($contract:tt)*) => {
+        pub const $name: Endpoint = Endpoint {
+            method: HttpMethod::$method,
+            path: $path,
+            auth: $auth,
+        };
+        #[cfg(feature = "contract")]
+        #[allow(dead_code)]
+        #[utoipa::path($verb, path = $path, $($contract)*)]
         fn $operation() {}
     };
 }
@@ -120,7 +86,6 @@ macro_rules! endpoint {
 endpoint!(
     STATUS,
     get_status,
-    Get,
     get,
     "/api/status",
     public,
@@ -130,7 +95,6 @@ endpoint!(
 endpoint!(
     HEALTH,
     get_health,
-    Get,
     get,
     "/api/health",
     public,
@@ -147,7 +111,6 @@ endpoint!(
 endpoint!(
     METRICS,
     get_metrics,
-    Get,
     get,
     "/api/metrics",
     public,
@@ -162,7 +125,6 @@ endpoint!(
 endpoint!(
     LOGS,
     get_logs,
-    Get,
     get,
     "/api/logs",
     authenticated,
@@ -184,7 +146,6 @@ endpoint!(
 endpoint!(
     COREDUMP,
     get_coredump,
-    Get,
     get,
     "/api/coredump",
     authenticated,
@@ -210,7 +171,6 @@ endpoint!(
 endpoint!(
     COREDUMP_IMAGE,
     get_coredump_image,
-    Get,
     get,
     "/api/coredump/image",
     authenticated,
@@ -224,30 +184,15 @@ endpoint!(
 );
 endpoint!(
     COREDUMP_ERASE,
-    post_coredump_erase,
-    Post,
+    erase_coredump,
     post,
     "/api/coredump/erase",
-    authenticated,
-    summary = "Erase the stored crash dump",
-    responses(
-        (status = 200, description = "Success", body = Ack),
-        (
-            status = 401,
-            description = "Unauthorized",
-            body = ErrorResponse
-        ),
-        (
-            status = 503,
-            description = "Service unavailable",
-            body = ErrorResponse
-        )
-    )
+    mutation(200, Ack),
+    summary = "Erase the stored crash dump"
 );
 endpoint!(
     SETTINGS,
     get_settings,
-    Get,
     get,
     "/api/settings",
     public,
@@ -261,7 +206,6 @@ endpoint!(
 endpoint!(
     AUDIO_PROFILES,
     get_audio_profiles,
-    Get,
     get,
     "/api/audio-profiles",
     public,
@@ -275,7 +219,6 @@ endpoint!(
 endpoint!(
     BOARDS,
     get_boards,
-    Get,
     get,
     "/api/boards",
     public,
@@ -289,7 +232,6 @@ endpoint!(
 endpoint!(
     BRIDGES,
     get_bridges,
-    Get,
     get,
     "/api/bridges",
     public,
@@ -311,7 +253,6 @@ endpoint!(
 endpoint!(
     OPENAPI,
     get_openapi,
-    Get,
     get,
     "/api/openapi.json",
     public,
@@ -321,7 +262,6 @@ endpoint!(
 endpoint!(
     SET_WIFI,
     set_wifi,
-    Post,
     post,
     "/api/settings/wifi",
     mutation(200, Ack),
@@ -334,7 +274,6 @@ endpoint!(
 endpoint!(
     SET_TARGET,
     set_target,
-    Post,
     post,
     "/api/settings/target",
     mutation(200, Ack),
@@ -347,7 +286,6 @@ endpoint!(
 endpoint!(
     SET_TRANSPORT,
     set_transport_mode,
-    Post,
     post,
     "/api/settings/transport",
     mutation(200, Ack),
@@ -360,7 +298,6 @@ endpoint!(
 endpoint!(
     TRANSPORT_KEY_STAGE,
     stage_transport_key,
-    Post,
     post,
     "/api/transport/keys/stage",
     mutation(200, TransportKeyResponse),
@@ -369,7 +306,6 @@ endpoint!(
 endpoint!(
     TRANSPORT_KEY_VERIFY,
     verify_transport_key,
-    Post,
     post,
     "/api/transport/keys/verify",
     mutation(200, Ack),
@@ -378,7 +314,6 @@ endpoint!(
 endpoint!(
     TRANSPORT_KEY_ACTIVATE,
     activate_transport_key,
-    Post,
     post,
     "/api/transport/keys/activate",
     mutation(200, Ack),
@@ -387,7 +322,6 @@ endpoint!(
 endpoint!(
     TRANSPORT_KEY_DISCARD,
     discard_transport_key,
-    Post,
     post,
     "/api/transport/keys/discard",
     mutation(200, Ack),
@@ -396,7 +330,6 @@ endpoint!(
 endpoint!(
     TRANSPORT_RECOVER,
     recover_transport,
-    Post,
     post,
     "/api/transport/recover",
     mutation(200, TransportKeyResponse),
@@ -405,7 +338,6 @@ endpoint!(
 endpoint!(
     SET_BOARD,
     set_board,
-    Post,
     post,
     "/api/settings/board",
     mutation(200, Ack),
@@ -419,7 +351,6 @@ endpoint!(
 endpoint!(
     SET_AUDIO,
     set_audio,
-    Post,
     post,
     "/api/settings/audio",
     mutation(200, Ack),
@@ -432,7 +363,6 @@ endpoint!(
 endpoint!(
     SET_ANALOG_PASSTHROUGH,
     set_analog_passthrough,
-    Post,
     post,
     "/api/settings/analog-passthrough",
     mutation(200, Ack),
@@ -445,7 +375,6 @@ endpoint!(
 endpoint!(
     SET_LED,
     set_led,
-    Post,
     post,
     "/api/settings/led",
     mutation(200, Ack),
@@ -458,7 +387,6 @@ endpoint!(
 endpoint!(
     SET_BUTTON,
     set_button,
-    Post,
     post,
     "/api/settings/button",
     mutation(200, Ack),
@@ -471,7 +399,6 @@ endpoint!(
 endpoint!(
     SET_AUDIO_PROFILES,
     set_audio_profiles,
-    Post,
     post,
     "/api/settings/audio-profiles",
     mutation(200, Ack),
@@ -484,7 +411,6 @@ endpoint!(
 endpoint!(
     SET_AUDIO_PROFILE,
     set_audio_profile,
-    Post,
     post,
     "/api/settings/audio-profile",
     mutation(200, Ack),
@@ -497,7 +423,6 @@ endpoint!(
 endpoint!(
     SET_NAME,
     set_name,
-    Post,
     post,
     "/api/settings/name",
     mutation(200, Ack),
@@ -510,7 +435,6 @@ endpoint!(
 endpoint!(
     SET_ADMIN_KEY,
     set_admin_key,
-    Post,
     post,
     "/api/settings/admin-key",
     mutation(200, Ack),
@@ -523,7 +447,6 @@ endpoint!(
 endpoint!(
     SET_FIRMWARE,
     set_firmware,
-    Post,
     post,
     "/api/settings/firmware",
     mutation(200, Ack),
@@ -536,7 +459,6 @@ endpoint!(
 endpoint!(
     SET_STREAM,
     set_stream,
-    Post,
     post,
     "/api/stream",
     mutation(200, Ack),
@@ -549,7 +471,6 @@ endpoint!(
 endpoint!(
     OTA_CHECK,
     ota_check,
-    Post,
     post,
     "/api/ota/check",
     mutation(202, Ack),
@@ -558,7 +479,6 @@ endpoint!(
 endpoint!(
     OTA_UPDATE,
     ota_update,
-    Post,
     post,
     "/api/ota/update",
     mutation(202, Ack),
@@ -572,7 +492,6 @@ endpoint!(
 endpoint!(
     OTA_ROLLBACK,
     ota_rollback,
-    Post,
     post,
     "/api/ota/rollback",
     mutation(200, Ack),
@@ -582,80 +501,27 @@ endpoint!(
 endpoint!(
     UNLOCK,
     unlock,
-    Post,
     post,
     "/api/unlock",
-    authenticated,
-    summary = "Verify the admin key",
-    responses(
-        (status = 200, description = "Success", body = Ack),
-        (
-            status = 503,
-            description = "Service unavailable",
-            body = ErrorResponse
-        ),
-        (
-            status = 401,
-            description = "Unauthorized",
-            body = ErrorResponse
-        )
-    )
+    mutation(200, Ack),
+    summary = "Verify the admin key"
 );
 endpoint!(
     RESTART,
     restart,
-    Post,
     post,
     "/api/restart",
-    authenticated,
+    mutation(200, Ack),
     summary = "Restart the device",
-    description = LOSES_STAGED_SETTINGS,
-    responses(
-        (status = 200, description = "Success", body = Ack),
-        (status = 409, description = "Conflict", body = ErrorResponse),
-        (
-            status = 503,
-            description = "Service unavailable",
-            body = ErrorResponse
-        ),
-        (
-            status = 401,
-            description = "Unauthorized",
-            body = ErrorResponse
-        )
-    )
+    description = LOSES_STAGED_SETTINGS
 );
 endpoint!(
     FACTORY_RESET,
     factory_reset,
-    Post,
     post,
     "/api/factory-reset",
-    authenticated,
-    summary = "Factory-reset the device",
-    responses(
-        (
-            status = 200,
-            description = "Success",
-            body = FactoryResetResponse
-        ),
-        (status = 409, description = "Conflict", body = ErrorResponse),
-        (
-            status = 503,
-            description = "Service unavailable",
-            body = ErrorResponse
-        ),
-        (
-            status = 401,
-            description = "Unauthorized",
-            body = ErrorResponse
-        ),
-        (
-            status = 500,
-            description = "Internal server error",
-            body = ErrorResponse
-        )
-    )
+    mutation(200, FactoryResetResponse),
+    summary = "Factory-reset the device"
 );
 
 pub const ENDPOINTS: &[Endpoint] = &[
@@ -719,192 +585,7 @@ pub const RESTARTING: &[Endpoint] = &[
 ];
 
 #[cfg(feature = "contract")]
-mod spec {
-    use super::{
-        __path_activate_transport_key, __path_discard_transport_key, __path_factory_reset,
-        __path_get_audio_profiles, __path_get_boards, __path_get_bridges, __path_get_coredump,
-        __path_get_coredump_image, __path_get_health, __path_get_logs, __path_get_metrics,
-        __path_get_openapi, __path_get_settings, __path_get_status, __path_ota_check,
-        __path_ota_rollback, __path_ota_update, __path_post_coredump_erase,
-        __path_recover_transport, __path_restart, __path_set_admin_key,
-        __path_set_analog_passthrough, __path_set_audio, __path_set_audio_profile,
-        __path_set_audio_profiles, __path_set_board, __path_set_button, __path_set_firmware,
-        __path_set_led, __path_set_name, __path_set_stream, __path_set_target,
-        __path_set_transport_mode, __path_set_wifi, __path_stage_transport_key, __path_unlock,
-        __path_verify_transport_key, ENDPOINTS, HttpMethod, RESTARTING,
-    };
-    use utoipa::OpenApi;
-
-    #[derive(OpenApi)]
-    #[openapi(
-        info(title = "StreamLine device API", version = "2.0.0"),
-        paths(get_status, get_health, get_metrics, get_logs, get_coredump, get_coredump_image, post_coredump_erase, get_settings, get_audio_profiles, get_boards, get_bridges, get_openapi, set_wifi, set_target, set_transport_mode, stage_transport_key, verify_transport_key, activate_transport_key, discard_transport_key, recover_transport, set_board, set_audio, set_analog_passthrough, set_led, set_button, set_audio_profiles, set_audio_profile, set_name, set_admin_key, set_firmware, set_stream, ota_check, ota_update, ota_rollback, unlock, restart, factory_reset),
-        components(schemas(crate::board::Board, crate::profiles::AudioProfileCatalog)),
-        modifiers(&Security, &Restarting)
-    )]
-    struct ApiDoc;
-
-    struct Security;
-
-    impl utoipa::Modify for Security {
-        fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-            use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
-            openapi
-                .components
-                .as_mut()
-                .expect("components")
-                .add_security_scheme(
-                    "digest_auth",
-                    SecurityScheme::Http(Http::new(HttpAuthScheme::Digest)),
-                );
-        }
-    }
-
-    /// Marks each [`RESTARTING`] operation `x-restarting: true`, so clients
-    /// read the update rule from the contract.
-    struct Restarting;
-
-    impl utoipa::Modify for Restarting {
-        fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-            for endpoint in RESTARTING {
-                openapi
-                    .paths
-                    .paths
-                    .get_mut(endpoint.path)
-                    .and_then(|item| item.post.as_mut())
-                    .expect("a restarting operation is a declared POST")
-                    .extensions
-                    .get_or_insert_with(Default::default)
-                    .insert("x-restarting".into(), true.into());
-            }
-        }
-    }
-
-    #[expect(clippy::too_many_lines, reason = "one entry after another")]
-    pub fn openapi() -> utoipa::openapi::OpenApi {
-        let document = ApiDoc::openapi();
-        let json = serde_json::to_value(&document).expect("serializable OpenAPI");
-        let paths = json["paths"].as_object().expect("OpenAPI paths");
-        let operation_count: usize = paths
-            .values()
-            .map(|item| item.as_object().expect("path item").len())
-            .sum();
-        assert_eq!(operation_count, ENDPOINTS.len(), "OpenAPI operation count");
-        for endpoint in ENDPOINTS {
-            let verb = match endpoint.method {
-                HttpMethod::Get => "get",
-                HttpMethod::Post => "post",
-            };
-            let operation = &json["paths"][endpoint.path][verb];
-            assert!(operation.is_object(), "missing {verb} {}", endpoint.path);
-            assert_eq!(
-                operation.get("security").is_some(),
-                endpoint.auth,
-                "authentication mismatch for {verb} {}",
-                endpoint.path
-            );
-            for (status, response) in operation["responses"].as_object().expect("responses") {
-                assert!(
-                    response["description"]
-                        .as_str()
-                        .is_some_and(|text| !text.is_empty()),
-                    "missing response description for {verb} {} {status}",
-                    endpoint.path
-                );
-            }
-        }
-        let schemas = &json["components"]["schemas"];
-        assert_eq!(
-            schemas["WifiSettingsRequest"]["properties"]["admin_key"]["pattern"],
-            format!("^$|{}", crate::config::ADMIN_KEY_PATTERN)
-        );
-        assert_eq!(
-            schemas["AdminKeySettingsRequest"]["properties"]["admin_key"]["pattern"],
-            crate::config::ADMIN_KEY_PATTERN
-        );
-        assert_eq!(
-            schemas["AdminKeySettingsRequest"]["properties"]["admin_key"]["minLength"],
-            crate::config::ADMIN_KEY_HEX_CHARS
-        );
-        assert_eq!(
-            schemas["AdminKeySettingsRequest"]["properties"]["admin_key"]["maxLength"],
-            crate::config::ADMIN_KEY_HEX_CHARS
-        );
-        assert_eq!(
-            schemas["NameSettingsRequest"]["properties"]["name"]["maxLength"],
-            crate::config::MAX_DEVICE_NAME_CHARS
-        );
-        let wifi = &schemas["WifiSettingsRequest"]["properties"];
-        assert_eq!(wifi["ssid"]["maxLength"], crate::config::MAX_SSID_BYTES);
-        assert_eq!(wifi["ssid"]["pattern"], crate::config::WIFI_SSID_PATTERN);
-        assert_eq!(
-            wifi["password"]["pattern"],
-            crate::config::WIFI_PASSWORD_PATTERN
-        );
-        assert_eq!(
-            wifi["target_host"]["pattern"],
-            crate::config::TARGET_HOST_PATTERN
-        );
-        assert_eq!(
-            schemas["TargetSettingsRequest"]["properties"]["target_host"]["pattern"],
-            crate::config::TARGET_HOST_PATTERN
-        );
-        // Every field a refusal can name is a field some write request carries.
-        let request_fields: std::collections::BTreeSet<&str> = schemas
-            .as_object()
-            .expect("schemas")
-            .iter()
-            .filter(|(name, _)| name.ends_with("Request"))
-            .filter_map(|(_, schema)| schema["properties"].as_object())
-            .flat_map(|properties| properties.keys().map(String::as_str))
-            .collect();
-        for field in crate::mutation::field::ALL {
-            assert!(
-                request_fields.contains(field),
-                "refused field {field} is in no request"
-            );
-        }
-        for request in ["WifiSettingsRequest", "TargetSettingsRequest"] {
-            let port = &schemas[request]["properties"]["target_port"];
-            assert_eq!(port["minimum"], crate::config::MIN_PORT, "{request}");
-            assert_eq!(port["maximum"], u16::MAX, "{request}");
-        }
-        assert_eq!(
-            schemas["BoardSettingsRequest"]["properties"]["descriptor"]["maxLength"],
-            crate::board::MAX_DESCRIPTOR_BYTES
-        );
-        // Profile import limits ride the schema so clients validate against the
-        // contract. These bind the emitted keywords to the model's constants.
-        let profile = &schemas["AudioProfile"]["properties"];
-        assert_eq!(
-            profile["id"]["pattern"],
-            crate::profiles::AUDIO_PROFILE_ID_PATTERN
-        );
-        assert_eq!(
-            profile["id"]["maxLength"],
-            crate::profiles::MAX_AUDIO_PROFILE_ID_CHARS
-        );
-        assert_eq!(
-            profile["name"]["maxLength"],
-            crate::profiles::MAX_AUDIO_PROFILE_NAME_CHARS
-        );
-        assert_eq!(
-            schemas["AudioProfileCatalog"]["properties"]["profiles"]["maxItems"],
-            crate::profiles::MAX_AUDIO_PROFILES
-        );
-        // The canonical example device rides the schemas so clients derive
-        // fixtures instead of hand-writing coherent state (see examples.rs).
-        assert_eq!(
-            schemas["StatusResponse"]["example"],
-            crate::api::examples::status()
-        );
-        assert_eq!(
-            schemas["SettingsResponse"]["example"],
-            crate::api::examples::settings()
-        );
-        document
-    }
-}
+mod spec;
 
 #[cfg(feature = "contract")]
 pub fn openapi_json() -> String {
@@ -916,7 +597,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_mutation_endpoint_declares_the_complete_runtime_taxonomy() {
+    fn every_write_declares_the_complete_runtime_taxonomy() {
         use std::collections::BTreeSet;
 
         use crate::mutation::MutationError;
@@ -926,7 +607,7 @@ mod tests {
                 .expect("docs/openapi.json parses");
         // The error statuses the runtime mapping can emit, straight from the
         // taxonomy, plus the adapter's auth failure.
-        let mut expected_errors: BTreeSet<u16> = [
+        let mut expected: BTreeSet<u16> = [
             MutationError::InvalidInput(String::new()),
             MutationError::Conflict(String::new()),
             MutationError::Unavailable(String::new()),
@@ -936,40 +617,29 @@ mod tests {
         .iter()
         .map(MutationError::status)
         .collect();
-        expected_errors.insert(401);
+        expected.insert(401);
 
-        let mut mutations = 0;
         for endpoint in ENDPOINTS {
-            let ResponseContract::Mutation { success } = endpoint.contract else {
+            if endpoint.method != HttpMethod::Post {
                 continue;
-            };
-            mutations += 1;
+            }
+            assert!(endpoint.auth, "{}", endpoint.path);
             let declared: BTreeSet<u16> = spec["paths"][endpoint.path]["post"]["responses"]
                 .as_object()
                 .unwrap_or_else(|| panic!("responses for {}", endpoint.path))
                 .keys()
                 .map(|code| code.parse().expect("numeric status"))
+                .filter(|status| *status >= 400)
                 .collect();
-            let mut expected = expected_errors.clone();
-            expected.insert(success);
             assert_eq!(declared, expected, "response set for {}", endpoint.path);
         }
-        assert!(mutations > 0, "no mutation endpoints found");
     }
 
     #[test]
-    fn every_restarting_endpoint_declares_the_update_conflict() {
-        let spec: serde_json::Value =
-            serde_json::from_str(include_str!("../../../../docs/openapi.json"))
-                .expect("docs/openapi.json parses");
+    fn every_restarting_endpoint_is_a_declared_write() {
         for endpoint in RESTARTING {
             assert!(ENDPOINTS.contains(endpoint), "{}", endpoint.path);
             assert_eq!(endpoint.method, HttpMethod::Post, "{}", endpoint.path);
-            assert!(
-                spec["paths"][endpoint.path]["post"]["responses"]["409"].is_object(),
-                "{} must declare 409",
-                endpoint.path
-            );
         }
     }
 

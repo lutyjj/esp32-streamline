@@ -1,63 +1,55 @@
 //! Crash-dump handlers: status, image download, and erase.
 
+use std::io::Write;
+
 use anyhow::Result;
-use streamline_core::api;
+use streamline_core::{api, mutation::MutationError};
 
 use super::super::{
-    ContractServer,
-    responses::{body_writer, json_response, not_found, unavailable},
+    ApiState, Request,
+    responses::{Answer, body_writer, json_response, not_found, unavailable},
 };
 use crate::coredump::{self, CoredumpState};
 
 const NO_PARTITION: &str = "this flash layout has no coredump partition; a USB reflash adds it";
 
-pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
-    // Behind the admin key, like /api/logs: a dump is a copy of device memory
-    // at the moment of the panic and can hold anything the firmware held.
-    server.handler(api::COREDUMP, move |request, _| match coredump::state() {
-        CoredumpState::Unavailable => unavailable(request, NO_PARTITION),
-        CoredumpState::Empty => json_response(
-            request,
-            200,
-            &api::CoredumpResponse {
-                present: false,
-                size_bytes: 0,
-            },
-        ),
-        CoredumpState::Present { size_bytes } => json_response(
-            request,
-            200,
-            &api::CoredumpResponse {
-                present: true,
-                size_bytes,
-            },
-        ),
-    })?;
-
-    server.handler(
-        api::COREDUMP_IMAGE,
-        move |request, _| match coredump::state() {
-            CoredumpState::Unavailable => unavailable(request, NO_PARTITION),
-            CoredumpState::Empty => not_found(request, "no crash dump is stored"),
-            CoredumpState::Present { .. } => {
-                let mut writer = body_writer(request, 200, "application/octet-stream")?;
-                coredump::read_image(|chunk| {
-                    std::io::Write::write_all(&mut writer, chunk).map_err(Into::into)
-                })?;
-                std::io::Write::flush(&mut writer)?;
-                Ok(())
-            }
-        },
-    )?;
-
-    server.handler(
-        api::COREDUMP_ERASE,
-        move |request, _| match coredump::state() {
-            CoredumpState::Unavailable => unavailable(request, NO_PARTITION),
-            CoredumpState::Empty | CoredumpState::Present { .. } => {
-                coredump::erase()?;
-                json_response(request, 200, &api::Ack::ok())
-            }
+/// Behind the admin key, like `/api/logs`: a dump is a copy of device memory at
+/// the moment of the panic and can hold anything the firmware held.
+pub(super) fn get_coredump(request: Request<'_, '_>, _: &ApiState) -> Result<()> {
+    let (present, size_bytes) = match coredump::state() {
+        CoredumpState::Unavailable => return unavailable(request, NO_PARTITION),
+        CoredumpState::Empty => (false, 0),
+        CoredumpState::Present { size_bytes } => (true, size_bytes),
+    };
+    json_response(
+        request,
+        200,
+        &api::CoredumpResponse {
+            present,
+            size_bytes,
         },
     )
+}
+
+pub(super) fn get_coredump_image(request: Request<'_, '_>, _: &ApiState) -> Result<()> {
+    match coredump::state() {
+        CoredumpState::Unavailable => unavailable(request, NO_PARTITION),
+        CoredumpState::Empty => not_found(request, "no crash dump is stored"),
+        CoredumpState::Present { .. } => {
+            let mut writer = body_writer(request, 200, "application/octet-stream")?;
+            coredump::read_image(|chunk| Ok(writer.write_all(chunk)?))?;
+            Ok(writer.flush()?)
+        }
+    }
+}
+
+pub(super) fn erase_coredump(
+    _: &mut Request<'_, '_>,
+    _: &ApiState,
+) -> Result<Answer, MutationError> {
+    if coredump::state() == CoredumpState::Unavailable {
+        return Err(MutationError::Unavailable(NO_PARTITION.to_owned()));
+    }
+    coredump::erase().map_err(|error| MutationError::Persistence(format!("{error:#}")))?;
+    Ok(Answer::Applied)
 }

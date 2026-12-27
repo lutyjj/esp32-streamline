@@ -20,10 +20,9 @@ use esp_idf_svc::{
     http::server::{Configuration, EspHttpConnection, EspHttpServer},
     sys::{self, esp, httpd_err_code_t, httpd_req_t},
 };
-/// The audio mutation flow, shared with the button adapter's `cycle_input`.
-pub(crate) use handlers::audio::set_audio;
-/// The factory-reset flow, shared with the button adapter's `factory_reset`.
-pub(crate) use handlers::system::factory_reset;
+use handlers::Handler;
+/// The flows that the buttons share with the API.
+pub(crate) use handlers::{audio::apply_audio, system::erase_settings};
 use streamline_core::{
     analog_passthrough::AnalogPassthroughState,
     api::{self, Endpoint, HttpMethod},
@@ -32,6 +31,7 @@ use streamline_core::{
     health::HealthReport,
     indicator::{self, IndicatorState},
     mode::Mode,
+    mutation::MutationError,
     profiles::AudioProfileCatalog,
     setup_network::SetupNetwork,
     stream::StreamStatus,
@@ -126,6 +126,19 @@ impl ApiState {
         )
     }
 
+    /// Refuse a write that a restart or a running update would undo.
+    fn admit_write(&self, endpoint: Endpoint) -> Result<(), MutationError> {
+        if self.restart.is_pending() {
+            return Err(MutationError::Unavailable(
+                "device is restarting".to_owned(),
+            ));
+        }
+        if api::RESTARTING.contains(&endpoint) {
+            self.ota.require_idle()?;
+        }
+        Ok(())
+    }
+
     fn lock_audio_profiles(&self) -> MutexGuard<'_, AudioProfileCatalog> {
         self.audio_profiles
             .lock()
@@ -140,98 +153,31 @@ fn method(endpoint: Endpoint) -> Method {
     }
 }
 
-/// One route's handler. Boxed, every route registers through the same
-/// non-generic code, so the gate below and esp-idf-svc's handler wrappers are
-/// compiled once rather than once per route.
-type RouteHandler = Box<
-    dyn for<'request> Fn(
-            embedded_svc::http::server::Request<&mut EspHttpConnection<'request>>,
-            &Arc<ApiState>,
-        ) -> Result<()>
-        + Send
-        + 'static,
->;
+/// A request as the server hands it to a route.
+type Request<'request, 'connection> =
+    embedded_svc::http::server::Request<&'request mut EspHttpConnection<'connection>>;
 
-/// Thin ESP-IDF binding that refuses to finish unless every declared API
-/// operation has exactly one registered handler, and enforces each
-/// declaration's authentication and restart policy before the handler runs —
-/// a handler cannot forget either check, because the route table owns them.
-struct ContractServer<'a> {
-    inner: EspHttpServer<'a>,
-    state: Arc<OnceLock<Arc<ApiState>>>,
-    registered: u64,
-}
-
-impl<'a> ContractServer<'a> {
-    fn new(inner: EspHttpServer<'a>, state: Arc<OnceLock<Arc<ApiState>>>) -> Self {
-        assert!(
-            api::ENDPOINTS.len() <= u64::BITS as usize,
-            "API endpoint tracker capacity exceeded"
-        );
-        Self {
-            inner,
-            state,
-            registered: 0,
-        }
+/// Answer one request. The authentication, the control lock and the refusals of
+/// a busy device follow from the endpoint's declaration, so no handler can
+/// forget them.
+fn answer(
+    mut request: Request<'_, '_>,
+    endpoint: Endpoint,
+    handler: Handler,
+    state: &ApiState,
+) -> Result<()> {
+    let _control = (!api::OUTSIDE_CONTROL.contains(&endpoint)).then(|| state.lock_control());
+    if let Err(challenge) = auth::authorized_for(&request, state, endpoint) {
+        return responses::unauthorized(request, &challenge);
     }
-
-    fn handler<F>(&mut self, endpoint: Endpoint, handler: F) -> Result<()>
-    where
-        F: for<'request> Fn(
-                embedded_svc::http::server::Request<&mut EspHttpConnection<'request>>,
-                &Arc<ApiState>,
-            ) -> Result<()>
-            + Send
-            + 'static,
-    {
-        self.register(endpoint, Box::new(handler))
-    }
-
-    fn register(&mut self, endpoint: Endpoint, handler: RouteHandler) -> Result<()> {
-        let index = api::ENDPOINTS
-            .iter()
-            .position(|declared| *declared == endpoint)
-            .expect("registered endpoint is declared");
-        let bit = 1_u64 << index;
-        if self.registered & bit != 0 {
-            bail!("duplicate API handler for {}", endpoint.path);
+    match handler {
+        Handler::Read(read) => read(request, state),
+        Handler::Write(write) => {
+            let outcome = state
+                .admit_write(endpoint)
+                .and_then(|()| write(&mut request, state));
+            responses::write_response(request, state, outcome)
         }
-        let gate = Arc::clone(&self.state);
-        self.inner
-            .fn_handler(endpoint.path, method(endpoint), move |request| {
-                let state = gate.wait();
-                let _control =
-                    (!api::OUTSIDE_CONTROL.contains(&endpoint)).then(|| state.lock_control());
-                if let Err(challenge) = auth::authorized_for(&request, state, endpoint) {
-                    return responses::unauthorized(request, &challenge);
-                }
-                if endpoint.method == HttpMethod::Post && state.restart.is_pending() {
-                    return responses::unavailable(request, "device is restarting");
-                }
-                if api::RESTARTING.contains(&endpoint)
-                    && let Err(error) = state.ota.require_idle()
-                {
-                    return responses::mutation_error(request, &error);
-                }
-                handler(request, state)
-            })?;
-        self.registered |= bit;
-        Ok(())
-    }
-
-    fn finish(self) -> Result<EspHttpServer<'a>> {
-        let expected = (1_u64 << api::ENDPOINTS.len()) - 1;
-        if self.registered != expected {
-            let missing = api::ENDPOINTS
-                .iter()
-                .enumerate()
-                .filter(|(index, _)| self.registered & (1_u64 << index) == 0)
-                .map(|(_, endpoint)| endpoint.path)
-                .collect::<Vec<_>>()
-                .join(", ");
-            bail!("missing API handlers: {missing}");
-        }
-        Ok(self.inner)
     }
 }
 
@@ -261,14 +207,17 @@ pub fn bind() -> Result<Listener> {
         uri_match_wildcard: true,
         ..Default::default()
     })?;
-    let state = Arc::new(OnceLock::new());
+    let state = Arc::new(OnceLock::<Arc<ApiState>>::new());
     server.fn_handler("/", Method::Get, move |request| {
         responses::respond_gzip(request, 200, "text/html; charset=utf-8", INDEX_GZ)
     })?;
 
-    let mut routes = ContractServer::new(server, Arc::clone(&state));
-    handlers::register(&mut routes)?;
-    let server = routes.finish()?;
+    for &(endpoint, handler) in &handlers::ROUTES {
+        let state = Arc::clone(&state);
+        server.fn_handler(endpoint.path, method(endpoint), move |request| {
+            answer(request, endpoint, handler, state.wait())
+        })?;
+    }
     esp!(unsafe {
         sys::httpd_register_err_handler(
             server.handle(),

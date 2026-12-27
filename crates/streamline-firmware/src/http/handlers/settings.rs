@@ -6,147 +6,13 @@ use streamline_core::{
 };
 
 use super::super::{
-    ApiState, ContractServer,
+    ApiState, Request,
     requests::form,
-    responses::{json_response, mutation_error, reboot_response, restart_to_apply},
+    responses::{Answer, json_response},
     writes::{persist_configuration, update_configuration, validate_configuration},
 };
 
-pub(super) fn register_read(server: &mut ContractServer<'_>) -> Result<()> {
-    server.handler(api::SETTINGS, move |request, state| {
-        respond_settings(request, state)
-    })
-}
-
-pub(super) fn register_network_writes(server: &mut ContractServer<'_>) -> Result<()> {
-    // The route table gates every mutating endpoint behind the admin key once
-    // one is provisioned; an unconfigured device accepts setup writes so the
-    // first key can be set. Wi-Fi and the stream target are separate nouns:
-    // each write validates and applies only its own fields, so a malformed
-    // target host cannot fail a Wi-Fi save and a Wi-Fi save cannot smuggle in
-    // half-typed target edits.
-    server.handler(api::SET_WIFI, move |mut request, state| {
-        let result = (|| -> Result<(), MutationError> {
-            let form: api::WifiSettingsRequest = form(&mut request)?;
-            let current = state.lock_config().clone();
-            // Commissioning may set the initial stream target in the same
-            // write, because the device reboots onto the home network right
-            // after and the two cannot be posted separately. Absent target
-            // fields are preserved, so a steady-state Wi-Fi change leaves the
-            // target alone.
-            let next = recovery::WifiPassword::from_form(form.password, form.open_network)
-                .and_then(|password| {
-                    recovery::replace_wifi(
-                        current,
-                        form.ssid,
-                        password,
-                        form.admin_key,
-                        form.target_host,
-                        form.target_port,
-                    )
-                })
-                .map_err(MutationError::from)?;
-            // Validate and confirm before saving, so a rejected write changes nothing.
-            validate_configuration(state, &next)?;
-            boot_health::confirm_before_commissioning(state.mode, crate::ota::mark_current_valid)
-                .map_err(|error| {
-                MutationError::Persistence(format!("firmware confirmation failed: {error:#}"))
-            })?;
-            persist_configuration(state, next)
-        })();
-        match result {
-            Ok(()) => reboot_response(request, &state.restart),
-            Err(error) => mutation_error(request, &error),
-        }
-    })?;
-
-    // The stream target is a stage-3 change, not commissioning: it sets only
-    // host and port and leaves Wi-Fi and the admin key untouched. Blank host
-    // clears the target ("no bridge yet"). A boot applies it, because the
-    // network task fixes its target when it spawns.
-    server.handler(api::SET_TARGET, move |mut request, state| {
-        let result = (|| -> Result<(), MutationError> {
-            let form: api::TargetSettingsRequest = form(&mut request)?;
-            update_configuration(state, |next| {
-                next.update_target(Some(form.target_host), form.target_port);
-                Ok(())
-            })
-        })();
-        match result {
-            Ok(()) => restart_to_apply(request, state),
-            Err(error) => mutation_error(request, &error),
-        }
-    })
-}
-
-pub(super) fn register_identity_writes(server: &mut ContractServer<'_>) -> Result<()> {
-    // The friendly device name only labels the console and browser tab, so it
-    // applies immediately; no reboot is needed. Blank clears the name.
-    server.handler(api::SET_NAME, move |mut request, state| {
-        let result = (|| -> Result<(), MutationError> {
-            let form: api::NameSettingsRequest = form(&mut request)?;
-            let named = update_configuration(state, |next| {
-                form.name.trim().clone_into(&mut next.device_name);
-                Ok(next.device_name.clone())
-            })?;
-            refresh_mdns_name(state, &named);
-            Ok(())
-        })();
-        match result {
-            Ok(()) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, &error),
-        }
-    })?;
-
-    // Rotation, not enrolment: the first admin key arrives with the
-    // commissioning write, which also arms authentication. Staging one here
-    // would lock an unprovisioned caller out of the very Wi-Fi write that
-    // finishes setup, so an uncommissioned device refuses instead.
-    server.handler(api::SET_ADMIN_KEY, move |mut request, state| {
-        let result = (|| -> Result<(), MutationError> {
-            let form: api::AdminKeySettingsRequest = form(&mut request)?;
-            state.mode.require_commissioned("replacing the admin key")?;
-            update_configuration(state, |next| {
-                next.admin_key = form.admin_key;
-                Ok(())
-            })
-        })();
-        match result {
-            Ok(()) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, &error),
-        }
-    })
-}
-
-pub(super) fn register_firmware_write(server: &mut ContractServer<'_>) -> Result<()> {
-    server.handler(api::SET_FIRMWARE, move |mut request, state| {
-        let result = (|| -> Result<(), MutationError> {
-            let form: api::FirmwareSettingsRequest = form(&mut request)?;
-            let auto_update_schedule = match form.auto_update_schedule {
-                api::AutoUpdateScheduleRequest::Disabled => AutoUpdateSchedule::Disabled,
-                api::AutoUpdateScheduleRequest::Daily => AutoUpdateSchedule::Daily,
-                api::AutoUpdateScheduleRequest::Weekly => AutoUpdateSchedule::Weekly,
-            };
-            update_configuration(state, |next| {
-                next.auto_update_schedule = auto_update_schedule;
-                Ok(())
-            })
-        })();
-        match result {
-            Ok(()) => json_response(request, 200, &api::Ack::ok()),
-            Err(error) => mutation_error(request, &error),
-        }
-    })
-}
-
-fn respond_settings<C>(
-    request: embedded_svc::http::server::Request<C>,
-    state: &ApiState,
-) -> Result<()>
-where
-    C: embedded_svc::http::server::Connection,
-    C::Error: std::error::Error + Send + Sync + 'static,
-{
+pub(super) fn get_settings(request: Request<'_, '_>, state: &ApiState) -> Result<()> {
     let config = state.lock_config();
     json_response(
         request,
@@ -198,6 +64,99 @@ where
             config_source: "nvs",
         },
     )
+}
+
+/// Wi-Fi and the stream target are separate nouns: each write validates and
+/// applies only its own fields, so a malformed target host cannot fail a Wi-Fi
+/// save and a Wi-Fi save cannot smuggle in half-typed target edits.
+pub(super) fn set_wifi(
+    request: &mut Request<'_, '_>,
+    state: &ApiState,
+) -> Result<Answer, MutationError> {
+    let form: api::WifiSettingsRequest = form(request)?;
+    let current = state.lock_config().clone();
+    // Commissioning may set the initial stream target in the same write,
+    // because the device reboots onto the home network right after and the two
+    // cannot be posted separately. Absent target fields are preserved, so a
+    // steady-state Wi-Fi change leaves the target alone.
+    let next = recovery::replace_wifi(
+        current,
+        form.ssid,
+        recovery::WifiPassword::from_form(form.password, form.open_network)?,
+        form.admin_key,
+        form.target_host,
+        form.target_port,
+    )?;
+    // Validate and confirm before saving, so a rejected write changes nothing.
+    validate_configuration(state, &next)?;
+    boot_health::confirm_before_commissioning(state.mode, crate::ota::mark_current_valid).map_err(
+        |error| MutationError::Persistence(format!("firmware confirmation failed: {error:#}")),
+    )?;
+    persist_configuration(state, next)?;
+    Ok(Answer::Restarting)
+}
+
+/// The stream target is a stage-3 change, not commissioning: it sets only host
+/// and port and leaves Wi-Fi and the admin key untouched. Blank host clears the
+/// target ("no bridge yet"). A boot applies it, because the network task fixes
+/// its target when it spawns.
+pub(super) fn set_target(
+    request: &mut Request<'_, '_>,
+    state: &ApiState,
+) -> Result<Answer, MutationError> {
+    let form: api::TargetSettingsRequest = form(request)?;
+    update_configuration(state, |next| {
+        next.update_target(Some(form.target_host), form.target_port);
+        Ok(Answer::AppliesAtBoot)
+    })
+}
+
+/// The friendly device name only labels the console and browser tab, so it
+/// applies immediately; no reboot is needed. Blank clears the name.
+pub(super) fn set_name(
+    request: &mut Request<'_, '_>,
+    state: &ApiState,
+) -> Result<Answer, MutationError> {
+    let form: api::NameSettingsRequest = form(request)?;
+    let name = form.name.trim();
+    update_configuration(state, |next| {
+        name.clone_into(&mut next.device_name);
+        Ok(())
+    })?;
+    refresh_mdns_name(state, name);
+    Ok(Answer::Applied)
+}
+
+/// Rotation, not enrolment: the first admin key arrives with the commissioning
+/// write, which also arms authentication. Staging one here would lock an
+/// unprovisioned caller out of the very Wi-Fi write that finishes setup, so an
+/// uncommissioned device refuses instead.
+pub(super) fn set_admin_key(
+    request: &mut Request<'_, '_>,
+    state: &ApiState,
+) -> Result<Answer, MutationError> {
+    let form: api::AdminKeySettingsRequest = form(request)?;
+    state.mode.require_commissioned("replacing the admin key")?;
+    update_configuration(state, |next| {
+        next.admin_key = form.admin_key;
+        Ok(Answer::Applied)
+    })
+}
+
+pub(super) fn set_firmware(
+    request: &mut Request<'_, '_>,
+    state: &ApiState,
+) -> Result<Answer, MutationError> {
+    let form: api::FirmwareSettingsRequest = form(request)?;
+    let auto_update_schedule = match form.auto_update_schedule {
+        api::AutoUpdateScheduleRequest::Disabled => AutoUpdateSchedule::Disabled,
+        api::AutoUpdateScheduleRequest::Daily => AutoUpdateSchedule::Daily,
+        api::AutoUpdateScheduleRequest::Weekly => AutoUpdateSchedule::Weekly,
+    };
+    update_configuration(state, |next| {
+        next.auto_update_schedule = auto_update_schedule;
+        Ok(Answer::Applied)
+    })
 }
 
 fn refresh_mdns_name(state: &ApiState, display_name: &str) {

@@ -4,23 +4,21 @@ use anyhow::Result;
 use streamline_core::api;
 
 use super::super::{
-    ContractServer,
+    ApiState, Request,
     responses::{json_response, unavailable},
 };
 use crate::logs;
 
-pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
-    // Behind the admin key: log lines name the joined network, the bridge, and
-    // the addresses the device talks to. Reads that stay open elsewhere in this
-    // API return facts chosen for publication; this one returns whatever the
-    // firmware said.
-    server.handler(api::LOGS, move |request, _| {
-        // Copy under the capture lock, serialize after it: the response goes
-        // out over a socket, and holding the lock for that would block every
-        // task that logs.
-        match logs::with_buffers(api::LogsResponse::from_buffers) {
-            Some(captured) => json_response(request, 200, &captured),
-            None => unavailable(request, "log capture is not running"),
-        }
-    })
+/// Behind the admin key: log lines name the joined network, the bridge, and the
+/// addresses the device talks to. Reads that stay open elsewhere in this API
+/// return facts chosen for publication; this one returns whatever the firmware
+/// said.
+pub(super) fn get_logs(request: Request<'_, '_>, _: &ApiState) -> Result<()> {
+    // Copy under the capture lock, serialize after it: the response goes out
+    // over a socket, and holding the lock for that would block every task that
+    // logs.
+    match logs::with_buffers(api::LogsResponse::from_buffers) {
+        Some(captured) => json_response(request, 200, &captured),
+        None => unavailable(request, "log capture is not running"),
+    }
 }

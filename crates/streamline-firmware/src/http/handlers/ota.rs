@@ -2,62 +2,48 @@
 
 use std::sync::Arc;
 
-use anyhow::Result;
 use streamline_core::{api, mutation::MutationError, update};
 
-use super::super::{
-    ContractServer,
-    requests::form,
-    responses::{mutation_error, ota_accepted, reboot_response},
-};
-use crate::ota as ota_adapter;
+use super::super::{ApiState, Request, requests::form, responses::Answer};
+use crate::ota::{self, Source};
 
-pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
-    // Check GitHub for a newer release without installing it. The work runs on a
-    // background task; clients poll `/api/status` (the `ota` field) for the
-    // outcome (`up-to-date` or `update-available`).
-    server.handler(api::OTA_CHECK, move |request, state| {
-        ota_accepted(
-            request,
-            ota_adapter::spawn_check(&state.ota, state.stream.clone()),
-        )
-    })?;
+/// Check GitHub for a newer release without installing it. The work runs on a
+/// background task; clients poll `/api/status` (the `ota` field) for the
+/// outcome (`up-to-date` or `update-available`).
+pub(super) fn ota_check(
+    _: &mut Request<'_, '_>,
+    state: &ApiState,
+) -> Result<Answer, MutationError> {
+    ota::spawn_check(&state.ota, state.stream.clone())?;
+    Ok(Answer::Started)
+}
 
-    // Flash an image to the inactive OTA slot. An empty body pulls the latest
-    // GitHub release; `url` installs the image at that address instead
-    // (development installs, see docs/ota.md). The work runs on a background
-    // task; clients poll `/api/status` (the `ota` field) for
-    // progress, and the device reboots into the new image on success.
-    server.handler(api::OTA_UPDATE, move |mut request, state| {
-        let form: api::OtaUpdateRequest = match form(&mut request) {
-            Ok(form) => form,
-            Err(error) => return mutation_error(request, &error),
-        };
-        let source = match update::custom_image_url(form.url.as_deref()) {
-            Ok(None) => ota_adapter::Source::LatestRelease,
-            Ok(Some(url)) => ota_adapter::Source::Custom(url.to_owned()),
-            Err(error) => return mutation_error(request, &error),
-        };
-        ota_accepted(
-            request,
-            ota_adapter::spawn_update(
-                &state.ota,
-                Arc::clone(&state.store),
-                source,
-                state.stream.clone(),
-            ),
-        )
-    })?;
+/// Flash an image to the inactive OTA slot. An empty body pulls the latest
+/// GitHub release; `url` installs the image at that address instead
+/// (development installs, see docs/ota.md). The work runs on a background task;
+/// clients poll `/api/status` (the `ota` field) for progress, and the device
+/// reboots into the new image on success.
+pub(super) fn ota_update(
+    request: &mut Request<'_, '_>,
+    state: &ApiState,
+) -> Result<Answer, MutationError> {
+    let form: api::OtaUpdateRequest = form(request)?;
+    let source = update::custom_image_url(form.url.as_deref())?
+        .map_or(Source::LatestRelease, |url| Source::Custom(url.to_owned()));
+    ota::spawn_update(
+        &state.ota,
+        Arc::clone(&state.store),
+        source,
+        state.stream.clone(),
+    )?;
+    Ok(Answer::Started)
+}
 
-    // Roll back to the previous firmware by booting the other slot. Flip the
-    // boot selection first so an unavailable rollback returns an error instead
-    // of a false "rebooting"; the device then reboots into the previous image,
-    // which its boot path re-confirms.
-    server.handler(api::OTA_ROLLBACK, move |request, state| {
-        match ota_adapter::select_rollback_slot() {
-            Ok(()) => reboot_response(request, &state.restart),
-            // No stored previous image is a state conflict, not a bad request.
-            Err(error) => mutation_error(request, &MutationError::Conflict(format!("{error:#}"))),
-        }
-    })
+/// Roll back to the previous firmware by booting the other slot. The boot
+/// selection comes first, so an unavailable rollback answers an error instead
+/// of a false "rebooting"; the previous image's boot path confirms it again.
+pub(super) fn ota_rollback(_: &mut Request<'_, '_>, _: &ApiState) -> Result<Answer, MutationError> {
+    // No stored previous image is a state conflict, not a bad request.
+    ota::select_rollback_slot().map_err(|error| MutationError::Conflict(format!("{error:#}")))?;
+    Ok(Answer::Restarting)
 }

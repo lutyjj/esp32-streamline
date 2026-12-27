@@ -3,7 +3,7 @@
 use anyhow::Result;
 use streamline_core::{
     api::{
-        self, AnalogPassthroughStatus, AudioStatus, CapabilitiesStatus, DiagnosticsStatus,
+        AnalogPassthroughStatus, AudioStatus, CapabilitiesStatus, DiagnosticsStatus,
         FirmwareVariant, IndicatorStatus, OtaStatus, StatusResponse, StreamControlStatus,
         TargetStatus, WifiStatus,
     },
@@ -13,7 +13,7 @@ use streamline_core::{
 };
 
 use super::super::{
-    ApiState, ContractServer,
+    ApiState, Request,
     responses::{body_writer, json_response},
 };
 use crate::{system, wifi};
@@ -27,32 +27,30 @@ const FIRMWARE_VARIANT: FirmwareVariant = if cfg!(feature = "qemu") {
     FirmwareVariant::Standard
 };
 
-pub(super) fn register(server: &mut ContractServer<'_>) -> Result<()> {
-    server.handler(api::STATUS, move |request, state| {
-        json_response(request, 200, &status(state))
-    })?;
+pub(super) fn get_status(request: Request<'_, '_>, state: &ApiState) -> Result<()> {
+    json_response(request, 200, &status(state))
+}
 
-    // A scriptable liveness probe: 200 when the startup checks found nothing
-    // blocking, 503 when they did. The same verdict rides `/api/status` under
-    // `health` for the console; this endpoint is the status code a monitor or
-    // `curl` can read without parsing JSON.
-    server.handler(api::HEALTH, move |request, state| {
-        let health = &state.health;
-        let code = if health.status == Severity::Blocking {
-            503
-        } else {
-            200
-        };
-        json_response(request, code, health.as_ref())
-    })?;
+/// A scriptable liveness probe: 200 when the startup checks found nothing
+/// blocking, 503 when they did. The same verdict rides `/api/status` under
+/// `health` for the console; this endpoint is the status code a monitor or
+/// `curl` can read without parsing JSON.
+pub(super) fn get_health(request: Request<'_, '_>, state: &ApiState) -> Result<()> {
+    let health = &state.health;
+    let code = if health.status == Severity::Blocking {
+        503
+    } else {
+        200
+    };
+    json_response(request, code, health.as_ref())
+}
 
-    server.handler(api::METRICS, move |request, state| {
-        let mut writer = body_writer(request, 200, PROMETHEUS_CONTENT_TYPE)?;
-        metrics::render_prometheus_to(&mut FmtToIo(&mut writer), &status(state))
-            .map_err(|_| anyhow::anyhow!("prometheus exposition write failed"))?;
-        std::io::Write::flush(&mut writer)?;
-        anyhow::Ok(())
-    })
+pub(super) fn get_metrics(request: Request<'_, '_>, state: &ApiState) -> Result<()> {
+    let mut writer = body_writer(request, 200, PROMETHEUS_CONTENT_TYPE)?;
+    metrics::render_prometheus_to(&mut FmtToIo(&mut writer), &status(state))
+        .map_err(|_| anyhow::anyhow!("prometheus exposition write failed"))?;
+    std::io::Write::flush(&mut writer)?;
+    Ok(())
 }
 
 /// Adapt a `std::io` writer to `core::fmt::Write` for the exposition renderer.

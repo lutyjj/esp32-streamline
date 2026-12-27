@@ -1,9 +1,10 @@
 //! Form body parsing and request size limits.
 
-use embedded_svc::http::Headers;
-use embedded_svc::io::Read;
+use embedded_svc::{http::Headers, io::Read};
 use serde::de::DeserializeOwned;
 use streamline_core::{board, mutation::MutationError};
+
+use super::Request;
 
 /// A form-urlencoded byte can expand to `%XX`, so a descriptor upload can be
 /// three times its raw size on the wire; the rest of the fields fit in 512.
@@ -12,14 +13,7 @@ const MAX_REQUEST_BYTES: usize = board::MAX_DESCRIPTOR_BYTES * URL_ENCODED_EXPAN
 
 /// Parse a form-urlencoded body. Every failure is a malformed request the
 /// caller must fix, so it surfaces as [`MutationError::InvalidInput`].
-pub(super) fn form<C, T>(
-    request: &mut embedded_svc::http::server::Request<C>,
-) -> Result<T, MutationError>
-where
-    C: embedded_svc::http::server::Connection,
-    C::Error: std::error::Error + Send + Sync + 'static,
-    T: DeserializeOwned,
-{
+pub(super) fn form<T: DeserializeOwned>(request: &mut Request<'_, '_>) -> Result<T, MutationError> {
     let length = request.content_len().unwrap_or(0) as usize;
     if length > MAX_REQUEST_BYTES {
         return Err(MutationError::InvalidInput(

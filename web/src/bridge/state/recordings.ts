@@ -36,13 +36,7 @@ function applyRecordingChange(list: RecordingView = { active: [] }, result: Chan
       saved: [recording, ...list.saved.filter((file) => file.id !== recording.id)],
     };
   }
-  if (
-    recording.state === 'recording' ||
-    recording.state === 'waiting-for-audio' ||
-    recording.state === 'finalizing'
-  ) {
-    active.unshift(recording);
-  }
+  if (recording.finished_at === null) active.unshift(recording);
   return { ...list, active };
 }
 

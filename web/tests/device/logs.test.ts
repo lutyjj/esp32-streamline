@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setTransport } from '../../src/device/lib/http';
 import {
-  clearLogs,
   EMPTY_BOOT_LOG,
   hiddenLines,
   logsQuery,
@@ -108,7 +107,7 @@ describe('merging device log reads', () => {
 
 describe('reading the device log', () => {
   beforeEach(() => {
-    clearLogs();
+    queryClient.clear();
     setTransport((request) => fetch(request));
   });
 

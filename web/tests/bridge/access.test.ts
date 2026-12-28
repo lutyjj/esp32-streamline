@@ -43,19 +43,6 @@ describe('bridge writes', () => {
     await expect(done).resolves.toBeNull();
     expect(write).not.toHaveBeenCalled();
   });
-
-  it('ask once more when the bridge refuses the token held', async () => {
-    holdBridgeToken('stale-token-0000');
-    const write = vi
-      .fn<() => Promise<string>>()
-      .mockRejectedValueOnce(new ApiError(401, 'no'))
-      .mockResolvedValueOnce('done');
-    const done = withToken(write);
-    await answerWhenAsked(TOKEN);
-
-    await expect(done).resolves.toBe('done');
-    expect(heldToken.value).toBe(TOKEN);
-  });
 });
 
 describe('a refused bridge token', () => {
@@ -192,6 +179,7 @@ describe('locking', () => {
     setTransport(async () => pairingReply('new'));
     await answerWhenAsked(TOKEN);
     await pending;
+    expect(heldToken.value).toBe(TOKEN);
     expect(revealedPairing.value?.token).toBe('new');
   });
 

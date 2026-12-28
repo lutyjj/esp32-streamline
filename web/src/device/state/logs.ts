@@ -116,11 +116,6 @@ export const logsQuery = queryOptions({
   },
 });
 
-/** Drop everything held, so a fresh read starts from what the device has. */
-export function clearLogs(): void {
-  queryClient.removeQueries({ queryKey: LOGS_KEY });
-}
-
 /** One boot's lines as text, for the clipboard. */
 export function logText(view: BootLogView): string {
   const header = hiddenLines(view)

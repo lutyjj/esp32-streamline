@@ -79,13 +79,16 @@ export const audioMoving = signal(false);
 /** Whether two answers in a row exist to compare, so `audioMoving` means something. */
 export const deliveryObserved = signal(false);
 
-/** Unconfigured: first-run onboarding owns the console. */
-export const firstRun = computed(() => status.value?.mode === 'setup');
 /** The device serves this console from its setup network, with capture and streaming down. */
 export const onSetupNetwork = computed(() => {
   const mode = status.value?.mode;
   return mode === 'setup' || mode === 'recovery';
 });
+export const clipCalloutVisible = computed(() => {
+  const known = status.value;
+  return known?.mode === 'provisioned' && known.metrics.clipped_samples_total > 0;
+});
+
 /**
  * Why the analog passthrough switch cannot move right now, or null when it can.
  * Recovery starts the codec only for a route that was on at boot, so there it
@@ -99,26 +102,6 @@ export const passthroughLocked = computed<string | null>(() => {
   }
   return null;
 });
-/**
- * What a local analog output fault asks of the owner. Recovery cannot start a
- * codec, so there the retry waits for the home network.
- */
-export function passthroughFaultAdvice(
-  mode: StatusResponse['mode'] | undefined,
-  enabled: boolean,
-): string {
-  if (mode === 'recovery') return 'StreamLine retries it once it is back on your Wi-Fi.';
-  return enabled
-    ? 'Turn analog passthrough off, then on again to retry.'
-    : 'Turn analog passthrough on to retry.';
-}
-/** Provisioned but no bridge configured yet: capture runs, nothing streams. */
-export const noBridge = computed(
-  () =>
-    status.value !== null &&
-    status.value.mode === 'provisioned' &&
-    !status.value.target.target_host,
-);
 
 /** Feed one observation to the connection, and re-read settings a finished restart applied. */
 export function report(event: ConnectionEvent): void {

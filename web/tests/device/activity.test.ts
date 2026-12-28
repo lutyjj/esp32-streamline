@@ -4,6 +4,7 @@ import { deviceStatus } from '../../src/device/mocks/fixtures';
 import { audioActivity } from '../../src/device/state/activity';
 import {
   audioMoving,
+  clipCalloutVisible,
   connection,
   deliveryObserved,
   refresh,
@@ -158,4 +159,17 @@ describe('audioActivity', () => {
     deliveryObserved.value = false;
     expect(audioActivity.value).toBe('checking');
   });
+});
+
+it('shows clipping only on a provisioned device until the counter resets', () => {
+  answering(null);
+  expect(clipCalloutVisible.value).toBe(false);
+  for (const mode of ['setup', 'recovery'] as const) {
+    answering(deviceStatus({ mode, metrics: { clipped_samples_total: 1 } }));
+    expect(clipCalloutVisible.value).toBe(false);
+  }
+  answering(deviceStatus({ mode: 'provisioned', metrics: { clipped_samples_total: 1 } }));
+  expect(clipCalloutVisible.value).toBe(true);
+  answering(deviceStatus({ mode: 'provisioned', metrics: { clipped_samples_total: 0 } }));
+  expect(clipCalloutVisible.value).toBe(false);
 });

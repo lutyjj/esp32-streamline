@@ -26,8 +26,7 @@ import { itemOf, Link, replacePath, usePathname } from '../../../shared/navigati
 import { queryClient } from '../../../shared/queries';
 import { withAccess } from '../../state/access';
 import { type AudioActivity, audioActivity } from '../../state/activity';
-import { clipCalloutVisible } from '../../state/clipCallout';
-import { liveStatus, passthroughLocked, status } from '../../state/device';
+import { clipCalloutVisible, liveStatus, passthroughLocked, status } from '../../state/device';
 import { blockingHealth } from '../../state/health';
 import { updateLock } from '../../state/ota';
 import { switchProfile } from '../../state/profiles';

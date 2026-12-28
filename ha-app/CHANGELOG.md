@@ -1,6 +1,18 @@
 # Changelog
 
 Notable changes per release, grouped by type.
+## [0.23.1](https://github.com/lutyjj/esp32-streamline/compare/v0.23.0...v0.23.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **api:** declare the success responses each device write can return ([7e86bdc](https://github.com/lutyjj/esp32-streamline/commit/7e86bdcbf56d8256e24673c35b1e2f946e6126b4))
+* **bridge:** keep a late 401 from locking a newer session ([f0535bf](https://github.com/lutyjj/esp32-streamline/commit/f0535bfb0ae8a887b29f7984b25f62f89a86c5e5))
+* **bridge:** keep late pairing replies off the locked console ([4ec2537](https://github.com/lutyjj/esp32-streamline/commit/4ec25372c608bb6e3dec80d861afa7f931a12c94))
+* **bridge:** keep Stop available when the recording list fails to refresh ([42dd6c6](https://github.com/lutyjj/esp32-streamline/commit/42dd6c645ccb9be36a7e7a1a8075a155744f9e12))
+* **bridge:** preserve recording errors while Stop drains the queue ([91fe6ad](https://github.com/lutyjj/esp32-streamline/commit/91fe6ad5829f7e8035cc46e5a453d94c01c8d514))
+* **bridge:** report interrupted recordings instead of confirming a save ([89bc118](https://github.com/lutyjj/esp32-streamline/commit/89bc118e61535d676394bae4e6ff8c4be5581116))
+
 ## [0.23.0](https://github.com/lutyjj/esp32-streamline/compare/v0.22.0...v0.23.0) (2026-12-27)
 
 

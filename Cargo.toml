@@ -6,7 +6,7 @@ members = ["crates/*"]
 default-members = ["crates/streamline-core"]
 
 [workspace.package]
-version = "0.23.0" # x-release-please-version
+version = "0.23.1" # x-release-please-version
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-or-later"

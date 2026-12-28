@@ -8,7 +8,7 @@
 
 import { TOKEN_READS } from '../../generated/bridgeFacts';
 import { ApiError, answerOf, bounded, type FetchLike } from '../../shared/http';
-import { forgetBridgeToken, heldToken } from './token';
+import { forgetBridgeToken, heldToken, tokenEpoch } from './token';
 
 let transport: FetchLike = (request) => fetch(request);
 
@@ -51,23 +51,24 @@ function bridgeRequest(url: string, options: RequestInit, token: string): Reques
 /** Orval's mutator: every generated bridge operation goes through here. */
 export function bridgeFetch<T>(url: string, options: RequestInit): Promise<T> {
   const token = gated(url, options) ? heldToken.value : '';
-  return bounded('bridge', exchange<T>(bridgeRequest(url, options, token), token !== ''));
+  const request = bridgeRequest(url, options, token);
+  // The credential gate handles refused writes, including the retry.
+  return bounded(
+    'bridge',
+    exchange<T>(request, token && request.method === 'GET' ? tokenEpoch : undefined),
+  );
 }
 
-async function exchange<T>(request: Request, withToken: boolean): Promise<T> {
+async function exchange<T>(request: Request, readEpoch?: number): Promise<T> {
   const response = await transport(request);
-  // The token changed in the deployment: this tab no longer holds a working one.
-  if (response.status === 401 && withToken) forgetBridgeToken();
+  if (response.status === 401 && readEpoch === tokenEpoch) forgetBridgeToken();
   return answerOf<T>(response);
 }
 
 /** Ask the bridge whether it accepts `token`, apart from the one this tab holds. */
 export async function bridgeAccepts(token: string): Promise<boolean> {
   try {
-    await bounded(
-      'bridge',
-      exchange(bridgeRequest('./api/unlock', { method: 'POST' }, token), false),
-    );
+    await bounded('bridge', exchange(bridgeRequest('./api/unlock', { method: 'POST' }, token)));
     return true;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return false;

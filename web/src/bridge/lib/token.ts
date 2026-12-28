@@ -12,12 +12,17 @@ const TOKEN_KEY = 'streamline:bridge-token';
 /** The held token, or '' while the console is locked. */
 export const heldToken = signal(sessionStore.get(TOKEN_KEY) ?? '');
 
+/** A later unlock can use the same token. Its requests belong to a different session. */
+export let tokenEpoch = 0;
+
 export function holdBridgeToken(token: string): void {
   sessionStore.set(TOKEN_KEY, token);
+  tokenEpoch++;
   heldToken.value = token;
 }
 
 export function forgetBridgeToken(): void {
   sessionStore.remove(TOKEN_KEY);
+  tokenEpoch++;
   heldToken.value = '';
 }

@@ -9,7 +9,7 @@ import { useQuery } from '@tanstack/preact-query';
 import { type CredentialHold, withCredential } from '../../shared/credentialGate';
 import { queryClient } from '../../shared/queries';
 import { bridgeAccepts } from '../lib/http';
-import { forgetBridgeToken, heldToken, holdBridgeToken } from '../lib/token';
+import { forgetBridgeToken, heldToken, holdBridgeToken, tokenEpoch } from '../lib/token';
 import { recordingsQuery, statusQuery } from './queries';
 
 /** The deployment set a token; until status says otherwise, assume it did. */
@@ -26,6 +26,7 @@ export function useReadOnly(): boolean {
 const tokenHold: CredentialHold = {
   required: tokenConfigured,
   unlocked: () => heldToken.value !== '',
+  epoch: () => tokenEpoch,
   lock: forgetBridgeToken,
 };
 

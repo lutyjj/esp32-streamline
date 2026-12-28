@@ -4,6 +4,7 @@ import { forgetBridgeToken, heldToken, holdBridgeToken } from '../../src/bridge/
 import { unlockWithToken, withToken } from '../../src/bridge/state/access';
 import { dismissPairing, makePairingToken, revealedPairing } from '../../src/bridge/state/pairing';
 import { recordingsQuery, statusQuery } from '../../src/bridge/state/queries';
+import { listRecordings, setTransportMode } from '../../src/generated/bridge';
 import { answerCredential, credentialAsked } from '../../src/shared/credentialGate';
 import { ApiError } from '../../src/shared/http';
 import { queryClient } from '../../src/shared/queries';
@@ -55,6 +56,47 @@ describe('bridge writes', () => {
     await expect(done).resolves.toBe('done');
     expect(heldToken.value).toBe(TOKEN);
   });
+});
+
+describe('a refused bridge token', () => {
+  it.each([
+    ['read', listRecordings],
+    ['write', () => withToken(() => setTransportMode({ mode: 'cleartext' }))],
+  ] as const)('leaves a later unlock alone after a %s', async (_, send) => {
+    holdBridgeToken(TOKEN);
+    setTransport(async () => Response.json({ error: 'expired' }, { status: 401 }));
+    const refused = send();
+    forgetBridgeToken();
+    holdBridgeToken(TOKEN);
+    queryClient.setQueryData(recordingsQuery.queryKey, recordingList());
+
+    await expect(refused).rejects.toMatchObject({ status: 401 });
+    expect(heldToken.value).toBe(TOKEN);
+    expect(queryClient.getQueryData(recordingsQuery.queryKey)).toBeDefined();
+    expect(credentialAsked.value).toBe(false);
+  });
+
+  it.each(['current', 'replaced'])(
+    'locks only the refused unlock on retry (%s)',
+    async (session) => {
+      holdBridgeToken(TOKEN);
+      const refusal = () => Response.json({ error: 'expired' }, { status: 401 });
+      setTransport(async () => refusal());
+      const refused = withToken(() => setTransportMode({ mode: 'cleartext' }));
+      setTransport(async () => {
+        if (session === 'replaced') {
+          forgetBridgeToken();
+          holdBridgeToken(TOKEN);
+        }
+        return refusal();
+      });
+      await answerWhenAsked('replacement-token');
+
+      await expect(refused).rejects.toMatchObject({ status: 401 });
+      expect(heldToken.value).toBe(session === 'current' ? '' : TOKEN);
+      expect(credentialAsked.value).toBe(false);
+    },
+  );
 });
 
 describe('a bridge whose deployment sets no token', () => {

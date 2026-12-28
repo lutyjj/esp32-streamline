@@ -42,6 +42,8 @@ export interface CredentialHold {
   required(): boolean;
   /** This console holds a credential its writes may use now. */
   unlocked(): boolean;
+  /** Identify the unlock when requests can outlive it. */
+  epoch?(): number;
   /** Stop using the held credential. */
   lock(): void;
 }
@@ -56,13 +58,16 @@ export async function withCredential<T>(
   write: () => Promise<T>,
 ): Promise<T | null> {
   if (hold.required() && !hold.unlocked() && !(await requestCredential())) return null;
-  try {
-    return await write();
-  } catch (error) {
-    if (!(error instanceof ApiError && error.status === 401)) throw error;
-    // The credential changed, or the unlock ended while the write was on its way.
-    hold.lock();
-    if (!(await requestCredential())) return null;
-    return write();
+  for (let attempt = 0; ; attempt++) {
+    const epoch = hold.epoch?.();
+    try {
+      return await write();
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401) || epoch !== hold.epoch?.())
+        throw error;
+      hold.lock();
+      if (attempt > 0) throw error;
+      if (!(await requestCredential())) return null;
+    }
   }
 }

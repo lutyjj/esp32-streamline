@@ -7,14 +7,13 @@
 
 import { effect, signal } from '@preact/signals';
 import { createSendspinPairingToken, type SendspinPairingToken } from '../../generated/bridge';
-import { heldToken } from '../lib/token';
+import { heldToken, tokenEpoch } from '../lib/token';
 import { withToken } from './access';
 
 /** The pairing token last made, while it is on screen. */
 export const revealedPairing = signal<SendspinPairingToken | null>(null);
 
 let request = 0;
-let locks = 0;
 
 /** Leaving the source or asking for another token retires the whole request. */
 export function dismissPairing(): void {
@@ -23,10 +22,7 @@ export function dismissPairing(): void {
 }
 
 effect(() => {
-  if (heldToken.value === '') {
-    locks++;
-    revealedPairing.value = null;
-  }
+  if (heldToken.value === '') revealedPairing.value = null;
 });
 
 export async function makePairingToken(source: string): Promise<void> {
@@ -35,8 +31,9 @@ export async function makePairingToken(source: string): Promise<void> {
   await withToken(async () => {
     if (current !== request) return;
     // A refusal can prompt for a new unlock. Each attempt belongs to its own unlock.
-    const before = locks;
+    const unlock = tokenEpoch;
     const made = await createSendspinPairingToken(source);
-    if (current === request && before === locks && heldToken.value) revealedPairing.value = made;
+    if (current === request && unlock === tokenEpoch && heldToken.value)
+      revealedPairing.value = made;
   });
 }

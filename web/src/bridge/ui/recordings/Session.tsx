@@ -4,7 +4,7 @@ import type { RecordingSnapshot } from '../../../generated/bridge';
 import { bytes, duration } from '../../../shared/format';
 import { queryClient } from '../../../shared/queries';
 import { WriteFailure } from '../../../shared/WriteFailure';
-import { stopAndSave } from '../../state/recordings';
+import { stopAndSave, stopNotice } from '../../state/recordings';
 
 const STATE_WORDS: Partial<Record<RecordingSnapshot['state'], { label: string; meaning: string }>> =
   {
@@ -23,13 +23,7 @@ export function Session({ session, room }: { session: RecordingSnapshot; room?: 
     {
       mutationFn: () => stopAndSave(session.id),
       onSuccess: (result) => {
-        if (!result) return;
-        toast.show({
-          text:
-            result.recording.state === 'empty'
-              ? `“${session.title}” received no audio, so no file was made.`
-              : `“${session.title}” is saved.`,
-        });
+        if (result) toast.show(stopNotice(result.recording));
       },
     },
     queryClient,
@@ -51,7 +45,9 @@ export function Session({ session, room }: { session: RecordingSnapshot; room?: 
         </Button>
       </CardHead>
       <CardBody>
-        {stop.error && <WriteFailure failed="The recording goes on." error={stop.error} />}
+        {stop.error && (
+          <WriteFailure failed="The bridge refused the stop request." error={stop.error} />
+        )}
         <Facts>
           <Fact name="Source" mono>
             {session.source}

@@ -1,9 +1,12 @@
 import { QueryObserver } from '@tanstack/preact-query';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { LinenProvider, ToastProvider } from 'linen';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setTransport } from '../../src/bridge/lib/http';
 import { forgetBridgeToken, holdBridgeToken } from '../../src/bridge/lib/token';
 import { recordingsQuery } from '../../src/bridge/state/queries';
-import { record, stopAndSave } from '../../src/bridge/state/recordings';
+import { record } from '../../src/bridge/state/recordings';
+import { Session } from '../../src/bridge/ui/recordings/Session';
 import { queryClient } from '../../src/shared/queries';
 import { recordingList } from './fixtures';
 
@@ -13,6 +16,7 @@ const [session] = recordingList().active;
 
 beforeEach(() => holdBridgeToken('t'.repeat(16)));
 afterEach(() => {
+  cleanup();
   forgetBridgeToken();
   queryClient.clear();
 });
@@ -66,19 +70,31 @@ it('does not restore private recordings after lock', async () => {
   expect(queryClient.getQueryData(key)).toBeUndefined();
 });
 
-it('does not offer an interrupted recording as a download before the bridge lists it', async () => {
-  queryClient.setQueryData(key, recordingList());
-  setTransport(async () =>
-    Response.json({
-      recording: {
-        ...session,
-        state: 'interrupted',
-        error: 'Disk full',
-        file_name: 'side-b.wav',
-        finished_at: '2026-01-01T12:06:04Z',
-      },
-    }),
-  );
-  await stopAndSave(session.id);
-  expect(queryClient.getQueryData(key)).toEqual(idle);
-});
+it.each([null, 'side-b.wav'])(
+  'reports an interrupted save even with file name %s',
+  async (fileName) => {
+    queryClient.setQueryData(key, recordingList());
+    setTransport(async () =>
+      Response.json({
+        recording: {
+          ...session,
+          state: 'interrupted',
+          error: 'Disk full',
+          file_name: fileName,
+          finished_at: '2026-01-01T12:06:04Z',
+        },
+      }),
+    );
+    render(
+      <LinenProvider>
+        <ToastProvider>
+          <Session session={session} />
+        </ToastProvider>
+      </LinenProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Stop and save' }));
+    expect(await screen.findByText(/Disk full/)).toBeDefined();
+    expect(screen.queryByText(/is saved/)).toBeNull();
+    expect(queryClient.getQueryData(key)).toEqual(idle);
+  },
+);

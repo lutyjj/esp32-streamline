@@ -8,6 +8,7 @@ import {
   type RecordingCapabilities,
   type RecordingList,
   type RecordingResult,
+  type RecordingSnapshot,
   startRecording,
   stopRecording,
 } from '../../generated/bridge';
@@ -66,6 +67,16 @@ export function record(source: string, title: string) {
 
 export function stopAndSave(id: string) {
   return changeRecordings(() => stopRecording(id));
+}
+
+/** An interrupted save can leave a file that the library cannot yet offer. */
+export function stopNotice({ title, state, error }: RecordingSnapshot) {
+  if (state === 'complete') return { text: `“${title}” is saved.` };
+  if (state === 'empty') return { text: `“${title}” received no audio, so no file was made.` };
+  return {
+    text: `“${title}” stopped early. ${error ?? 'Check Saved recordings for a partial file.'}`,
+    sticky: true,
+  };
 }
 
 export function remove(id: string) {

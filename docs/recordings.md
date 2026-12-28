@@ -75,8 +75,9 @@ This preserves track gaps created by the device's signal gate, including across
 a TCP reconnect when the device sequence continues. The bridge interrupts a
 recording rather than creating an unbounded file when one gap exceeds five
 minutes, the session reaches four hours, writable storage falls below 256 MiB,
-or the bounded writer queue fills. An interrupted recording remains
-downloadable and states why it stopped.
+or the bounded writer queue fills. The bridge reports why a recording stopped.
+A partial file is ready to download when it appears in Saved recordings.
+If storage fails during finalization, the file can need recovery first.
 
 The store writes `.<id>.wav.part`, repairs the finite WAV lengths, syncs the
 file, and atomically renames it to `<id>.wav`. Its manifest, `<id>.json`, holds

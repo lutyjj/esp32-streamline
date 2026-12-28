@@ -130,7 +130,7 @@ overwrites a concurrent change with a stale copy of the configuration. The main
 task never waits for that lock: while a request holds it, a button press and the
 supervision wait for a later pass.
 
-For each captured packet, portable code computes levels and updates the signal gate. The firmware sends PCM while the gate reports playback and header-only silence records while idle. Both advance the capture sequence. Pausing streaming (`POST /api/stream` or a button assigned to it) stops both kinds of record. A bounded drop-oldest queue prevents a stalled network from blocking capture. The [PCM protocol](pcm-protocol.md) owns the bytes; the [PCM transport record](tcp-transport.md) owns mode selection, key lifecycle, task placement, timeouts, and reconnect behavior.
+For each captured packet, portable code computes levels and updates the signal gate. The firmware sends PCM while the gate reports playback and header-only silence records while idle. Both advance the capture sequence. Pausing streaming (`PUT /api/stream` or a button assigned to it) stops both kinds of record. A bounded drop-oldest queue prevents a stalled network from blocking capture. The [PCM protocol](pcm-protocol.md) owns the bytes; the [PCM transport record](tcp-transport.md) owns mode selection, key lifecycle, task placement, timeouts, and reconnect behavior.
 
 ### Bridge discovery
 

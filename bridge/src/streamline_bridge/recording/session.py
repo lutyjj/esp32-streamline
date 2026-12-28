@@ -53,7 +53,6 @@ class RecordingSession:
             id=paths.recording_id, title=title, source=source, state="waiting-for-audio", created_at=now()
         )
         self._queue: queue.Queue[Packet] = queue.Queue(limits.queue_chunks)
-        self._stop = threading.Event()
         self._lock = threading.Lock()
         self._output = WavRecordingFile(store, paths, pcm_format)
         self._thread = threading.Thread(target=self._run, name=f"recording-{self.id}", daemon=True)
@@ -70,31 +69,28 @@ class RecordingSession:
 
     def offer(self, sequence: int, payload: bytes) -> None:
         with self._lock:
-            accepting = self._recording.state in {"waiting-for-audio", "recording"} and not self._stop.is_set()
-        if not accepting:
-            return
-        try:
-            self._queue.put_nowait(Packet(sequence, payload))
-        except queue.Full:
-            self.interrupt(
-                "The recording writer could not keep up. The partial WAV is available; retry on faster storage."
-            )
+            try:
+                self._queue.put_nowait(Packet(sequence, payload))
+            except queue.ShutDown:
+                return
+            except queue.Full:
+                self._close_input(
+                    "The recording writer could not keep up. The partial WAV is available; retry on faster storage."
+                )
 
     def stop(self) -> RecordingSnapshot:
         with self._lock:
-            if self._recording.state in {"waiting-for-audio", "recording"}:
-                self._recording.state = "finalizing"
-            self._stop.set()
+            self._close_input()
         self._thread.join()
         return self.snapshot()
 
-    def interrupt(self, message: str) -> None:
-        with self._lock:
-            if self._stop.is_set():
-                return
-            self._recording.error = message
+    def _close_input(self, error: str | None = None) -> None:
+        """Under the session lock, stop accepting packets. Draining can still reveal the first error."""
+        if self._recording.state in {"waiting-for-audio", "recording"}:
             self._recording.state = "finalizing"
-            self._stop.set()
+            self._queue.shutdown()
+        if self._recording.error is None:
+            self._recording.error = error
 
     def snapshot(self) -> RecordingSnapshot:
         with self._lock:
@@ -103,21 +99,24 @@ class RecordingSession:
     def _run(self) -> None:
         output = self._output
         try:
-            self._consume(output)
+            error = self._consume(output)
+            if error:
+                with self._lock:
+                    self._close_input(error)
         except (OSError, ValueError) as exc:
             self._set_storage_error(exc)
         finally:
             self._finalize_output(output)
             self._on_finished(self.id)
 
-    def _consume(self, output: WavRecordingFile) -> None:
+    def _consume(self, output: WavRecordingFile) -> str | None:
         previous_sequence: int | None = None
         bytes_since_space_check = 0
-        while not self._stop.is_set() or not self._queue.empty():
+        while True:
             try:
-                packet = self._queue.get(timeout=0.1)
-            except queue.Empty:
-                continue
+                packet = self._queue.get()
+            except queue.ShutDown:
+                return None
             if previous_sequence is None and not packet.payload:
                 continue
             gap_packets = 0
@@ -128,25 +127,19 @@ class RecordingSession:
                         self._recording.duplicate_packets += 1
                     continue
                 if distance < 0:
-                    self.interrupt(
-                        "The source timeline moved backwards, likely after a device restart. Start a new recording."
-                    )
-                    break
+                    return "The source timeline moved backwards, likely after a device restart. Start a new recording."
                 gap_packets = distance - 1
                 if gap_packets > self._max_gap_packets:
-                    self.interrupt("The source paused for more than five minutes. Start a new recording.")
-                    break
+                    return "The source paused for more than five minutes. Start a new recording."
             added_packets = gap_packets + 1
             if self._recording.frames + added_packets * self._format.frames_per_packet > self._max_frames:
-                self.interrupt("The four-hour recording limit was reached. Start a new recording.")
-                break
+                return "The four-hour recording limit was reached. Start a new recording."
             added_bytes = added_packets * self._format.payload_bytes
             bytes_since_space_check += added_bytes
             if bytes_since_space_check >= SPACE_CHECK_INTERVAL_BYTES:
                 bytes_since_space_check = 0
                 if self._store.free_bytes() < self._limits.min_free_bytes:
-                    self.interrupt("Recording stopped to keep 256 MiB of storage free. Download or delete files.")
-                    break
+                    return "Recording stopped to keep 256 MiB of storage free. Download or delete files."
             if gap_packets:
                 self._append_silence(output, gap_packets)
             output.append(packet.payload or bytes(self._format.payload_bytes))
@@ -161,6 +154,7 @@ class RecordingSession:
 
     def _set_storage_error(self, exc: Exception) -> None:
         with self._lock:
+            self._close_input()
             self._recording.error = f"Recording storage failed: {exc}. Check the recording directory and retry."
 
     def _finalize_output(self, output: WavRecordingFile) -> None:

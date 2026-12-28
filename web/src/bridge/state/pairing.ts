@@ -13,14 +13,30 @@ import { withToken } from './access';
 /** The pairing token last made, while it is on screen. */
 export const revealedPairing = signal<SendspinPairingToken | null>(null);
 
-// It is a secret: locking, or a token the bridge stops accepting, takes it away.
+let request = 0;
+let locks = 0;
+
+/** Leaving the source or asking for another token retires the whole request. */
+export function dismissPairing(): void {
+  request++;
+  revealedPairing.value = null;
+}
+
 effect(() => {
-  if (heldToken.value === '') revealedPairing.value = null;
+  if (heldToken.value === '') {
+    locks++;
+    revealedPairing.value = null;
+  }
 });
 
-export async function makePairingToken(source: string): Promise<SendspinPairingToken | null> {
-  revealedPairing.value = null;
-  const made = await withToken(() => createSendspinPairingToken(source));
-  revealedPairing.value = made;
-  return made;
+export async function makePairingToken(source: string): Promise<void> {
+  dismissPairing();
+  const current = request;
+  await withToken(async () => {
+    if (current !== request) return;
+    // A refusal can prompt for a new unlock. Each attempt belongs to its own unlock.
+    const before = locks;
+    const made = await createSendspinPairingToken(source);
+    if (current === request && before === locks && heldToken.value) revealedPairing.value = made;
+  });
 }

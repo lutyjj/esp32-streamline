@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setTransport } from '../../src/bridge/lib/http';
 import { forgetBridgeToken, heldToken, holdBridgeToken } from '../../src/bridge/lib/token';
 import { unlockWithToken, withToken } from '../../src/bridge/state/access';
-import { makePairingToken, revealedPairing } from '../../src/bridge/state/pairing';
+import { dismissPairing, makePairingToken, revealedPairing } from '../../src/bridge/state/pairing';
 import { recordingsQuery, statusQuery } from '../../src/bridge/state/queries';
 import { answerCredential, credentialAsked } from '../../src/shared/credentialGate';
 import { ApiError } from '../../src/shared/http';
@@ -87,15 +87,14 @@ describe('unlocking', () => {
   });
 });
 
+function pairingReply(token: string): Response {
+  return Response.json({ source: SOURCE, client_id: 'client', token }, { status: 201 });
+}
+
 describe('locking', () => {
   it('takes away a revealed pairing token and the recording list', async () => {
     holdBridgeToken(TOKEN);
-    setTransport(async () =>
-      Response.json(
-        { source: SOURCE, client_id: 'client', token: 'pairing-secret' },
-        { status: 201 },
-      ),
-    );
+    setTransport(async () => pairingReply('pairing-secret'));
     await makePairingToken(SOURCE);
     queryClient.setQueryData(recordingsQuery.queryKey, recordingList());
     expect(revealedPairing.value?.token).toBe('pairing-secret');
@@ -104,6 +103,54 @@ describe('locking', () => {
 
     expect(revealedPairing.value).toBeNull();
     expect(queryClient.getQueryData(recordingsQuery.queryKey)).toBeUndefined();
+  });
+
+  it.each([
+    ['locking', forgetBridgeToken],
+    [
+      'locking and unlocking again',
+      () => {
+        forgetBridgeToken();
+        holdBridgeToken(TOKEN);
+      },
+    ],
+    ['leaving the source', dismissPairing],
+  ] as const)('discards a late pairing response after %s', async (_, dismiss) => {
+    holdBridgeToken(TOKEN);
+    setTransport(async () => pairingReply('old'));
+    const pending = makePairingToken(SOURCE);
+    dismiss();
+
+    await pending;
+    expect(revealedPairing.value).toBeNull();
+  });
+
+  it('keeps the newer pairing token when the first reply arrives last', async () => {
+    holdBridgeToken(TOKEN);
+    let reply!: (response: Response) => void;
+    setTransport(
+      () =>
+        new Promise((resolve) => {
+          reply = resolve;
+        }),
+    );
+    const pending = makePairingToken(SOURCE);
+    setTransport(async () => pairingReply('new'));
+    await makePairingToken(SOURCE);
+    reply(pairingReply('old'));
+
+    await pending;
+    expect(revealedPairing.value?.token).toBe('new');
+  });
+
+  it('shows the token made after the bridge refuses the previous credential', async () => {
+    holdBridgeToken('stale-token-0000');
+    setTransport(async () => Response.json({ error: 'no' }, { status: 401 }));
+    const pending = makePairingToken(SOURCE);
+    setTransport(async () => pairingReply('new'));
+    await answerWhenAsked(TOKEN);
+    await pending;
+    expect(revealedPairing.value?.token).toBe('new');
   });
 
   it('a failed pairing request takes the token on screen with it, since it may have replaced it', async () => {

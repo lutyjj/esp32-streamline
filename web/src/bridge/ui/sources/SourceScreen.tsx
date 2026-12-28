@@ -30,7 +30,7 @@ import { musicAssistantStep } from '../../lib/musicAssistant';
 import { playbackUrl } from '../../lib/playback';
 import { quality, receptionAdvice, sourceState } from '../../lib/reception';
 import { useReadOnly } from '../../state/access';
-import { makePairingToken, revealedPairing } from '../../state/pairing';
+import { dismissPairing, makePairingToken, revealedPairing } from '../../state/pairing';
 import { capabilitiesQuery, statusQuery } from '../../state/queries';
 import { record, titleProblem } from '../../state/recordings';
 import { ScreenTop } from '../ScreenTop';
@@ -75,7 +75,7 @@ export function SourceScreen({ id }: { id: string }) {
       <Content>
         <Reception source={source} live={!status.isError} />
         <Listen id={id} known={status.data} />
-        <MusicAssistant id={id} known={status.data} />
+        <MusicAssistant key={id} id={id} known={status.data} />
         <Record id={id} />
       </Content>
     </>
@@ -162,12 +162,7 @@ function Listen({ id, known }: { id: string; known: BridgeStatus }) {
 function MusicAssistant({ id, known }: { id: string; known: BridgeStatus }) {
   const make = useMutation({ mutationFn: () => makePairingToken(id) }, queryClient);
   const readOnly = useReadOnly();
-  useEffect(
-    () => () => {
-      revealedPairing.value = null;
-    },
-    [],
-  );
+  useEffect(() => dismissPairing, []);
   const published = known.sendspin.sources.find((source) => source.source === id);
   if (!known.sendspin.enabled || !published)
     return (

@@ -101,7 +101,7 @@ fn admit_write(device: &Device, endpoint: Endpoint) -> Result<(), MutationError>
             "device is restarting".to_owned(),
         ));
     }
-    if api::RESTARTING.contains(&endpoint) {
+    if endpoint.restarting {
         device.ota.require_idle()?;
     }
     Ok(())

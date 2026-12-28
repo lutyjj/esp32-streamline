@@ -8,7 +8,7 @@
 
 import * as v from 'valibot';
 import {
-  type Ack,
+  type Applied,
   type Board,
   type ButtonAction,
   type LedRole,
@@ -24,28 +24,28 @@ import { withAccess, withRestart } from './access';
 import { readBack } from './device';
 import { settingsQuery } from './queries';
 
-async function settingsWrite(write: () => Promise<Ack>): Promise<Ack | null> {
+async function settingsWrite(write: () => Promise<Applied>) {
   const done = await withAccess(write);
   if (done) await readAgain(settingsQuery);
   return done;
 }
 
 /** Run as the built-in board `id`. */
-export function selectBoard(id: string): Promise<Ack | null> {
+export function selectBoard(id: string) {
   return withRestart('the board', () => setBoard({ board_id: id }));
 }
 
 /** Run as the board that a file with `text` describes. */
-export async function loadBoard(text: string): Promise<Ack | null> {
+export async function loadBoard(text: string) {
   const descriptor = parseJsonFile(text) as Board;
   return withRestart('the board', () => setBoard({ descriptor }));
 }
 
-export function assignButton(id: string, action: ButtonAction): Promise<Ack | null> {
+export function assignButton(id: string, action: ButtonAction) {
   return settingsWrite(() => setButton({ id, action }));
 }
 
-export function assignLed(id: string, role: LedRole): Promise<Ack | null> {
+export function assignLed(id: string, role: LedRole) {
   return settingsWrite(() => setLed({ id, role }));
 }
 
@@ -58,7 +58,7 @@ export function nameProblem(value: string): string | null {
 }
 
 /** The status carries the name to the rail and the tab, so the write reads it back. */
-export async function renameDevice(name: string): Promise<Ack | null> {
+export async function renameDevice(name: string) {
   const done = await withAccess(() => setName({ name: cleanName(name) }));
   if (done) await readBack();
   return done;

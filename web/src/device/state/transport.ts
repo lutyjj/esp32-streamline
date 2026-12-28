@@ -6,7 +6,7 @@
 
 import { signal } from '@preact/signals';
 import {
-  type Ack,
+  type Applied,
   activateTransportKey,
   discardTransportKey,
   recoverTransport,
@@ -51,7 +51,7 @@ async function reconciled<T>(write: () => Promise<T>): Promise<T | null> {
 }
 
 /** A write that moves the key state, which the settings carry. */
-async function keyWrite(write: () => Promise<Ack>): Promise<Ack | null> {
+async function keyWrite(write: () => Promise<Applied>) {
   const done = await reconciled(write);
   if (done) await readAgain(settingsQuery);
   return done;
@@ -70,25 +70,25 @@ export async function makeKey(recovery = false): Promise<boolean> {
 }
 
 /** The device makes a real handshake with the bridge on its target. */
-export function verifyKey(): Promise<Ack | null> {
+export function verifyKey() {
   return keyWrite(() => verifyTransportKey());
 }
 
 /** Abandon the staged credential; the device stays as it was. */
-export async function discardKey(): Promise<Ack | null> {
+export async function discardKey() {
   const done = await keyWrite(() => discardTransportKey());
   if (done) revealed.value = null;
   return done;
 }
 
 /** Promote the verified credential and restart into encrypted audio. */
-export async function activateKey(): Promise<Ack | null> {
+export async function activateKey() {
   const done = await withRestart('the switch to encryption', () => activateTransportKey());
   if (done) revealed.value = null;
   return done;
 }
 
 /** Restart into cleartext; the bridge must already accept it. */
-export function returnToCleartext(): Promise<Ack | null> {
+export function returnToCleartext() {
   return withRestart('the switch to cleartext', () => setTransportMode({ mode: 'cleartext' }));
 }

@@ -36,6 +36,8 @@ export default defineConfig({
       override: {
         valibot: {
           generate: { param: false, query: false, header: false, body: false, response: false },
+          // Orval shares component rules across all locations. Device writes reject unknown fields.
+          strict: { param: true, query: true, header: true, body: true, response: true },
           generateReusableSchemas: true,
         },
       },

@@ -1,3 +1,4 @@
+import * as v from 'valibot';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { forgetAdminKey, isUnlocked, unlockSettings } from '../../src/device/lib/adminKey';
 import { digestResponse, parseDigestFields } from '../../src/device/lib/digest';
@@ -10,6 +11,22 @@ import {
   restartDevice,
   setWifi,
 } from '../../src/generated/api';
+import { Ack, Started } from '../../src/generated/rules';
+
+it('distinguishes a settings reply from a background job', () => {
+  expect(v.parse(Ack, { ok: true, rebooting: true })).toEqual({ ok: true, rebooting: true });
+  expect(v.is(Ack, { ok: true })).toBe(true);
+  expect(v.is(Started, { ok: true, started: true })).toBe(true);
+  for (const invalid of [
+    {},
+    { ok: false },
+    { ok: true, rebooting: null },
+    { ok: true, started: true },
+  ]) {
+    expect(v.is(Ack, invalid)).toBe(false);
+  }
+  expect(v.is(Started, { ok: true, started: true, rebooting: true })).toBe(false);
+});
 
 function respond(status: number, body: unknown): Response {
   return Response.json(body, { status });
@@ -143,7 +160,7 @@ describe('api transport', () => {
     let seen: Request | undefined;
     setTransport(async (request) => {
       seen = request;
-      return respond(200, { rebooting: true });
+      return respond(200, { ok: true, rebooting: true });
     });
 
     const ack = await setWifi({ ssid: 'Study Wi-Fi', target_port: 39000 });

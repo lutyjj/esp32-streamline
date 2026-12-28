@@ -10,41 +10,43 @@ use crate::{
 
 use super::requests::AutoUpdateScheduleRequest;
 
-#[derive(Debug, Serialize)]
-#[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
-pub struct Ack {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ok: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub rebooting: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub started: Option<bool>,
+/// A success flag is always true. A refusal has its own HTTP status and body.
+#[cfg(feature = "contract")]
+fn success_flag() -> utoipa::openapi::Object {
+    use utoipa::openapi::schema::{ObjectBuilder, Type};
+    ObjectBuilder::new()
+        .schema_type(Type::Boolean)
+        .enum_values(Some([true]))
+        .build()
 }
 
-impl Ack {
-    pub const fn ok() -> Self {
-        Self {
-            ok: Some(true),
-            rebooting: None,
-            started: None,
+macro_rules! acknowledgement {
+    ($name:ident, $($field:ident),+) => {
+        #[derive(Debug, Serialize)]
+        #[serde(deny_unknown_fields)]
+        #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
+        pub struct $name {
+            $(#[cfg_attr(feature = "contract", schema(schema_with = success_flag))]
+            $field: bool),+
         }
-    }
 
-    pub const fn rebooting() -> Self {
-        Self {
-            ok: Some(true),
-            rebooting: Some(true),
-            started: None,
+        impl $name {
+            pub const RESPONSE: Self = Self { $($field: true),+ };
         }
-    }
+    };
+}
 
-    pub const fn started() -> Self {
-        Self {
-            ok: Some(true),
-            rebooting: None,
-            started: Some(true),
-        }
-    }
+acknowledgement!(Applied, ok);
+acknowledgement!(Rebooting, ok, rebooting);
+acknowledgement!(Started, ok, started);
+
+/// The device can apply these settings immediately or restart to apply them.
+#[cfg(feature = "contract")]
+#[derive(Serialize, utoipa::ToSchema)]
+#[serde(untagged)]
+pub enum Ack {
+    Applied(Applied),
+    Rebooting(Rebooting),
 }
 
 #[derive(Debug, Serialize)]
@@ -91,7 +93,9 @@ pub struct SetupNetworkResponse<'a> {
 /// leaves the network.
 #[derive(Debug, Serialize)]
 #[cfg_attr(feature = "contract", derive(utoipa::ToSchema))]
+#[serde(deny_unknown_fields)]
 pub struct FactoryResetResponse<'a> {
+    #[cfg_attr(feature = "contract", schema(schema_with = success_flag))]
     pub rebooting: bool,
     pub setup_network: SetupNetworkResponse<'a>,
 }
@@ -401,13 +405,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn acknowledgement_variants_serialize_through_one_dto() {
+    fn acknowledgements_send_only_the_confirmed_flags() {
         assert_eq!(
-            serde_json::to_string(&Ack::rebooting()).expect("serializable"),
+            serde_json::to_string(&Applied::RESPONSE).expect("serializable"),
+            r#"{"ok":true}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&Rebooting::RESPONSE).expect("serializable"),
             r#"{"ok":true,"rebooting":true}"#
         );
         assert_eq!(
-            serde_json::to_string(&Ack::started()).expect("serializable"),
+            serde_json::to_string(&Started::RESPONSE).expect("serializable"),
             r#"{"ok":true,"started":true}"#
         );
     }

@@ -14,8 +14,9 @@ use super::{
         TransportModeRequest, WifiSettingsRequest,
     },
     responses::{
-        Ack, BoardCatalogResponse, BridgesResponse, CoredumpResponse, ErrorResponse,
-        FactoryResetResponse, LogsResponse, SettingsResponse, StatusResponse, TransportKeyResponse,
+        Ack, Applied, BoardCatalogResponse, BridgesResponse, CoredumpResponse, ErrorResponse,
+        FactoryResetResponse, LogsResponse, Rebooting, SettingsResponse, Started, StatusResponse,
+        TransportKeyResponse,
     },
 };
 #[cfg(feature = "contract")]
@@ -46,6 +47,8 @@ pub struct Endpoint {
     pub method: HttpMethod,
     pub path: &'static str,
     pub auth: bool,
+    /// The write can restart the device, so an update must exclude it.
+    pub restarting: bool,
 }
 
 /// What a restart costs before commissioning, on each operation that restarts then.
@@ -58,11 +61,11 @@ const LOSES_STAGED_SETTINGS: &str = "Before Wi-Fi is set up, the restart loses e
 /// the complete [`crate::mutation::MutationError`] taxonomy.
 macro_rules! endpoint {
     ($name:ident, $operation:ident, get, $path:literal, public, $($contract:tt)*) => {
-        endpoint!(@declare $name, $operation, Get, get, $path, false, $($contract)*);
+        endpoint!(@declare $name, $operation, Get, get, $path, false, false, $($contract)*);
     };
     ($name:ident, $operation:ident, get, $path:literal, authenticated, $($contract:tt)*) => {
         endpoint!(
-            @declare $name, $operation, Get, get, $path, true,
+            @declare $name, $operation, Get, get, $path, true, false,
             security(("digest_auth" = [])),
             $($contract)*
         );
@@ -76,9 +79,16 @@ macro_rules! endpoint {
     ($name:ident, $operation:ident, delete, $($write:tt)*) => {
         endpoint!(@write $name, $operation, Delete, delete, $($write)*);
     };
-    (@write $name:ident, $operation:ident, $method:ident, $verb:ident, $path:literal, mutation($success:literal, $body:ty) $(, $($contract:tt)+)?) => {
+    (@restarts Applied) => { false };
+    (@restarts Started) => { false };
+    (@restarts TransportKeyResponse) => { false };
+    (@restarts Rebooting) => { true };
+    (@restarts Ack) => { true };
+    (@restarts FactoryResetResponse) => { true };
+    (@write $name:ident, $operation:ident, $method:ident, $verb:ident, $path:literal, mutation($success:literal, $body:ident) $(, $($contract:tt)+)?) => {
         endpoint!(
-            @declare $name, $operation, $method, $verb, $path, true,
+            @declare $name, $operation, $method, $verb, $path, true, endpoint!(@restarts $body),
+            extensions(("x-restarting" = json!($name.restarting))),
             security(("digest_auth" = [])),
             $($($contract)+,)?
             responses(
@@ -91,11 +101,12 @@ macro_rules! endpoint {
             )
         );
     };
-    (@declare $name:ident, $operation:ident, $method:ident, $verb:ident, $path:literal, $auth:literal, $($contract:tt)*) => {
+    (@declare $name:ident, $operation:ident, $method:ident, $verb:ident, $path:literal, $auth:literal, $restarting:expr, $($contract:tt)*) => {
         pub const $name: Endpoint = Endpoint {
             method: HttpMethod::$method,
             path: $path,
             auth: $auth,
+            restarting: $restarting,
         };
         #[cfg(feature = "contract")]
         #[allow(dead_code)]
@@ -208,7 +219,7 @@ endpoint!(
     erase_coredump,
     delete,
     "/api/coredump",
-    mutation(200, Ack),
+    mutation(200, Applied),
     summary = "Erase the stored crash dump"
 );
 endpoint!(
@@ -285,7 +296,7 @@ endpoint!(
     set_wifi,
     put,
     "/api/settings/wifi",
-    mutation(200, Ack),
+    mutation(200, Rebooting),
     summary = "Set Wi-Fi settings",
     request_body = WifiSettingsRequest
 );
@@ -320,7 +331,7 @@ endpoint!(
     verify_transport_key,
     post,
     "/api/transport/keys/verify",
-    mutation(200, Ack),
+    mutation(200, Applied),
     summary = "Verify the pending PCM transport key against the bridge"
 );
 endpoint!(
@@ -328,7 +339,7 @@ endpoint!(
     activate_transport_key,
     post,
     "/api/transport/keys/activate",
-    mutation(200, Ack),
+    mutation(200, Rebooting),
     summary = "Activate the verified PCM transport key"
 );
 endpoint!(
@@ -336,7 +347,7 @@ endpoint!(
     discard_transport_key,
     post,
     "/api/transport/keys/discard",
-    mutation(200, Ack),
+    mutation(200, Applied),
     summary = "Discard the pending PCM transport key"
 );
 endpoint!(
@@ -352,7 +363,7 @@ endpoint!(
     set_board,
     put,
     "/api/settings/board",
-    mutation(200, Ack),
+    mutation(200, Rebooting),
     summary = "Select a board descriptor",
     description = "Clears the saved profiles. Before Wi-Fi is set up, the restart loses every other setting too.",
     request_body = BoardSettingsRequest
@@ -371,7 +382,7 @@ endpoint!(
     set_analog_passthrough,
     put,
     "/api/settings/analog-passthrough",
-    mutation(200, Ack),
+    mutation(200, Applied),
     summary = "Set the local analog output",
     request_body = AnalogPassthroughSettingsRequest
 );
@@ -380,7 +391,7 @@ endpoint!(
     set_led,
     put,
     "/api/settings/led",
-    mutation(200, Ack),
+    mutation(200, Applied),
     summary = "Assign a role to a board LED",
     request_body = LedSettingsRequest
 );
@@ -389,7 +400,7 @@ endpoint!(
     set_button,
     put,
     "/api/settings/button",
-    mutation(200, Ack),
+    mutation(200, Applied),
     summary = "Assign an action to a board button",
     request_body = ButtonSettingsRequest
 );
@@ -398,7 +409,7 @@ endpoint!(
     set_audio_profiles,
     put,
     "/api/audio-profiles",
-    mutation(200, Ack),
+    mutation(200, Applied),
     summary = "Replace saved audio profiles",
     request_body = AudioProfileCatalog
 );
@@ -416,7 +427,7 @@ endpoint!(
     set_name,
     put,
     "/api/settings/name",
-    mutation(200, Ack),
+    mutation(200, Applied),
     summary = "Set device name",
     request_body = NameSettingsRequest
 );
@@ -425,7 +436,7 @@ endpoint!(
     set_admin_key,
     put,
     "/api/settings/admin-key",
-    mutation(200, Ack),
+    mutation(200, Applied),
     summary = "Replace the admin key",
     request_body = AdminKeySettingsRequest
 );
@@ -434,7 +445,7 @@ endpoint!(
     set_firmware,
     put,
     "/api/settings/firmware",
-    mutation(200, Ack),
+    mutation(200, Applied),
     summary = "Set the automatic update schedule",
     request_body = FirmwareSettingsRequest
 );
@@ -443,7 +454,7 @@ endpoint!(
     set_stream,
     put,
     "/api/stream",
-    mutation(200, Ack),
+    mutation(200, Applied),
     summary = "Pause or resume streaming to the bridge",
     request_body = StreamRequest
 );
@@ -452,7 +463,7 @@ endpoint!(
     check_for_update,
     post,
     "/api/ota/check",
-    mutation(202, Ack),
+    mutation(202, Started),
     summary = "Check for a firmware update"
 );
 endpoint!(
@@ -460,7 +471,7 @@ endpoint!(
     install_update,
     post,
     "/api/ota/update",
-    mutation(202, Ack),
+    mutation(202, Started),
     summary = "Install firmware",
     description = LOSES_STAGED_SETTINGS,
     request_body = InstallUpdateRequest
@@ -470,7 +481,7 @@ endpoint!(
     roll_back_update,
     post,
     "/api/ota/rollback",
-    mutation(200, Ack),
+    mutation(200, Rebooting),
     summary = "Roll back firmware",
     description = LOSES_STAGED_SETTINGS
 );
@@ -479,7 +490,7 @@ endpoint!(
     unlock_device,
     post,
     "/api/unlock",
-    mutation(200, Ack),
+    mutation(200, Applied),
     summary = "Verify the admin key"
 );
 endpoint!(
@@ -487,7 +498,7 @@ endpoint!(
     restart_device,
     post,
     "/api/restart",
-    mutation(200, Ack),
+    mutation(200, Rebooting),
     summary = "Restart the device",
     description = LOSES_STAGED_SETTINGS
 );
@@ -545,21 +556,6 @@ pub const ENDPOINTS: &[Endpoint] = &[
 /// the main loop.
 pub const OUTSIDE_CONTROL: &[Endpoint] = &[LIST_BRIDGES];
 
-/// Operations that can restart the device or select another boot slot. The
-/// route table refuses them with `409` while an update owns the boot slots.
-pub const RESTARTING: &[Endpoint] = &[
-    SET_WIFI,
-    SET_TARGET,
-    SET_TRANSPORT_MODE,
-    ACTIVATE_TRANSPORT_KEY,
-    SET_BOARD,
-    SET_AUDIO,
-    ACTIVATE_AUDIO_PROFILE,
-    ROLL_BACK_UPDATE,
-    RESTART_DEVICE,
-    FACTORY_RESET_DEVICE,
-];
-
 #[cfg(feature = "contract")]
 mod spec;
 
@@ -609,14 +605,6 @@ mod tests {
                 .filter(|status| *status >= 400)
                 .collect();
             assert_eq!(declared, expected, "response set for {}", endpoint.path);
-        }
-    }
-
-    #[test]
-    fn every_restarting_endpoint_is_a_declared_write() {
-        for endpoint in RESTARTING {
-            assert!(ENDPOINTS.contains(endpoint), "{}", endpoint.path);
-            assert_ne!(endpoint.method, HttpMethod::Get, "{}", endpoint.path);
         }
     }
 

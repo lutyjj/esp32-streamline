@@ -8,7 +8,7 @@
 
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { signal } from '@preact/signals';
-import type { Ack } from '../../generated/api';
+import type { Applied } from '../../generated/api';
 import { localStore, sessionStore } from '../../shared/custody';
 
 const ADMIN_KEY_STORAGE = 'streamline_admin_key';
@@ -83,10 +83,10 @@ export function forgetAdminKey(): void {
  * themselves out mid-session. A rejected write leaves custody untouched.
  */
 export async function replaceAdminKey(
-  write: (secret: string) => Promise<Ack>,
+  write: (secret: string) => Promise<Applied>,
   next: string,
   remember: boolean,
-): Promise<Ack> {
+): Promise<Applied> {
   if (!isUnlocked()) throw new Error('unlock settings before replacing the admin key');
   const ack = await write(next);
   unlockSettings(next, remember);

@@ -6,7 +6,6 @@
  */
 
 import {
-  type Ack,
   type AudioProfileCatalog,
   activateAudioProfile,
   setAudioProfiles,
@@ -78,11 +77,11 @@ export async function importProfiles(text: string): Promise<boolean> {
  * again; otherwise they are read again at once. Resolves null when the owner
  * declines to unlock.
  */
-export async function switchProfile(id: string | null): Promise<Ack | null> {
+export async function switchProfile(id: string | null) {
   const done = await withRestart('the profile change', () =>
     activateAudioProfile({ profile_id: id }),
   );
-  if (done && !done.rebooting) await readAgain(audioProfilesQuery);
+  if (done && !('rebooting' in done)) await readAgain(audioProfilesQuery);
   return done;
 }
 

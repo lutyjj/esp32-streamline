@@ -5,7 +5,7 @@
  * keeps describing the applied levels until a save lands.
  */
 
-import { type Ack, type AudioSettings, type StatusResponse, setAudio } from '../../generated/api';
+import { type AudioSettings, type StatusResponse, setAudio } from '../../generated/api';
 import { queryClient, readAgain } from '../../shared/queries';
 import { discarded, edited, type Followed, followed, seeded, unsaved } from '../lib/follow';
 import { withRestart } from './access';
@@ -71,7 +71,7 @@ export async function saveLevels(draft: LevelsDraft): Promise<boolean> {
   };
   const ack = await withRestart('the level change', () => writeAudio(audio));
   if (ack === null) return false;
-  if (!ack.rebooting) await readBack();
+  if (!('rebooting' in ack)) await readBack();
   return true;
 }
 
@@ -79,10 +79,10 @@ export async function saveLevels(draft: LevelsDraft): Promise<boolean> {
  * Write audio levels. The device drops its active profile on any audio
  * write, so a catalog that names one is read again; a restart rereads it anyway.
  */
-export async function writeAudio(audio: AudioSettings, options?: RequestInit): Promise<Ack> {
+export async function writeAudio(audio: AudioSettings, options?: RequestInit) {
   const ack = await setAudio(audio, options);
   const catalog = queryClient.getQueryData(audioProfilesQuery.queryKey);
-  if (!ack.rebooting && catalog?.active_profile_id) {
+  if (!('rebooting' in ack) && catalog?.active_profile_id) {
     await readAgain(audioProfilesQuery);
   }
   return ack;

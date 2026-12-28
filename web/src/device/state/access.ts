@@ -44,12 +44,12 @@ export async function unlockWithKey(
  * restart as `operation`, such as "the profile". Resolves null when the owner
  * declines to unlock.
  */
-export async function withRestart(
+export async function withRestart<T extends Ack>(
   operation: string,
-  write: () => Promise<Ack>,
-): Promise<Ack | null> {
+  write: () => Promise<T>,
+): Promise<T | null> {
   const ack = await withAccess(write);
-  if (ack?.rebooting) report({ type: 'restarting', operation, at: Date.now() });
+  if (ack && 'rebooting' in ack) report({ type: 'restarting', operation, at: Date.now() });
   return ack;
 }
 
@@ -58,7 +58,7 @@ export async function withRestart(
  * it, kept the way the old one was. Resolves null when the owner declines to
  * unlock.
  */
-export function changeAdminKey(next: string): Promise<Ack | null> {
+export function changeAdminKey(next: string) {
   return withAccess(() =>
     replaceAdminKey((secret) => setAdminKey({ admin_key: secret }), next, keyRemembered()),
   );

@@ -4,12 +4,7 @@
  */
 
 import { queryOptions } from '@tanstack/preact-query';
-import {
-  type Ack,
-  downloadCoredump,
-  getCoredump,
-  eraseCoredump as requestErase,
-} from '../../generated/api';
+import { downloadCoredump, getCoredump, eraseCoredump as requestErase } from '../../generated/api';
 import { readAgain } from '../../shared/queries';
 import { withAccess } from './access';
 
@@ -23,7 +18,7 @@ export function coredumpImage(): Promise<Blob | null> {
   return withAccess(() => downloadCoredump());
 }
 
-export async function eraseCoredump(): Promise<Ack | null> {
+export async function eraseCoredump() {
   const done = await withAccess(() => requestErase());
   if (done) await readAgain(coredumpQuery);
   return done;

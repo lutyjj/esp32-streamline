@@ -13,7 +13,7 @@ use utoipa::OpenApi;
     info(title = "StreamLine device API", version = "3.0.0"),
     paths(get_status, get_health, get_metrics, get_logs, get_coredump, download_coredump, erase_coredump, get_settings, get_audio_profiles, list_boards, list_bridges, get_openapi, set_wifi, set_target, set_transport_mode, stage_transport_key, verify_transport_key, activate_transport_key, discard_transport_key, recover_transport, set_board, set_audio, set_analog_passthrough, set_led, set_button, set_audio_profiles, activate_audio_profile, set_name, set_admin_key, set_firmware, set_stream, check_for_update, install_update, roll_back_update, unlock_device, restart_device, factory_reset_device),
     components(schemas(crate::board::Board, crate::profiles::AudioProfileCatalog)),
-    modifiers(&Security, &Restarting)
+    modifiers(&Security)
 )]
 struct ApiDoc;
 
@@ -30,31 +30,6 @@ impl utoipa::Modify for Security {
                 "digest_auth",
                 SecurityScheme::Http(Http::new(HttpAuthScheme::Digest)),
             );
-    }
-}
-
-/// Marks each [`RESTARTING`] operation `x-restarting: true`, so clients
-/// read the update rule from the contract.
-struct Restarting;
-
-impl utoipa::Modify for Restarting {
-    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
-        for endpoint in RESTARTING {
-            openapi
-                .paths
-                .paths
-                .get_mut(endpoint.path)
-                .and_then(|item| match endpoint.method {
-                    HttpMethod::Get => item.get.as_mut(),
-                    HttpMethod::Post => item.post.as_mut(),
-                    HttpMethod::Put => item.put.as_mut(),
-                    HttpMethod::Delete => item.delete.as_mut(),
-                })
-                .expect("a restarting operation is declared")
-                .extensions
-                .get_or_insert_with(Default::default)
-                .insert("x-restarting".into(), true.into());
-        }
     }
 }
 

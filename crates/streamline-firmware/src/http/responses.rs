@@ -52,7 +52,7 @@ pub(super) fn write_response(
         // Before the response, so a disconnected client cannot cancel a
         // committed configuration change.
         device.restart.request();
-        return json_response(request, 200, &api::Ack::rebooting());
+        return json_response(request, 200, &api::Rebooting::RESPONSE);
     }
     match outcome {
         Ok(Answer::Json(body)) => {
@@ -61,8 +61,8 @@ pub(super) fn write_response(
             std::io::Write::flush(&mut writer)?;
             Ok(())
         }
-        Ok(Answer::Started) => json_response(request, 202, &api::Ack::started()),
-        Ok(_) => json_response(request, 200, &api::Ack::ok()),
+        Ok(Answer::Started) => json_response(request, 202, &api::Started::RESPONSE),
+        Ok(_) => json_response(request, 200, &api::Applied::RESPONSE),
         Err(error) => json_response(
             request,
             error.status(),

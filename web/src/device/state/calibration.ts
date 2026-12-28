@@ -101,7 +101,7 @@ export function deviceCalibration(entry: AudioSettings): CalibrationDevice {
     async setAttenuation(attenuation, signal) {
       const ack = await writeAudio({ ...entry, adc_attenuation_db: attenuation }, { signal });
       // A device whose input stopped restarts to apply it; the guide cannot go on.
-      if (ack.rebooting) {
+      if ('rebooting' in ack) {
         report({ type: 'restarting', operation: 'the calibration', at: Date.now() });
         throw new Error('the device restarts to apply it, so calibration stops');
       }

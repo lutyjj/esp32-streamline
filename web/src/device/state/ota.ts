@@ -6,7 +6,6 @@
 
 import * as v from 'valibot';
 import {
-  type Ack,
   type AutoUpdateScheduleRequest,
   type InstallResult,
   installUpdate,
@@ -59,12 +58,12 @@ export async function checkForUpdate(): Promise<boolean> {
 }
 
 /** Restart into the previous image. */
-export function rollBack(): Promise<Ack | null> {
+export function rollBack() {
   return withRestart('the rollback', () => rollBackUpdate());
 }
 
 /** How often the device checks for a release by itself. */
-export async function scheduleUpdates(schedule: AutoUpdateScheduleRequest): Promise<Ack | null> {
+export async function scheduleUpdates(schedule: AutoUpdateScheduleRequest) {
   const done = await withAccess(() => setFirmware({ auto_update_schedule: schedule }));
   if (done) await readAgain(settingsQuery);
   return done;

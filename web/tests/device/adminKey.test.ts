@@ -69,12 +69,12 @@ describe('replaceAdminKey', () => {
     const ack = await replaceAdminKey(
       (secret) => {
         seen.push(secret);
-        return Promise.resolve({ rebooting: false });
+        return Promise.resolve({ ok: true });
       },
       'new',
       true,
     );
-    expect(ack).toEqual({ rebooting: false });
+    expect(ack).toEqual({ ok: true });
     expect(seen).toEqual(['new']);
     expect(storedAdminKey()).toBe('new');
     expect(isUnlocked()).toBe(true);
@@ -87,7 +87,7 @@ describe('replaceAdminKey', () => {
       replaceAdminKey(
         () => {
           wrote = true;
-          return Promise.resolve({ rebooting: false });
+          return Promise.resolve({ ok: true });
         },
         'new',
         true,

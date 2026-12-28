@@ -22,7 +22,7 @@ function accepting(): { body: unknown } {
   const sent: { body: unknown } = { body: null };
   setTransport(async (request) => {
     sent.body = await request.json();
-    return Response.json({ rebooting: true });
+    return Response.json({ ok: true, rebooting: true });
   });
   return sent;
 }

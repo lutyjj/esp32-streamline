@@ -2,13 +2,23 @@ import type { UseQueryResult } from '@tanstack/preact-query';
 import { Button, Notice } from 'linen';
 import { errorMessage } from './errors';
 
-/** Says that a read never loaded, with a retry beside it. Nothing while it loads or once it has. */
-export function ReadNotice({ read, name }: { read: UseQueryResult<unknown>; name: string }) {
-  if (!read.isError || read.data !== undefined) return null;
+/** Offer a retry on failure. Screens that keep old data can name what is stale. */
+export function ReadNotice({
+  read,
+  name,
+  stale,
+}: {
+  read: UseQueryResult<unknown>;
+  name: string;
+  stale?: string;
+}) {
+  if (!read.isError) return null;
+  const title = read.data === undefined ? `The ${name} did not load.` : stale;
+  if (!title) return null;
   return (
     <Notice
       tone="danger"
-      title={`The ${name} did not load.`}
+      title={title}
       description={errorMessage(read.error)}
       action={
         <Button busy={read.isFetching} onClick={() => void read.refetch()}>

@@ -3,21 +3,61 @@
 import * as v from 'valibot';
 import {
   createRecordingDownloadTicket,
+  type DeleteRecordingResult,
   deleteRecording,
   type RecordingCapabilities,
   type RecordingList,
+  type RecordingResult,
   startRecording,
   stopRecording,
 } from '../../generated/bridge';
 import { StartRecordingRequest } from '../../generated/bridgeRules';
-import { readAgain } from '../../shared/queries';
+import { queryClient } from '../../shared/queries';
+import { tokenEpoch } from '../lib/token';
 import { withToken } from './access';
-import { recordingsQuery } from './queries';
+import { type RecordingView, recordingsQuery } from './queries';
 
-async function changeRecordings<T>(write: () => Promise<T>): Promise<T | null> {
-  const done = await withToken(write);
-  if (done !== null) await readAgain(recordingsQuery);
-  return done;
+type Change = RecordingResult | DeleteRecordingResult;
+
+/** Apply only what the bridge confirmed. A partial file needs a listing before we offer it. */
+function applyRecordingChange(list: RecordingView = { active: [] }, result: Change): RecordingView {
+  if ('deleted' in result) {
+    return 'saved' in list
+      ? { ...list, saved: list.saved.filter((file) => file.id !== result.deleted) }
+      : list;
+  }
+  const { recording } = result;
+  const active = list.active.filter((item) => item.id !== recording.id);
+  if (recording.state === 'complete' && 'saved' in list) {
+    return {
+      ...list,
+      active,
+      saved: [recording, ...list.saved.filter((file) => file.id !== recording.id)],
+    };
+  }
+  if (
+    recording.state === 'recording' ||
+    recording.state === 'waiting-for-audio' ||
+    recording.state === 'finalizing'
+  ) {
+    active.unshift(recording);
+  }
+  return { ...list, active };
+}
+
+function changeRecordings<T extends Change>(write: () => Promise<T>) {
+  return withToken(async () => {
+    const unlock = tokenEpoch;
+    const done = await write();
+    if (unlock !== tokenEpoch) return null;
+    const { queryKey } = recordingsQuery;
+    // A read already in flight can describe the list before this write.
+    await queryClient.cancelQueries({ queryKey });
+    if (unlock !== tokenEpoch) return null;
+    queryClient.setQueryData(queryKey, (list) => applyRecordingChange(list, done));
+    void queryClient.invalidateQueries({ queryKey });
+    return done;
+  });
 }
 
 export function record(source: string, title: string) {

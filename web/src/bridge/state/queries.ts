@@ -1,7 +1,12 @@
 /** The bridge reads screens share, held in the shared query cache. */
 
 import { queryOptions } from '@tanstack/preact-query';
-import { getRecordingCapabilities, getStatus, listRecordings } from '../../generated/bridge';
+import {
+  getRecordingCapabilities,
+  getStatus,
+  listRecordings,
+  type RecordingList,
+} from '../../generated/bridge';
 
 /** How often the live readings are read. */
 export const STATUS_EVERY_MS = 1_000;
@@ -21,9 +26,12 @@ export const capabilitiesQuery = queryOptions({
   queryFn: () => getRecordingCapabilities(),
 });
 
+/** Start can confirm a session before the first list supplies storage and saved files. */
+export type RecordingView = RecordingList | Pick<RecordingList, 'active'>;
+
 /** Sessions and saved files, which need the token; read every second while one runs. */
 export const recordingsQuery = queryOptions({
   queryKey: ['recordings'],
-  queryFn: () => listRecordings(),
+  queryFn: (): Promise<RecordingView> => listRecordings(),
   refetchInterval: (query) => (query.state.data?.active.length ? STATUS_EVERY_MS : false),
 });

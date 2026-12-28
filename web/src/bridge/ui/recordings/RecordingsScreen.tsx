@@ -1,14 +1,19 @@
 import { useQuery } from '@tanstack/preact-query';
 import { Actions, Button, Content, EmptyState } from 'linen';
 import { useState } from 'react';
-import type { BridgeStatus, RecordingCapabilities, RecordingList } from '../../../generated/bridge';
+import type { BridgeStatus, RecordingCapabilities } from '../../../generated/bridge';
 import { requestCredential } from '../../../shared/credentialGate';
 import { queryClient } from '../../../shared/queries';
 import { ReadNotice } from '../../../shared/ReadNotice';
 import { whereToSet } from '../../lib/deployment';
 import { heldToken } from '../../lib/token';
 import { useReadOnly } from '../../state/access';
-import { capabilitiesQuery, recordingsQuery, statusQuery } from '../../state/queries';
+import {
+  capabilitiesQuery,
+  type RecordingView,
+  recordingsQuery,
+  statusQuery,
+} from '../../state/queries';
 import { recordingRoom } from '../../state/recordings';
 import { ScreenTop } from '../ScreenTop';
 import { Library } from './Library';
@@ -40,10 +45,17 @@ export function RecordingsScreen() {
           >
             <Button onClick={() => void requestCredential()}>Unlock to see recordings</Button>
           </EmptyState>
-        ) : list.data ? (
-          <Recordings list={list.data} capabilities={capabilities.data} known={status.data} />
         ) : (
-          <ReadNotice read={list} name="recordings" />
+          <>
+            <ReadNotice
+              read={list}
+              name="recordings"
+              stale="The recording list may be out of date."
+            />
+            {list.data && (
+              <Recordings list={list.data} capabilities={capabilities.data} known={status.data} />
+            )}
+          </>
         )}
       </Content>
     </>
@@ -55,31 +67,32 @@ function Recordings({
   capabilities,
   known,
 }: {
-  list: RecordingList;
+  list: RecordingView;
   capabilities: RecordingCapabilities;
   known: BridgeStatus | undefined;
 }) {
   const [adding, setAdding] = useState(false);
-  const room = recordingRoom(list, capabilities);
+  const room = 'storage' in list ? recordingRoom(list, capabilities) : undefined;
   return (
     <>
       {list.active.map((session) => (
         <Session key={session.id} session={session} room={room} />
       ))}
-      {list.active.length === 0 || adding ? (
-        <NewRecording
-          known={known}
-          busy={list.active.map((session) => session.source)}
-          limit={capabilities.limits.max_title_chars}
-          room={room}
-          onStarted={() => setAdding(false)}
-        />
-      ) : (
-        <Actions>
-          <Button onClick={() => setAdding(true)}>New recording</Button>
-        </Actions>
-      )}
-      <Library saved={list.saved} />
+      {room !== undefined &&
+        (list.active.length === 0 || adding ? (
+          <NewRecording
+            known={known}
+            busy={list.active.map((session) => session.source)}
+            limit={capabilities.limits.max_title_chars}
+            room={room}
+            onStarted={() => setAdding(false)}
+          />
+        ) : (
+          <Actions>
+            <Button onClick={() => setAdding(true)}>New recording</Button>
+          </Actions>
+        ))}
+      {'saved' in list && <Library saved={list.saved} />}
     </>
   );
 }

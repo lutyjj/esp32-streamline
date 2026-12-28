@@ -17,7 +17,7 @@ const STATE_WORDS: Partial<Record<RecordingSnapshot['state'], { label: string; m
   };
 
 /** A recording under way: what it has captured, the room left, and the way to end it. */
-export function Session({ session, room }: { session: RecordingSnapshot; room: number }) {
+export function Session({ session, room }: { session: RecordingSnapshot; room?: number }) {
   const toast = useToast();
   const stop = useMutation(
     {
@@ -61,7 +61,7 @@ export function Session({ session, room }: { session: RecordingSnapshot; room: n
           <Fact name="Gaps">
             {session.gap_packets ? `${session.gap_packets} packets filled with silence` : 'None'}
           </Fact>
-          <Fact name="Room left">About {duration(room)}</Fact>
+          {room !== undefined && <Fact name="Room left">About {duration(room)}</Fact>}
         </Facts>
       </CardBody>
     </Card>

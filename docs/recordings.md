@@ -49,7 +49,7 @@ audio creates no empty file.
 | Bridge source pipeline | Admit the source and expose its received `(sequence, PCM)` packets to non-blocking consumers. |
 | Recording service | Validate commands, own session states, reconstruct the source timeline, and enforce resource limits. |
 | Recording store | Create, recover, list, download, and delete files inside one configured directory. |
-| Recording page | Call the recording API. It owns no recording state beyond the token held in browser session storage. |
+| Recording page | Show the sessions and files the API confirms. Keep Stop available if the list fails to refresh. Only the API token persists in browser session storage. |
 | Deployment | Provide the bridge API token without placing it in process arguments. |
 
 The recorder taps accepted packets before live playout. Live loss concealment

@@ -51,11 +51,21 @@ test('a recording runs from its source to a downloaded and deleted file', async 
   await page.goto(`/bridge.html#/sources/${id}`);
   await page.getByRole('button', { name: 'Record this source' }).click();
   await page.getByLabel('Title').fill('Journey take');
+  // Start succeeds before the first list loads. The owner must still be able to stop it.
+  await page.route('**/api/recordings', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ status: 503, json: { error: 'List unavailable.' } })
+      : route.continue(),
+  );
   await page.getByRole('button', { name: 'Start recording' }).click();
   await giveToken(page);
 
   await expect(page).toHaveURL(/#\/recordings$/);
+  await expect(page.getByText('List unavailable.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Journey take' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Stop and save' })).toBeEnabled();
+  await page.unroute('**/api/recordings');
+  await expect(page.getByText('List unavailable.')).toHaveCount(0);
   await expect(page.getByText('Recording', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Stop and save' }).click();
   await expect(page.getByText('“Journey take” is saved.')).toBeVisible();
@@ -193,6 +203,7 @@ test('under a path prefix, the console reads, writes and downloads through it', 
   await page.getByLabel('Title').fill('Prefixed take');
   await page.getByRole('button', { name: 'Start recording' }).click();
   await expect(page.getByRole('heading', { name: 'Prefixed take' })).toBeVisible();
+  await expect(page.getByText('Recording', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Stop and save' }).click();
   const saved = page.getByRole('listitem').filter({ hasText: 'Prefixed take' });
   const download = page.waitForEvent('download');
